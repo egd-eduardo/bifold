@@ -117,6 +117,13 @@ fn receive(id: u64, n: News) {
         }
         News::Event(Event::Ask(q)) => {
             let Some((w, ctl)) = JOBS.with_borrow(|j| j.get(&id).map(|r| (r.window, r.ctl.clone()))) else { return };
+            // A hidden window cannot take the keyboard back after the question.
+            unsafe {
+                if PARTS.with_borrow(|p| p.contains_key(&(w as isize))) && IsWindowVisible(w) == 0 {
+                    KillTimer(w, SHOW);
+                    ShowWindow(w, SW_SHOWNOACTIVATE);
+                }
+            }
             ctl.answer(question(w, &q));
         }
         News::Done(r) => {
@@ -134,8 +141,13 @@ fn receive(id: u64, n: News) {
                 // Its owner first, or Windows activates another program.
                 unsafe {
                     let o = GetWindow(j.window, GW_OWNER);
-                    if GetForegroundWindow() == j.window && !o.is_null() {
-                        SetForegroundWindow(o);
+                    // Nothing active, or this window: the keyboard goes back to the owner.
+                    let active = GetActiveWindow();
+                    if !o.is_null() && (active == j.window || active.is_null()) {
+                        SetActiveWindow(o);
+                        if GetForegroundWindow() == j.window {
+                            SetForegroundWindow(o);
+                        }
                     }
                     DestroyWindow(j.window);
                 }

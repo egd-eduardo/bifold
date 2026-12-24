@@ -28,6 +28,8 @@ pub struct ListWindow {
     list: Cell<HWND>,
     status: Cell<HWND>,
     rows: RefCell<Vec<Vec<String>>>,
+    /// A column that shows percentages as bars
+    bars: Cell<Option<i32>>,
     buttons: Vec<(HWND, Act)>,
     open: Act,
     job: RefCell<Option<Arc<JobCtl>>>,
@@ -59,7 +61,7 @@ impl ListWindow {
         }
         let status = create("STATIC", "", SS_NOPREFIX | SS_ENDELLIPSIS, 0, h, 0);
         let buttons = buttons.into_iter().enumerate().map(|(i, (t, a))| (create("BUTTON", t, WS_TABSTOP, 0, h, 100 + i), a)).collect();
-        let x = Rc::new(ListWindow { window: Cell::new(h), list: Cell::new(list), status: Cell::new(status), rows: RefCell::default(), buttons, open: open_row, job: RefCell::default(), me: RefCell::default() });
+        let x = Rc::new(ListWindow { window: Cell::new(h), list: Cell::new(list), status: Cell::new(status), rows: RefCell::default(), bars: Cell::new(None), buttons, open: open_row, job: RefCell::default(), me: RefCell::default() });
         x.me.replace(Rc::downgrade(&x));
         slot.replace(Some(x.clone()));
         OPEN.with_borrow_mut(|o| o.push(x.clone()));
@@ -167,6 +169,7 @@ impl ListWindow {
                             }
                         }
                         NM_DBLCLK => self.open_row(),
+                        NM_CUSTOMDRAW if self.bars.get().is_some() => return Some(self.draw(&*(l as *const NMLVCUSTOMDRAW))),
                         _ => return None,
                     }
                 }
@@ -174,6 +177,34 @@ impl ListWindow {
             _ => return None,
         }
         Some(0)
+    }
+    fn draw(&self, d: &NMLVCUSTOMDRAW) -> isize {
+        match d.nmcd.dwDrawStage {
+            CDDS_PREPAINT => return CDRF_NOTIFYITEMDRAW as isize,
+            CDDS_ITEMPREPAINT => return CDRF_NOTIFYSUBITEMDRAW as isize,
+            s if s == CDDS_ITEMPREPAINT | CDDS_SUBITEM && Some(d.iSubItem) == self.bars.get() => {}
+            _ => return CDRF_DODEFAULT as isize,
+        }
+        let t = self.rows.borrow().get(d.nmcd.dwItemSpec).and_then(|r| r.get(d.iSubItem as usize).cloned()).unwrap_or_default();
+        let share: i32 = t.trim_end_matches([' ', '%']).parse().unwrap_or(0);
+        let h = self.window.get();
+        let mut r = RECT { top: d.iSubItem, left: LVIR_BOUNDS as i32, ..RECT::default() };
+        send(self.list.get(), LVM_GETSUBITEMRECT, d.nmcd.dwItemSpec, &raw mut r as isize);
+        let (left, right) = (r.left + px(h, 8), r.right - px(h, 52));
+        let (top, bottom) = (r.top + px(h, 5), r.bottom - px(h, 5));
+        // SAFETY: Windows lends the drawing context for this call.
+        unsafe {
+            for (to, colour) in [(right, rgb(232, 236, 241)), (left + (right - left) * share.clamp(0, 100) / 100, rgb(45, 125, 210))] {
+                let b = CreateSolidBrush(colour);
+                FillRect(d.nmcd.hdc, &RECT { left, top, right: to, bottom }, b);
+                DeleteObject(b as HGDIOBJ);
+            }
+            SetBkMode(d.nmcd.hdc, TRANSPARENT as i32);
+            let s = w(&t);
+            let mut q = RECT { left: right, right: r.right - px(h, 8), ..r };
+            DrawTextW(d.nmcd.hdc, s.as_ptr(), -1, &mut q, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        }
+        CDRF_SKIPDEFAULT as isize
     }
     fn open_row(&self) {
         let (me, f) = (self.me.borrow().upgrade(), self.open.clone());
@@ -302,10 +333,7 @@ pub fn usage(root: PathBuf) {
         let f = f.borrow();
         let Some(all) = &f.0 else { return };
         let u = at(all, &f.1);
-        let share = |n: u64| {
-            let k = (n * 20).checked_div(u.size).unwrap_or(0) as usize;
-            format!("{}{}  {} %", "█".repeat(k), "░".repeat(20 - k.min(20)), (n * 100).checked_div(u.size).unwrap_or(0))
-        };
+        let share = |n: u64| format!("{} %", (n as u128 * 100).checked_div(u.size as u128).unwrap_or(0));
         let mut v: Vec<_> = u.items.iter().map(|i| vec![format!("{}{}", i.name, if i.dir { "\\" } else { "" }), bytes(i.size), share(i.size), i.files.to_string()]).collect();
         if u.rest_count > 0 {
             v.push(vec![count(u.rest_count, "smaller item"), bytes(u.rest_size), share(u.rest_size), String::new()]);
@@ -347,6 +375,7 @@ pub fn usage(root: PathBuf) {
         reveal(&p);
     });
     let x = ListWindow::new(&format!("Space used by “{}”", name_of(&folder(&root))), &[("Name", 300, false), ("Size", 90, true), ("Share", 230, false), ("Files", 80, true)], vec![("Enclosing Folder", up), ("Go to Item", go)], enter);
+    x.bars.set(Some(2));
     x.work(None, move |c| bifold_core::usage::usage(c, &root), move |x, u| {
         d.replace((Some(u), vec![]));
         show_it(x, &d);
@@ -375,7 +404,7 @@ pub fn compare(left: PathBuf, right: PathBuf) {
                 Change::DeleteLeft => "delete left",
                 Change::DeleteRight => "delete right",
             };
-            vec![s.pair.rel.clone(), side(&s.pair.left), c.into(), side(&s.pair.right)]
+            vec![s.pair.rel.replace('/', "\\"), side(&s.pair.left), c.into(), side(&s.pair.right)]
         }).collect()
     }
     let (s, t, u) = (steps.clone(), steps.clone(), steps.clone());

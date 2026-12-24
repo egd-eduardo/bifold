@@ -89,7 +89,7 @@ final class SettingsWindow: ToolWindow, NSTableViewDelegate {
         return form([
             ("Theme:", choice([("system", "Match system"), ("light", "Light"), ("dark", "Dark")], \.theme)), ("Rows:", choice([("compact", "Compact"), ("regular", "Regular"), ("comfortable", "Comfortable")], \.density)),
             ("Text size:", size), ("Show:", toggle("Toolbar", \.showToolbar)), ("", toggle("Function key bar", \.showFunctionBar)), ("", toggle("Hidden files", \.showHidden)),
-            ("Columns:", label("Right-click a column header to choose columns.", color: .secondaryLabelColor)), ("Toolbar:", label("Right-click the toolbar to add, move or remove buttons.", color: .secondaryLabelColor)),
+            ("Columns:", label("Right-click a column header to choose columns.", color: .secondaryLabelColor)), ("Toolbar:", label("Right-click the buttons, untick Lock Buttons, then drag them, or add and remove them.", color: .secondaryLabelColor)),
         ])
     }
     private func files() -> NSView {

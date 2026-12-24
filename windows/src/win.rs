@@ -97,7 +97,10 @@ pub fn start() {
         wc.style = CS_DBLCLKS;
         wc.lpfnWndProc = Some(procedure);
         wc.hInstance = instance();
-        wc.hIcon = LoadIconW(instance(), std::ptr::dangling());
+        // Each in the size that Windows will show, so that nothing is resized.
+        let icon = |x, y| LoadImageW(instance(), std::ptr::without_provenance(1), IMAGE_ICON, GetSystemMetrics(x), GetSystemMetrics(y), LR_SHARED) as HICON;
+        wc.hIcon = icon(SM_CXICON, SM_CYICON);
+        wc.hIconSm = icon(SM_CXSMICON, SM_CYSMICON);
         wc.hCursor = LoadCursorW(null_mut(), IDC_ARROW);
         wc.hbrBackground = (COLOR_BTNFACE + 1) as isize as HBRUSH;
         wc.lpszClassName = name.as_ptr();

@@ -5,6 +5,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public private(set) var main: MainWindow!
     public func applicationDidFinishLaunching(_: Notification) {
         Engine.start()
+        // Explanations appear sooner than the system's one and a half seconds.
+        UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 250])
         main = MainWindow()
         main.show()
         NSApp.activate(ignoringOtherApps: true)

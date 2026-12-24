@@ -1,5 +1,7 @@
 // Draws the app icon: two folders that open like a folding door, with files
 // going both ways between them. Usage: icon.swift out.iconset
+// With sizes in pixels after that, it draws those for Windows instead, where an
+// icon fills its square: icon.swift folder 16 20 24
 import AppKit
 
 let out = CommandLine.arguments[1]
@@ -16,10 +18,17 @@ func rounded(_ p: [(CGPoint, CGFloat)]) -> CGPath {
     return path
 }
 
-for (points, scale) in [16, 32, 128, 256, 512].flatMap({ p in [1, 2].map { (p, $0) } }) {
+let sizes = CommandLine.arguments.dropFirst(2).compactMap { Int($0) }
+for (points, scale) in sizes.isEmpty ? [16, 32, 128, 256, 512].flatMap({ p in [1, 2].map { (p, $0) } }) : sizes.map({ ($0, 1) }) {
     let px = points * scale, s = CGFloat(px) / 1024, small = px < 64
     let c = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     c.scaleBy(x: s, y: s)
+    if !sizes.isEmpty {
+        // Less room around the tile than on a Mac
+        c.translateBy(x: 512, y: 512)
+        c.scaleBy(x: 1.16, y: 1.16)
+        c.translateBy(x: -512, y: -512)
+    }
     func paint(_ path: CGPath, _ colors: [CGColor], _ from: CGPoint, _ to: CGPoint) {
         c.saveGState()
         c.addPath(path)
@@ -85,5 +94,5 @@ for (points, scale) in [16, 32, 128, 256, 512].flatMap({ p in [1, 2].map { (p, $
     if !small { arrow(-1, 372) } else { arrow(-1, 330) }
 
     let rep = NSBitmapImageRep(cgImage: c.makeImage()!)
-    try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(out)/icon_\(points)x\(points)\(scale == 2 ? "@2x" : "").png"))
+    try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: sizes.isEmpty ? "\(out)/icon_\(points)x\(points)\(scale == 2 ? "@2x" : "").png" : "\(out)/size_\(points).png"))
 }

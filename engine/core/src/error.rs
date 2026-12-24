@@ -73,6 +73,8 @@ impl From<io::Error> for Error {
             io::ErrorKind::ReadOnlyFilesystem => (Kind::PermissionDenied, "The volume is read-only".into()),
             io::ErrorKind::FileTooLarge => (Kind::NoSpace, "The file is too large for the destination file system".into()),
             io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => (Kind::Corrupt, format!("The data is damaged: {e}")),
+            // Sharing and lock violations
+            _ if cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33)) => (Kind::Io, "Another program is using this file".into()),
             _ => (Kind::Io, e.to_string()),
         };
         Self::new(kind, message)

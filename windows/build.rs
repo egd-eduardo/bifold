@@ -67,7 +67,7 @@ fn main() {
     let (high, low) = (n[0] << 16 | n[1], n[2] << 16);
     let fixed: Vec<u8> = [0xFEEF04BD, 0x10000, high, low, high, low, 0x3f, 0, 0x40004, 1, 0, 0, 0].into_iter().flat_map(u32::to_le_bytes).collect();
     let strings: Vec<_> = [
-        ("CompanyName", "Bifold contributors"), ("FileDescription", "Bifold"), ("FileVersion", &version), ("InternalName", "bifold"),
+        ("CompanyName", "Eduardo Dias"), ("FileDescription", "Bifold"), ("FileVersion", &version), ("InternalName", "bifold"),
         ("LegalCopyright", "Open source under the Apache License 2.0"), ("OriginalFilename", "Bifold.exe"), ("ProductName", "Bifold"), ("ProductVersion", &version),
     ].map(|(k, v)| block(k, &wide(v), v.encode_utf16().count() + 1, true, &[])).into();
     let table = block("040904B0", &[], 0, true, &strings);
@@ -79,5 +79,8 @@ fn main() {
     let path = Path::new(&env::var("OUT_DIR").unwrap()).join("bifold.res");
     fs::write(&path, out).unwrap();
     println!("cargo:rustc-link-arg-bins={}", path.display());
-    println!("cargo:rustc-link-arg-bins=/MANIFEST:NO");
+    // Other linkers add no manifest of their own.
+    if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bins=/MANIFEST:NO");
+    }
 }

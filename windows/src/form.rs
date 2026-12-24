@@ -105,7 +105,9 @@ pub fn ask(owner: HWND, title: &str, message: &str, fields: Vec<Field>, buttons:
     let h = open(form.clone(), "Bifold", WS_POPUP | WS_CAPTION | WS_SYSMENU, WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, owner, (480, 200));
     form.window.set(h);
     let p = |v| px(h, v);
-    let (left, inside) = (p(16), p(448));
+    let widths: Vec<_> = buttons.iter().map(|b| (text_width(h, b) + p(26)).max(p(84))).collect();
+    let row_of_buttons = widths.iter().sum::<i32>() + p(8) * (widths.len() as i32 - 1);
+    let (left, inside) = (p(16), p(448).max(row_of_buttons));
     let mut y = p(14);
     let head = create("STATIC", title, SS_NOPREFIX | SS_EDITCONTROL, 0, h, 0);
     let bold = bold(h);
@@ -152,8 +154,7 @@ pub fn ask(owner: HWND, title: &str, message: &str, fields: Vec<Field>, buttons:
     y += p(10);
     let mut x = left + inside;
     let mut first = null_mut();
-    let widths: Vec<_> = buttons.iter().map(|b| (text_width(h, b) + p(26)).max(p(84))).collect();
-    x -= widths.iter().sum::<i32>() + p(8) * (widths.len() as i32 - 1);
+    x -= row_of_buttons;
     for (i, (name, id)) in ids.iter().enumerate() {
         let b = create("BUTTON", name, WS_TABSTOP | if i == 0 { BS_DEFPUSHBUTTON as u32 } else { 0 }, 0, h, *id);
         place(b, x, y, widths[i], p(27));

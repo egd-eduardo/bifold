@@ -790,8 +790,10 @@ pub fn make_dir(parent: &Path, name: &str) -> Result<PathBuf> {
     if is_remote(parent) {
         return remote::make_dir(parent, name);
     }
-    name.split('/').try_for_each(validate_name)?;
-    let p = parent.join(name);
+    let parts: Vec<_> = name.split(|c| c == '/' || cfg!(windows) && c == '\\').collect();
+    parts.iter().try_for_each(|n| validate_name(n))?;
+    let mut p = parent.to_path_buf();
+    p.extend(parts);
     if exists(&p) {
         return Err(Error::new(Kind::AlreadyExists, "An item with this name already exists").at(&p));
     }

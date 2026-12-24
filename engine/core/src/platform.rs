@@ -236,6 +236,12 @@ pub fn sync_file(f: &File, durable: bool) -> io::Result<()> {
     f.sync_all()
 }
 
+/// Push a finished file to the drive. Windows does that only for a file that is
+/// open for writing.
+pub fn sync_path(p: &Path) -> io::Result<()> {
+    File::options().read(true).write(cfg!(windows)).open(p)?.sync_all()
+}
+
 #[cfg(unix)]
 pub fn same_file(a: &Path, b: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;

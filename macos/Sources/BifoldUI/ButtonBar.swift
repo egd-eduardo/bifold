@@ -1,8 +1,8 @@
 import AppKit
 
 /// Small icon buttons, in a row across the top of the window or in a column
-/// between the panels. A right-click changes which ones are there; what does
-/// not fit moves into a menu.
+/// between the panels. A right-click changes which ones are there, and unlocks
+/// them for dragging; what does not fit moves into a menu.
 @MainActor
 final class ButtonBar: NSView {
     nonisolated static let separator = "|"
@@ -50,6 +50,10 @@ final class ButtonBar: NSView {
             let name = c.title.replacingOccurrences(of: "…", with: "")
             let b = IconButton(c.icon(), name) { [weak self] in self?.run(c) }
             b.toolTip = c.tip
+            b.drag = { [weak self, weak b] e in
+                guard let self, let i = items.firstIndex(where: { $0 === b }) else { return false }
+                return drag(i, e)
+            }
             return b
         }
         items.forEach { addSubview($0) }
@@ -103,6 +107,8 @@ final class ButtonBar: NSView {
     /// Between its buttons, the column is the divider that people drag.
     override func hitTest(_ p: NSPoint) -> NSView? {
         let v = super.hitTest(p)
+        // A line between buttons is thin, so all the room around it counts.
+        if !locked, v != nil, separator(at: convert(p, from: superview)) != nil { return self }
         return upright && v === self && NSApp.currentEvent?.type != .rightMouseDown ? nil : v
     }
     override func draw(_: NSRect) {
@@ -116,6 +122,101 @@ final class ButtonBar: NSView {
         }
         NSColor.separatorColor.setFill()
         NSRect(x: 0, y: 0, width: bounds.width, height: 1).fill()
+    }
+
+    // MARK: Dragging
+
+    private var locked: Bool { Store.shared.value.lockBars }
+    private var marker: Int? { didSet { if marker != oldValue { placeMarker() } } }
+    private lazy var line: NSView = {
+        let v = NSView()
+        v.wantsLayer = true
+        v.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
+        v.layer?.cornerRadius = 1
+        return v
+    }()
+    private func placeMarker() {
+        guard let at = marker else { return line.removeFromSuperview() }
+        let shown = items.filter { !$0.isHidden }
+        if upright {
+            let y = at < shown.count ? shown[at].frame.maxY + 1 : (shown.last?.frame.minY ?? bounds.midY) - 1
+            line.frame = .init(x: 4, y: y - 1, width: bounds.width - 8, height: 2)
+        } else {
+            let x = at < shown.count ? shown[at].frame.minX : shown.last?.frame.maxX ?? Self.margin
+            line.frame = .init(x: x - 1, y: 4, width: 2, height: bounds.height - 8)
+        }
+        addSubview(line)
+    }
+    private func separator(at p: NSPoint) -> Int? {
+        items.firstIndex { !($0 is IconButton) && !$0.isHidden && $0.frame.insetBy(dx: upright ? -5 : -4, dy: upright ? -4 : -4).contains(p) }
+    }
+    /// Where something dropped at a point goes: before the item with this number.
+    func gap(at p: NSPoint) -> Int {
+        items.firstIndex { !$0.isHidden && (upright ? p.y > $0.frame.midY : p.x < $0.frame.midX) } ?? items.count { !$0.isHidden }
+    }
+    /// Move an item to a place in this bar or the other one.
+    func move(_ from: Int, to bar: ButtonBar, at: Int) {
+        guard ids.indices.contains(from) else { return }
+        var list = ids
+        let x = list.remove(at: from)
+        if bar === self {
+            list.insert(x, at: min(at > from ? at - 1 : at, list.count))
+            Store.shared.update { $0[keyPath: self.saved] = list }
+            return
+        }
+        var other = bar.ids, at = min(at, other.count)
+        // Each bar has a button once.
+        if x != Self.separator, let i = other.firstIndex(of: x) {
+            other.remove(at: i)
+            if i < at { at -= 1 }
+        }
+        other.insert(x, at: at)
+        Store.shared.update { ($0[keyPath: self.saved], $0[keyPath: bar.saved]) = (list, other) }
+    }
+    private func bars(_ v: NSView?) -> [ButtonBar] { (v as? ButtonBar).map { [$0] } ?? v?.subviews.flatMap(bars) ?? [] }
+    /// Follow the pointer from a press until the button is let go. Returns
+    /// false when it was only a click, or the buttons are locked.
+    @discardableResult
+    private func drag(_ from: Int, _ e: NSEvent) -> Bool {
+        guard !locked, let w = window, let root = w.contentView else { return false }
+        let all = bars(root).filter { !$0.isHidden }
+        var ghost: NSImageView?, target: ButtonBar?
+        defer {
+            ghost?.removeFromSuperview()
+            all.forEach { $0.marker = nil }
+            NSCursor.arrow.set()
+        }
+        while let n = w.nextEvent(matching: [.leftMouseDragged, .leftMouseUp, .keyDown]) {
+            let p = n.locationInWindow
+            switch n.type {
+            case .keyDown:
+                // Escape
+                if n.keyCode == 53, ghost != nil { return true }
+            case .leftMouseUp:
+                guard ghost != nil else { return false }
+                // Dropped anywhere else, it stays where it was.
+                if let t = target, let at = t.marker { move(from, to: t, at: at) }
+                return true
+            default:
+                if ghost == nil {
+                    guard hypot(p.x - e.locationInWindow.x, p.y - e.locationInWindow.y) > 4 else { continue }
+                    let v = NSImageView(image: (items[from] as? IconButton)?.image ?? NSImage(systemSymbolName: "line.diagonal", accessibilityDescription: nil)!)
+                    v.alphaValue = 0.75
+                    v.setFrameSize(.init(width: 24, height: 24))
+                    root.addSubview(v)
+                    ghost = v
+                }
+                let q = root.convert(p, from: nil)
+                ghost?.setFrameOrigin(.init(x: q.x - 12, y: q.y - 12))
+                target = all.first { $0.bounds.contains($0.convert(p, from: nil)) }
+                for b in all { b.marker = b === target ? b.gap(at: b.convert(p, from: nil)) : nil }
+                (target == nil ? NSCursor.operationNotAllowed : .closedHand).set()
+            }
+        }
+        return true
+    }
+    override func mouseDown(with e: NSEvent) {
+        if let i = separator(at: convert(e.locationInWindow, from: nil)) { drag(i, e) } else { super.mouseDown(with: e) }
     }
 
     // MARK: Menus
@@ -141,12 +242,18 @@ final class ButtonBar: NSView {
             f(&new)
             Store.shared.update { $0[keyPath: self.saved] = new }
         }
+        let free = !locked
+        let lock = item("Lock Buttons") { Store.shared.update { $0.lockBars = free } }
+        lock.state = free ? .off : .on
+        m.addItem(lock)
+        if free { m.addItem(item("Drag buttons to arrange them", enabled: false) {}) }
+        m.addItem(.separator())
         if let i = index {
             let name = Command(rawValue: ids[i]).map { "“\($0.title.replacingOccurrences(of: "…", with: ""))”" } ?? "Separator"
-            m.addItem(item("Remove \(name)") { change { $0.remove(at: i) } })
-            m.addItem(item(upright ? "Move Up" : "Move Left", enabled: i > 0) { change { $0.swapAt(i, i - 1) } })
-            m.addItem(item(upright ? "Move Down" : "Move Right", enabled: i < ids.count - 1) { change { $0.swapAt(i, i + 1) } })
-            m.addItem(item("Insert Separator") { change { $0.insert(Self.separator, at: i) } })
+            m.addItem(item("Remove \(name)", enabled: free) { change { $0.remove(at: i) } })
+            m.addItem(item(upright ? "Move Up" : "Move Left", enabled: free && i > 0) { change { $0.swapAt(i, i - 1) } })
+            m.addItem(item(upright ? "Move Down" : "Move Right", enabled: free && i < ids.count - 1) { change { $0.swapAt(i, i + 1) } })
+            m.addItem(item("Insert Separator", enabled: free) { change { $0.insert(Self.separator, at: i) } })
             m.addItem(.separator())
         }
         let add = NSMenu()
@@ -156,9 +263,9 @@ final class ButtonBar: NSView {
         }
         let sub = NSMenuItem(title: "Add Button", action: nil, keyEquivalent: "")
         sub.submenu = add
-        sub.isEnabled = add.numberOfItems > 0
+        sub.isEnabled = free && add.numberOfItems > 0
         m.addItem(sub)
-        m.addItem(item("Use Standard Buttons") { Store.shared.update { $0[keyPath: self.saved] = self.upright ? Self.centre : Self.standard } })
+        m.addItem(item("Use Standard Buttons", enabled: free) { Store.shared.update { $0[keyPath: self.saved] = self.upright ? Self.centre : Self.standard } })
         m.addItem(.separator())
         m.addItem(item(upright ? "Hide Centre Buttons" : "Hide Toolbar") { Store.shared.update { if self.upright { $0.showCentre = false } else { $0.showToolbar = false } } })
         return m
@@ -202,6 +309,12 @@ final class IconButton: NSButton {
         action = #selector(fire)
     }
     @objc private func fire() { run() }
+    /// Follows the mouse; true when the button was moved instead of clicked.
+    var drag: ((NSEvent) -> Bool)?
+    override func mouseDown(with e: NSEvent) {
+        if Store.shared.value.lockBars || drag == nil { return super.mouseDown(with: e) }
+        if drag?(e) == false, isEnabled { performClick(nil) }
+    }
     private var hover: NSTrackingArea?
     override func updateTrackingAreas() {
         super.updateTrackingAreas()

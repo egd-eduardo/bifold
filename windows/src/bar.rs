@@ -10,12 +10,33 @@ use std::io::Read;
 use std::ptr::null_mut;
 use std::rc::Rc;
 
-const SIZES: [i32; 6] = [16, 20, 24, 32, 40, 48];
+/// 20 points at every scaling step of Windows, so that pictures are rarely resized.
+const SIZES: [i32; 10] = [16, 20, 25, 30, 35, 40, 45, 50, 60, 80];
 thread_local! { static PICTURES: (Vec<u8>, HashMap<&'static str, usize>) = {
     let mut v = vec![];
     flate2::read::ZlibDecoder::new(&include_bytes!("../assets/icons.bin")[..]).read_to_end(&mut v).expect("the pictures are part of the program");
     (v, include_str!("../assets/icons.txt").lines().enumerate().map(|(i, n)| (n, i)).collect())
 }; }
+/// Make a square picture smaller by averaging. Windows itself only leaves out
+/// pixels, which makes edges rough. Colours are premultiplied, so this is exact.
+fn shrink(from: &[u8], s: usize, n: usize) -> Vec<u8> {
+    let step = s as f32 / n as f32;
+    // Which pixels a new one covers, and how much of each
+    let parts: Vec<Vec<(usize, f32)>> = (0..n).map(|i| {
+        let (a, b) = (i as f32 * step, (i + 1) as f32 * step);
+        (a as usize..(b.ceil() as usize).min(s)).map(|k| (k, (b.min(k as f32 + 1.0) - a.max(k as f32)) / step)).collect()
+    }).collect();
+    let mut out = Vec::with_capacity(n * n * 4);
+    for rows in &parts {
+        for columns in &parts {
+            for c in 0..4 {
+                let sum: f32 = rows.iter().flat_map(|(y, v)| columns.iter().map(move |(x, u)| from[(y * s + x) * 4 + c] as f32 * u * v)).sum();
+                out.push(sum.round() as u8);
+            }
+        }
+    }
+    out
+}
 /// Draw a command's picture, `size` pixels wide.
 fn picture(dc: HDC, name: &str, x: i32, y: i32, size: i32, alpha: u8) {
     PICTURES.with(|(data, names)| {
@@ -25,6 +46,8 @@ fn picture(dc: HDC, name: &str, x: i32, y: i32, size: i32, alpha: u8) {
         let s = SIZES[k];
         let one = (s * s * 4) as usize;
         let pixels = &data[skip + at * one..][..one];
+        let smaller = (size < s).then(|| shrink(pixels, s as usize, size as usize));
+        let (pixels, s) = smaller.as_ref().map_or((pixels, s), |p| (&p[..], size));
         unsafe {
             let mut i: BITMAPINFO = std::mem::zeroed();
             i.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: s, biHeight: -s, biPlanes: 1, biBitCount: 32, ..std::mem::zeroed() };
@@ -33,7 +56,7 @@ fn picture(dc: HDC, name: &str, x: i32, y: i32, size: i32, alpha: u8) {
             if b.is_null() {
                 return;
             }
-            std::ptr::copy_nonoverlapping(pixels.as_ptr(), bits.cast(), one);
+            std::ptr::copy_nonoverlapping(pixels.as_ptr(), bits.cast(), pixels.len());
             let m = CreateCompatibleDC(dc);
             let old = SelectObject(m, b as HGDIOBJ);
             AlphaBlend(dc, x, y, size, size, m, 0, 0, s, s, BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: alpha, AlphaFormat: AC_SRC_ALPHA as u8 });
@@ -52,21 +75,31 @@ pub struct Bar {
     items: RefCell<Vec<(Option<Command>, RECT)>>,
     hot: Cell<Option<usize>>,
     down: Cell<Option<usize>>,
+    /// What the mouse went down on while the buttons are not locked, and where
+    held: Cell<Option<(usize, POINT)>>,
+    /// What is being moved
+    dragged: Cell<Option<usize>>,
+    /// Where it would go
+    marker: Cell<Option<usize>>,
     run: Box<dyn Fn(Command)>,
     state: Box<dyn Fn(Command) -> (bool, bool)>,
 }
 impl Bar {
     /// `state` says whether a command can be used, and whether it is on.
     pub fn new(parent: HWND, upright: bool, run: impl Fn(Command) + 'static, state: impl Fn(Command) -> (bool, bool) + 'static) -> Rc<Bar> {
-        let b = Rc::new(Bar { window: Cell::new(null_mut()), upright, tips: Cell::new(null_mut()), items: RefCell::default(), hot: Cell::new(None), down: Cell::new(None), run: Box::new(run), state: Box::new(state) });
+        let b = Rc::new(Bar { window: Cell::new(null_mut()), upright, tips: Cell::new(null_mut()), items: RefCell::default(), hot: Cell::new(None), down: Cell::new(None), held: Cell::new(None), dragged: Cell::new(None), marker: Cell::new(None), run: Box::new(run), state: Box::new(state) });
         let h = open(b.clone(), "", WS_CHILD | WS_VISIBLE, 0, parent, (10, 10));
         b.window.set(h);
         unsafe {
             let class = w("tooltips_class32");
             let t = CreateWindowExW(WS_EX_TOPMOST, class.as_ptr(), std::ptr::null(), WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX, 0, 0, 0, 0, h, null_mut(), instance(), std::ptr::null());
             send(t, TTM_SETMAXTIPWIDTH, 0, px(h, 340) as isize);
+            // Soon, and long enough to read
+            send(t, TTM_SETDELAYTIME, TTDT_INITIAL as usize, 250);
+            send(t, TTM_SETDELAYTIME, TTDT_AUTOPOP as usize, 20_000);
             b.tips.set(t);
         }
+        BARS.with_borrow_mut(|x| x.push(b.clone()));
         b
     }
     pub fn thickness(h: HWND) -> i32 {
@@ -79,7 +112,7 @@ impl Bar {
         settings::with(|s| c.tip(&s.shortcuts))
     }
     fn saved(&self) -> Vec<String> {
-        settings::with(|s| if self.upright { s.centre.clone() } else { s.toolbar.clone() })
+        settings::with(|s| if self.upright { &s.centre } else { &s.toolbar }.iter().filter(|n| *n == "|" || Command::named(n).is_some()).cloned().collect())
     }
     fn save(&self, v: Vec<String>) {
         settings::update(|s| if self.upright { s.centre = v } else { s.toolbar = v });
@@ -89,7 +122,7 @@ impl Bar {
         let h = self.window.get();
         let r = client(h);
         let (size, gap, room) = (px(h, 28), px(h, 9), if self.upright { r.bottom } else { r.right });
-        let list: Vec<_> = self.saved().iter().filter_map(|n| if n == "|" { Some(None) } else { Command::named(n).map(Some) }).collect();
+        let list: Vec<_> = self.saved().iter().map(|n| Command::named(n)).collect();
         let total: i32 = list.iter().map(|i| if i.is_some() { size } else { gap }).sum();
         let mut at = if self.upright { ((room - total) / 2).max(px(h, 2)) } else { px(h, 6) };
         let side = (if self.upright { r.right } else { r.bottom } - size) / 2;
@@ -159,6 +192,21 @@ impl Bar {
                 let n = px(h, 20);
                 picture(dc, c.name(), q.left + (q.right - q.left - n) / 2, q.top + (q.bottom - q.top - n) / 2, n, if can { 255 } else { 80 });
             }
+            if let Some(at) = self.marker.get() {
+                let items = self.items.borrow();
+                let e = px(h, 1);
+                let edge = |r: &RECT, end: bool| match (self.upright, end) {
+                    (true, false) => r.top,
+                    (true, true) => r.bottom,
+                    (false, false) => r.left,
+                    (false, true) => r.right,
+                };
+                let x = items.get(at).map(|i| edge(&i.1, false)).or_else(|| items.last().map(|i| edge(&i.1, true))).unwrap_or(if self.upright { r.bottom / 2 } else { px(h, 6) });
+                let q = if self.upright { RECT { left: 2 * e, right: r.right - 2 * e, top: x - e, bottom: x + e } } else { RECT { left: x - e, right: x + e, top: 2 * e, bottom: r.bottom - 2 * e } };
+                let blue = CreateSolidBrush(rgb(0, 103, 192));
+                FillRect(dc, &q, blue);
+                DeleteObject(blue as HGDIOBJ);
+            }
             BitBlt(screen, 0, 0, r.right, r.bottom, dc, 0, 0, SRCCOPY);
             SelectObject(dc, old);
             DeleteObject(b as HGDIOBJ);
@@ -169,39 +217,131 @@ impl Bar {
     fn menu(&self, h: HWND) {
         let mut p = cursor();
         unsafe { ScreenToClient(h, &mut p) };
-        let at = self.hit(p).and_then(|i| self.command(i));
-        let now = self.saved();
+        let at = self.place(p);
+        let mut now = self.saved();
+        let free = !settings::with(|s| s.lock_bars);
         let more: Vec<_> = ALL.iter().filter(|c| PICTURES.with(|x| x.1.contains_key(c.name())) && !now.iter().any(|n| n == c.name())).collect();
-        let mut m = vec![];
-        if let Some(c) = at {
-            m.push((format!("Remove “{}”", c.title().trim_end_matches('…')), true, false));
-        }
-        m.push(("Add Button…".into(), !more.is_empty(), false));
-        m.push(("Use Standard Buttons".into(), true, false));
-        m.push((if self.upright { "Hide Centre Buttons" } else { "Hide Toolbar" }.into(), true, false));
-        let Some(i) = popup(h, &m, cursor()) else { return };
-        match (i + at.is_none() as usize, at) {
-            (0, Some(c)) => self.save(now.into_iter().filter(|n| n != c.name()).collect()),
-            (1, _) => {
+        let what = at.map(|i| Command::named(&now[i]).map_or("Separator".into(), |c| format!("“{}”", c.title().trim_end_matches('…'))));
+        let m = [
+            ("Lock Buttons".into(), true, !free), (String::new(), true, false),
+            (format!("Remove {}", what.as_deref().unwrap_or("Button")), free && at.is_some(), false), ("Add Button…".into(), free && !more.is_empty(), false),
+            ("Insert Separator".into(), free, false), ("Use Standard Buttons".into(), free, false), (String::new(), true, false),
+            (if self.upright { "Hide Centre Buttons" } else { "Hide Toolbar" }.into(), true, false),
+        ];
+        match popup(h, &m, cursor()) {
+            Some(0) => settings::update(|s| s.lock_bars = free),
+            Some(2) => {
+                at.inspect(|i| drop(now.remove(*i)));
+                self.save(now);
+            }
+            Some(3) => {
                 let names: Vec<_> = more.iter().map(|c| (c.title().trim_end_matches('…').to_string(), true, false)).collect();
                 let Some(k) = popup(h, &names, cursor()) else { return };
-                let mut v = now;
-                let place = at.and_then(|c| v.iter().position(|n| n == c.name())).map_or(v.len(), |i| i + 1);
-                v.insert(place, more[k].name().into());
-                self.save(v);
+                now.insert(at.map_or(now.len(), |i| i + 1), more[k].name().into());
+                self.save(now);
             }
-            (2, _) => self.save(if self.upright { CENTRE } else { TOOLBAR }.iter().map(|s| s.to_string()).collect()),
-            _ => (self.run)(if self.upright { Command::ToggleCentre } else { Command::ToggleToolbar }),
+            Some(4) => {
+                now.insert(at.unwrap_or(now.len()), "|".into());
+                self.save(now);
+            }
+            Some(5) => self.save(if self.upright { CENTRE } else { TOOLBAR }.iter().map(|s| s.to_string()).collect()),
+            Some(7) => (self.run)(if self.upright { Command::ToggleCentre } else { Command::ToggleToolbar }),
+            _ => {}
+        }
+    }
+
+    // ------------------------------------------------------------ dragging
+
+    /// The middle of an item on the screen.
+    pub fn middle(&self, i: usize) -> POINT {
+        let r = self.items.borrow()[i].1;
+        let mut p = POINT { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+        unsafe { ClientToScreen(self.window.get(), &mut p) };
+        p
+    }
+    pub fn marked(&self) -> bool {
+        self.marker.get().is_some()
+    }
+    /// The button or line at a point.
+    fn place(&self, p: POINT) -> Option<usize> {
+        self.items.borrow().iter().position(|(_, r)| p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom)
+    }
+    /// Where something dropped at a point goes: before the item with this number.
+    fn gap(&self, p: POINT) -> usize {
+        let items = self.items.borrow();
+        items.iter().position(|(_, r)| if self.upright { p.y < (r.top + r.bottom) / 2 } else { p.x < (r.left + r.right) / 2 }).unwrap_or(items.len())
+    }
+    /// The bar under the pointer.
+    fn target() -> Option<Rc<Bar>> {
+        let p = cursor();
+        BARS.with_borrow(|b| b.iter().find(|b| {
+            let r = window_rect(b.window.get());
+            unsafe { IsWindowVisible(b.window.get()) != 0 && p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom }
+        }).cloned())
+    }
+    /// Move an item to a place in this bar or the other one.
+    pub fn move_to(&self, from: usize, to: &Bar, at: usize) {
+        let mut list = self.saved();
+        if from >= list.len() {
+            return;
+        }
+        if self.upright == to.upright {
+            let x = list.remove(from);
+            list.insert(if at > from { at - 1 } else { at }.min(list.len()), x);
+            return self.save(list);
+        }
+        let x = list.remove(from);
+        let mut other = to.saved();
+        let mut at = at.min(other.len());
+        // Each bar has a button once.
+        if let Some(i) = other.iter().position(|n| *n == x && x != "|") {
+            other.remove(i);
+            at -= (i < at) as usize;
+        }
+        other.insert(at, x);
+        self.save(list);
+        to.save(other);
+    }
+    fn drag(&self, over: Option<&Rc<Bar>>) {
+        BARS.with_borrow(|bars| for b in bars {
+            let at = over.filter(|o| o.upright == b.upright).map(|o| {
+                let mut p = cursor();
+                unsafe { ScreenToClient(o.window.get(), &mut p) };
+                o.gap(p)
+            });
+            if b.marker.replace(at) != at {
+                redraw(b.window.get());
+            }
+        });
+        unsafe { SetCursor(LoadCursorW(null_mut(), if over.is_some() { IDC_SIZEALL } else { IDC_NO })) };
+    }
+    fn stop_drag(&self) {
+        self.drag(None);
+        self.dragged.set(None);
+        self.down.set(None);
+        unsafe {
+            SetCursor(LoadCursorW(null_mut(), IDC_ARROW));
+            ReleaseCapture();
         }
     }
 }
+thread_local! { static BARS: RefCell<Vec<Rc<Bar>>> = RefCell::default(); }
 impl Handler for Bar {
     fn message(&self, h: HWND, m: u32, _: usize, l: isize) -> Option<isize> {
         match m {
             WM_PAINT => self.paint(h),
             WM_ERASEBKGND => return Some(1),
             WM_SIZE => self.layout(),
+            WM_MOUSEMOVE if self.dragged.get().is_some() => self.drag(Bar::target().as_ref()),
             WM_MOUSEMOVE => {
+                let p = point(l);
+                if let Some((i, _)) = self.held.get().filter(|(_, q)| (p.x - q.x).abs().max((p.y - q.y).abs()) > px(h, 4)) {
+                    self.held.set(None);
+                    self.down.set(None);
+                    self.dragged.set(Some(i));
+                    self.drag(Bar::target().as_ref());
+                    return Some(0);
+                }
                 let hot = self.hit(point(l));
                 if hot != self.hot.replace(hot) {
                     redraw(h);
@@ -216,6 +356,13 @@ impl Handler for Bar {
             }
             WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
                 let i = self.hit(point(l));
+                if let Some(k) = self.place(point(l)).filter(|_| !settings::with(|s| s.lock_bars)) {
+                    self.held.set(Some((k, point(l))));
+                    self.down.set(i);
+                    unsafe { SetCapture(h) };
+                    redraw(h);
+                    return Some(0);
+                }
                 // Between the buttons, the column is what people drag.
                 if i.is_none() && self.upright {
                     let mut p = point(l);
@@ -228,7 +375,23 @@ impl Handler for Bar {
                 self.down.set(i);
                 redraw(h);
             }
+            WM_LBUTTONUP if self.dragged.get().is_some() => {
+                // Dropped anywhere else, it stays where it was.
+                let (from, to) = (self.dragged.get(), Bar::target());
+                let at = to.as_ref().and_then(|t| t.marker.get());
+                self.stop_drag();
+                if let (Some(from), Some(to), Some(at)) = (from, to, at) {
+                    self.move_to(from, &to, at);
+                }
+            }
+            WM_CAPTURECHANGED if self.dragged.get().is_some() => {
+                self.dragged.set(None);
+                self.drag(None);
+            }
             WM_LBUTTONUP => {
+                if self.held.take().is_some() {
+                    unsafe { ReleaseCapture() };
+                }
                 let (d, i) = (self.down.take(), self.hit(point(l)));
                 redraw(h);
                 if let Some(c) = i.filter(|_| d == i).and_then(|i| self.command(i))

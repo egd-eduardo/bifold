@@ -809,7 +809,7 @@ pub fn create(ctl: &JobCtl, c: &Create) -> Result<()> {
         let items = gather(ctl, &c.sources, "", &tmp)?;
         ctl.phase("Compressing");
         write_archive(ctl, c, &items, &tmp)?;
-        File::open(&tmp).and_then(|f| f.sync_all()).at(&c.output)?;
+        platform::sync_path(&tmp).at(&c.output)?;
         if c.overwrite { fs::rename(&tmp, &c.output) } else { platform::rename_noreplace(&tmp, &c.output) }.at(&c.output)
     })();
     if r.is_err() {
@@ -995,13 +995,13 @@ pub fn modify(ctl: &JobCtl, path: &Path, edit: &Edit, password: Option<&str>, le
     let tmp = ops::temp_sibling(path);
     let r = (|| {
         if format == Zip { modify_zip(ctl, path, edit, password, level, &tmp)? } else { repack(ctl, path, format, edit, password, level, &tmp)? }
+        platform::sync_path(&tmp).at(path)?;
         if let Ok(m) = fs::metadata(path) {
             let _ = fs::set_permissions(&tmp, m.permissions());
         }
         if let Some(q) = platform::quarantine(path) {
             platform::set_quarantine(&tmp, &q);
         }
-        File::open(&tmp).and_then(|f| f.sync_all()).at(path)?;
         fs::rename(&tmp, path).at(path)
     })();
     if r.is_err() {

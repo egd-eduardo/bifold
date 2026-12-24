@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use windows_sys::Win32::Storage::Xps::PrintWindow;
 
 struct Test {
+    start: Instant,
     passed: usize,
     log: String,
     shots: Option<PathBuf>,
@@ -23,7 +24,7 @@ struct Test {
     r: PathBuf,
 }
 fn wait(f: impl Fn() -> bool) -> bool {
-    let end = Instant::now() + Duration::from_secs(10);
+    let end = Instant::now() + Duration::from_secs(4);
     loop {
         pump();
         if f() {
@@ -114,6 +115,9 @@ fn picture(path: &Path, h: HWND) {
         let mut bits = null_mut();
         let b = CreateDIBSection(dc, &i, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
         let old = SelectObject(dc, b as HGDIOBJ);
+        RedrawWindow(h, std::ptr::null(), null_mut(), RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
+        // A window that has just appeared reaches the screen a little later.
+        std::thread::sleep(Duration::from_millis(150));
         PrintWindow(h, dc, 2);
         GdiFlush();
         let _ = png(path, cx as u32, cy as u32, std::slice::from_raw_parts(bits.cast(), (cx * cy * 4) as usize));
@@ -127,6 +131,12 @@ fn picture(path: &Path, h: HWND) {
 impl Test {
     fn check(&mut self, what: &str, ok: bool) {
         let odd = UNEXPECTED.take();
+        let line = format!("{:6.1} s  {}  {what}\n", self.start.elapsed().as_secs_f32(), if ok && odd.is_empty() { "ok  " } else { "FAIL" });
+        if let Some(d) = &self.shots {
+            use std::io::Write;
+            // Written at once, to know where it was if it never ends
+            let _ = fs::OpenOptions::new().create(true).append(true).open(d.join("steps.txt")).and_then(|mut f| f.write_all(line.as_bytes()));
+        }
         if ok && odd.is_empty() {
             self.passed += 1;
         } else {
@@ -237,6 +247,43 @@ impl Test {
         a.run(Command::ToggleCentre);
         self.check("the centre buttons can be hidden", unsafe { IsWindowVisible(a.centre.window.get()) } == 0);
         a.run(Command::ToggleCentre);
+        // Arranging with real mouse messages. Locked, a drag does nothing.
+        let list = || settings::with(|s| (s.toolbar.clone(), s.centre.clone()));
+        let drag = |from: &crate::bar::Bar, i: usize, to: &crate::bar::Bar, k: usize| {
+            let (a, b) = (from.middle(i), to.middle(k));
+            let send_at = |m, p: POINT| {
+                let mut q = p;
+                unsafe {
+                    SetCursorPos(p.x, p.y);
+                    ScreenToClient(from.window.get(), &mut q);
+                }
+                send(from.window.get(), m, 1, ((q.y as i16 as u16 as isize) << 16) | q.x as i16 as u16 as isize);
+            };
+            send_at(WM_LBUTTONDOWN, a);
+            send_at(WM_MOUSEMOVE, b);
+            send_at(WM_MOUSEMOVE, b);
+            let marked = to.marked();
+            send_at(WM_LBUTTONUP, b);
+            settle();
+            marked
+        };
+        let before = list();
+        drag(&a.centre, 0, &a.centre, 3);
+        self.check("locked buttons do not move", list() == before && settings::with(|s| s.lock_bars));
+        p.select(|l| l.select_all(false));
+        settings::update(|s| s.lock_bars = false);
+        let marked = drag(&a.centre, 0, &a.centre, 3);
+        self.check("a button moves within its bar", marked && list().1[..4] == ["unmarkAll", "invert", "selectGroup", "markAll"] && list().0 == before.0);
+        drag(&a.centre, 3, &a.toolbar, 0);
+        self.check("a button moves to the other bar", list().0[1] == "markAll" && !list().1.contains(&"markAll".to_string()));
+        let copies = |v: &[String]| v.iter().filter(|n| *n == "copy").count();
+        let at = list().0.iter().position(|n| n == "copy").unwrap_or(0);
+        drag(&a.toolbar, at, &a.centre, 0);
+        self.check("a bar never has a button twice", list().1[1] == "copy" && copies(&list().1) == 1 && copies(&list().0) == 0);
+        self.shot("arranged", a.window.get());
+        settings::update(|s| (s.toolbar, s.centre, s.lock_bars) = (before.0, before.1, true));
+        a.toolbar.layout();
+        a.centre.layout();
         let mut seen = std::collections::HashMap::new();
         let own = Default::default();
         for c in ALL {
@@ -315,7 +362,8 @@ impl Test {
         cursor_on(p, "held.txt");
         let lock = std::os::windows::fs::OpenOptionsExt::share_mode(fs::OpenOptions::new().read(true), 0).open(&held);
         next(|f| f.press(0));
-        next(|f| f.press(1));
+        self.next_shot("problem", |f| f.press(1));
+        next(|f| f.press(0));
         key("f5");
         self.check("a file in use can be skipped", lock.is_ok() && !r.join("held.txt").exists());
         drop(lock);
@@ -490,10 +538,17 @@ pub fn run(shots: Option<PathBuf>) -> i32 {
         s.right.tabs = vec![folder(&r)];
     });
     SCRIPT.set(Some(Default::default()));
+    if let Some(d) = shots.clone() {
+        std::panic::set_hook(Box::new(move |p| {
+            use std::io::Write;
+            let _ = fs::OpenOptions::new().create(true).append(true).open(d.join("steps.txt")).and_then(|mut f| writeln!(f, "PANIC {p}"));
+        }));
+    }
     if let Some(d) = &shots {
         let _ = fs::create_dir_all(d);
+        let _ = fs::remove_file(d.join("steps.txt"));
     }
-    let mut t = Test { passed: 0, log: String::new(), shots: shots.clone(), l, r };
+    let mut t = Test { start: Instant::now(), passed: 0, log: String::new(), shots: shots.clone(), l, r };
     app::start();
     let a = app();
     unsafe { SetForegroundWindow(a.window.get()) };

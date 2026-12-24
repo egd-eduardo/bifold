@@ -31,6 +31,8 @@ struct Settings: Codable, Equatable {
     var toolbar = ButtonBar.standard
     var showCentre = true
     var centre = ButtonBar.centre
+    /// Buttons stay where they are.
+    var lockBars = true
     var spaceOpensQuickLook = false
     var columns = [
         Column(id: "name", width: 300, visible: true), Column(id: "ext", width: 60, visible: false),

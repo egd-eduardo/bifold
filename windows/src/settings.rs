@@ -32,6 +32,8 @@ pub struct Settings {
     pub show_centre: bool,
     pub toolbar: Vec<String>,
     pub centre: Vec<String>,
+    /// Buttons stay where they are.
+    pub lock_bars: bool,
     pub favourites: Vec<String>,
     pub shortcuts: HashMap<String, Vec<String>>,
     pub editor: String,
@@ -45,7 +47,7 @@ impl Default for Settings {
         let own = |l: &[&str]| l.iter().map(|s| s.to_string()).collect();
         Settings {
             left: PanelState::default(), right: PanelState::default(), split: 0.5, window: None, maximised: false,
-            show_hidden: false, show_toolbar: true, show_centre: true, toolbar: own(command::TOOLBAR), centre: own(command::CENTRE),
+            show_hidden: false, show_toolbar: true, show_centre: true, toolbar: own(command::TOOLBAR), centre: own(command::CENTRE), lock_bars: true,
             favourites: vec![], shortcuts: HashMap::new(), editor: "notepad.exe".into(), viewer: String::new(),
             verify: false, confirm_trash: true, columns: [260, 90, 130],
         }

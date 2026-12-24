@@ -159,6 +159,10 @@ impl Panel {
             place(self.filter, r.left + p(2), bottom + p(1), wide - p(4), p(24));
         }
         place(self.list, r.left, r.top + p(54), wide, bottom - r.top - p(54));
+        // Names get the room that the other columns and the scroll bar leave.
+        let others: i32 = (1..3).map(|i| send(self.list, LVM_GETCOLUMNWIDTH, i, 0) as i32).sum();
+        let bar = p(17);
+        send(self.list, LVM_SETCOLUMNWIDTH, 0, (wide - others - bar).max(p(120)) as isize);
     }
 
     // ------------------------------------------------------------ places

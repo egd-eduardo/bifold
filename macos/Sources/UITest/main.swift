@@ -209,6 +209,8 @@ final class Test {
 
         // Toolbar
         let bar = main.toolbar
+        check("buttons are locked at first", settings.lockBars && !bar.menu(at: 0).items.first { $0.title.hasPrefix("Remove") }!.isEnabled && !bar.menu(at: nil).items.first { $0.title == "Add Button" }!.isEnabled)
+        pick(bar.menu(at: nil), "Lock Buttons"); check("unlock the buttons", !settings.lockBars)
         check("every toolbar symbol exists", ButtonBar.available.allSatisfy { $0.icon() != nil }, "\(ButtonBar.available.filter { $0.icon() == nil })")
         check("standard buttons all show", bar.buttons.count == ButtonBar.standard.filter { $0 != "|" }.count && bar.hiddenCommands.isEmpty, "\(bar.buttons.count), hidden \(bar.hiddenCommands)")
         check("Back is off before moving", bar.buttons[.back]?.isEnabled == false && bar.buttons[.up]?.isEnabled == true)
@@ -277,6 +279,22 @@ final class Test {
         let halves = { abs(self.main.left.view.frame.width - self.main.right.view.frame.width) }, before = halves()
         for w in [900.0, 1500, 1240] { main.window.setContentSize(.init(width: w, height: 760)); pump(0.05) }
         check("resizing keeps the proportion", abs(halves() - before) < 6, "\(before) \(halves())")
+        // Real mouse events, posted ahead for the loop that follows the pointer
+        func drag(_ from: ButtonBar, _ c: Command, _ to: NSPoint) {
+            let b = from.buttons[c]!, a = b.convert(NSPoint(x: b.bounds.midX, y: b.bounds.midY), to: nil), w = main.window
+            func e(_ t: NSEvent.EventType, _ p: NSPoint) -> NSEvent { NSEvent.mouseEvent(with: t, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)! }
+            for x in [e(.leftMouseDragged, .init(x: (a.x + to.x) / 2, y: (a.y + to.y) / 2)), e(.leftMouseDragged, to), e(.leftMouseUp, to)] { NSApp.postEvent(x, atStart: false) }
+            b.mouseDown(with: e(.leftMouseDown, a)); pump(0.1)
+        }
+        func top(_ b: ButtonBar, _ c: Command) -> NSPoint { let v = b.buttons[c]!; return v.convert(.init(x: 3, y: v.isFlipped ? 3 : v.bounds.maxY - 3), to: nil) }
+        let old = (settings.toolbar, settings.centre)
+        drag(mid, .invert, top(mid, .markAll)); check("drag a button within the centre bar", settings.centre.prefix(3) == ["invert", "markAll", "unmarkAll"] && settings.toolbar == old.0, "\(settings.centre)")
+        drag(mid, .invert, top(bar, .refresh)); check("drag a button to the toolbar", settings.toolbar.first == "invert" && !settings.centre.contains("invert"), "\(settings.toolbar.prefix(3))")
+        drag(bar, .copy, top(mid, .markAll)); check("no bar has a button twice", settings.centre.first == "copy" && settings.centre.count { $0 == "copy" } == 1 && !settings.toolbar.contains("copy"), "\(settings.centre)")
+        let now = settings.centre
+        drag(mid, .markAll, .init(x: 200, y: 200)); check("dropped elsewhere, a button stays", settings.centre == now)
+        pick(mid.menu(at: nil), "Use Standard Buttons"); pick(bar.menu(at: nil), "Use Standard Buttons"); pick(mid.menu(at: nil), "Lock Buttons")
+        check("the buttons are back and locked", settings.lockBars && settings.toolbar == old.0 && settings.centre == old.1)
         main.run(.toggleCentre); check("centre buttons can be hidden", mid.isHidden && main.right.view.frame.minX - main.left.view.frame.maxX < 3); main.run(.toggleCentre); pump(0.1)
         check("every button explains itself", ButtonBar.available.allSatisfy { $0.tip.contains("\n") }, "\(ButtonBar.available.filter { !$0.tip.contains("\n") })")
         check("hovering keeps the tooltip", mid.buttons[.copy]!.toolTip == Command.copy.tip)
@@ -385,7 +403,8 @@ final class Test {
 @MainActor func atlas(_ dir: String) {
     let all = Command.allCases.filter { $0.symbol != nil }
     var data = Data()
-    for px in [16, 20, 24, 32, 40, 48] {
+    // 20 points at every scaling step of Windows, from 80 % to 400 %
+    for px in [16, 20, 25, 30, 35, 40, 45, 50, 60, 80] {
         for c in all {
             let g = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: px * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
             NSGraphicsContext.current = NSGraphicsContext(cgContext: g, flipped: false)
