@@ -62,10 +62,10 @@ enum Command: String, CaseIterable {
     case view, edit, copy, move, makeDir, trash, settings, quit
     case newFile, rename, deletePermanently, multiRename, properties, openItem, openWith, quickLook, reveal, terminal, copyPath, makeLink
     case pack, unpack, testArchive, openAsArchive, checksums, verifyChecksums, split, join
-    case newTab, closeTab, nextTab, previousTab, switchPanel, swapPanels, samePath, openInOther
+    case newTab, closeTab, lockTab, nextTab, previousTab, switchPanel, swapPanels, samePath, openInOther
     case back, forward, up, home, goTo, places, addFavourite, refresh
     case mark, markAll, unmarkAll, invert, selectGroup, unselectGroup, filter, folderSizes
-    case toggleHidden, toggleToolbar, find, compareFolders, compareFiles, duplicates, operations, shortcuts
+    case toggleHidden, toggleToolbar, toggleCentre, find, compareFolders, compareFiles, duplicates, operations, shortcuts
 
     var title: String {
         switch self {
@@ -99,6 +99,7 @@ enum Command: String, CaseIterable {
         case .join: "Join Files"
         case .newTab: "New Tab"
         case .closeTab: "Close Tab"
+        case .lockTab: "Lock Tab"
         case .nextTab: "Next Tab"
         case .previousTab: "Previous Tab"
         case .switchPanel: "Switch Panel"
@@ -123,6 +124,7 @@ enum Command: String, CaseIterable {
         case .folderSizes: "Calculate Folder Sizes"
         case .toggleHidden: "Show Hidden Files"
         case .toggleToolbar: "Show Toolbar"
+        case .toggleCentre: "Show Centre Buttons"
         case .find: "Find Files…"
         case .compareFolders: "Compare and Synchronise Folders…"
         case .compareFiles: "Compare Files by Content"
@@ -158,6 +160,7 @@ enum Command: String, CaseIterable {
         case .openAsArchive: ["ctrl+pagedown", "cmd+alt+down"]
         case .newTab: ["cmd+t"]
         case .closeTab: ["cmd+w"]
+        case .lockTab: ["cmd+alt+l"]
         case .nextTab: ["ctrl+tab"]
         case .previousTab: ["ctrl+shift+tab"]
         case .switchPanel: ["tab"]
@@ -225,6 +228,7 @@ enum Command: String, CaseIterable {
         case .split: "scissors"
         case .join: "arrow.triangle.merge"
         case .newTab: "plus.rectangle.on.rectangle"
+        case .lockTab: "lock"
         case .samePath: "equal.square"
         case .openInOther: "arrow.right.square"
         case .goTo: "arrow.turn.down.right"
@@ -242,12 +246,71 @@ enum Command: String, CaseIterable {
         }
     }
 
+    /// For someone who does not know the icon: its name, key and what it does.
+    @MainActor var tip: String {
+        let name = title.replacingOccurrences(of: "…", with: "") + (shortcuts.first.map { "  \($0.display)" } ?? "")
+        return explanation.map { "\(name)\n\($0)" } ?? name
+    }
+    private var explanation: String? {
+        switch self {
+        case .back: "Go back to the folder shown before"
+        case .forward: "Return to the folder you went back from"
+        case .up: "Go to the folder that contains this one"
+        case .home: "Go to your home folder"
+        case .refresh: "Read both panels again"
+        case .find: "Search by name, content, size or date"
+        case .makeDir: "Create a folder here"
+        case .newFile: "Create an empty text file here"
+        case .toggleHidden: "Show or hide files that are normally invisible"
+        case .compareFolders: "Show the differences between the two panels and make them the same"
+        case .swapPanels: "Exchange the left and right panels"
+        case .pack: "Pack the selected items into a ZIP, 7z or TAR archive"
+        case .unpack: "Unpack the selected archives into the other panel"
+        case .terminal: "Open a Terminal window in this folder"
+        case .quickLook: "Preview the selected file without opening it"
+        case .properties: "Show size, dates and permissions"
+        case .multiRename: "Rename many items at once by a pattern"
+        case .trash: "Move the selected items to the Trash"
+        case .operations: "Show what was copied, moved and deleted"
+        case .copy: "Copy the selected items to the other panel"
+        case .move: "Move the selected items to the other panel"
+        case .view: "Look at the file without changing it"
+        case .edit: "Open the file in a text editor"
+        case .settings: "Change how Bifold looks and works"
+        case .rename: "Change the name of the item under the cursor"
+        case .deletePermanently: "Delete without using the Trash"
+        case .reveal: "Show the item in a Finder window"
+        case .copyPath: "Copy the full path of the item as text"
+        case .testArchive: "Check that an archive is not damaged"
+        case .checksums: "Calculate fingerprints that prove a file is unchanged"
+        case .verifyChecksums: "Compare files with a saved checksum list"
+        case .split: "Cut a large file into smaller parts"
+        case .join: "Put a split file back together"
+        case .newTab: "Open this folder in another tab"
+        case .lockTab: "Keep this tab on its folder; other folders open in a new tab"
+        case .samePath: "Open this panel's folder in the other panel too"
+        case .openInOther: "Open the folder under the cursor in the other panel"
+        case .goTo: "Type the path of a folder"
+        case .places: "Volumes, common folders and favourites"
+        case .addFavourite: "Remember this folder, or forget it again"
+        case .markAll: "Select everything in this panel"
+        case .unmarkAll: "Select nothing"
+        case .invert: "Select what is not selected, and the other way round"
+        case .selectGroup: "Select by name pattern, size or date"
+        case .filter: "Show only items that match a text"
+        case .folderSizes: "Add up what the selected folders contain"
+        case .compareFiles: "Check whether two files are the same"
+        case .duplicates: "Find files with the same content"
+        default: nil
+        }
+    }
+
     static let menus: [(String, [Command?])] = [
         ("File", [.newTab, .newFile, .makeDir, .makeLink, nil, .openItem, .openWith, .view, .edit, .quickLook, .openAsArchive, nil, .copy, .move, .rename, .multiRename,
                   nil, .trash, .deletePermanently, nil, .properties, .reveal, .copyPath, .terminal, nil, .closeTab]),
         ("Select", [.mark, .markAll, .unmarkAll, .invert, nil, .selectGroup, .unselectGroup, nil, .filter, .folderSizes]),
-        ("Go", [.back, .forward, .up, .home, .goTo, nil, .places, .addFavourite, nil, .switchPanel, .swapPanels, .samePath, .openInOther, nil, .nextTab, .previousTab]),
-        ("View", [.toggleToolbar, .toggleHidden, .refresh, nil, .operations]),
+        ("Go", [.back, .forward, .up, .home, .goTo, nil, .places, .addFavourite, nil, .switchPanel, .swapPanels, .samePath, .openInOther, nil, .nextTab, .previousTab, .lockTab]),
+        ("View", [.toggleToolbar, .toggleCentre, .toggleHidden, .refresh, nil, .operations]),
         ("Tools", [.find, .duplicates, nil, .compareFolders, .compareFiles, nil, .pack, .unpack, .testArchive, nil, .checksums, .verifyChecksums, nil, .split, .join]),
     ]
 

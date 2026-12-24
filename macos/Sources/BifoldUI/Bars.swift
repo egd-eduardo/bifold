@@ -1,47 +1,75 @@
 import AppKit
 
-/// Tabs of one panel. Hidden while there is only one.
+/// The tabs of one panel, with a button for a new one.
 @MainActor
 final class TabBar: NSView {
     var select: (Int) -> Void = { _ in }
     var close: (Int) -> Void = { _ in }
+    var lock: (Int) -> Void = { _ in }
+    var add: () -> Void = {}
     private let row = stack([], spacing: 2)
+    private(set) var items: [TabItem] = []
+    private lazy var plus: ActionButton = {
+        let b = ActionButton("", symbol: "plus") { [weak self] in self?.add() }
+        b.isBordered = false
+        b.symbolConfiguration = .init(pointSize: 11, weight: .medium)
+        b.contentTintColor = .secondaryLabelColor
+        b.refusesFirstResponder = true
+        b.setAccessibilityLabel("New tab")
+        b.widthAnchor.constraint(equalToConstant: 24).isActive = true
+        return b
+    }()
     init() {
         super.init(frame: .zero)
-        fill(row, .init(top: 4, left: 6, bottom: 0, right: 6))
         row.distribution = .fillEqually
+        row.setContentHuggingPriority(.init(1), for: .horizontal)
+        row.setClippingResistancePriority(.defaultLow, for: .horizontal)
+        fill(stack([row, plus], spacing: 4), .init(top: 4, left: 6, bottom: 0, right: 6))
         heightAnchor.constraint(equalToConstant: 30).isActive = true
         setAccessibilityRole(.tabGroup)
     }
     required init?(coder: NSCoder) { nil }
-    func set(_ names: [String], active: Int, focused: Bool) {
-        isHidden = names.count < 2
-        row.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        for (i, n) in names.enumerated() {
-            row.addArrangedSubview(TabItem(n, on: i == active, focused: focused, select: { [weak self] in self?.select(i) }, close: { [weak self] in self?.close(i) }))
+    func set(_ tabs: [Tab], active: Int, focused: Bool) {
+        plus.toolTip = Command.newTab.tip
+        items.forEach { $0.removeFromSuperview() }
+        items = tabs.enumerated().map { i, t in TabItem(t, on: i == active, focused: focused, only: tabs.count == 1) }
+        for (i, v) in items.enumerated() {
+            v.select = { [weak self] in self?.select(i) }
+            v.close = { [weak self] in self?.close(i) }
+            v.lock = { [weak self] in self?.lock(i) }
+            row.addArrangedSubview(v)
         }
     }
+    override func draw(_: NSRect) {
+        NSColor.windowBackgroundColor.setFill()
+        bounds.fill()
+    }
 }
-private final class TabItem: NSView {
-    private let select: () -> Void
-    private let on: Bool, focused: Bool
-    init(_ name: String, on: Bool, focused: Bool, select: @escaping () -> Void, close: @escaping () -> Void) {
-        (self.select, self.on, self.focused) = (select, on, focused)
+@MainActor
+final class TabItem: NSView {
+    var select: () -> Void = {}, close: () -> Void = {}, lock: () -> Void = {}
+    private let on: Bool, focused: Bool, locked: Bool, only: Bool
+    init(_ t: Tab, on: Bool, focused: Bool, only: Bool) {
+        (self.on, self.focused, self.locked, self.only) = (on, focused, t.locked, only)
         super.init(frame: .zero)
-        let x = ActionButton("", symbol: "xmark", close)
+        let name = t.location.name
+        let x = ActionButton("", symbol: t.locked ? "lock.fill" : "xmark") { [weak self] in t.locked ? self?.lock() : self?.close() }
         x.isBordered = false
         x.controlSize = .small
-        x.symbolConfiguration = .init(pointSize: 8, weight: .bold)
-        x.toolTip = "Close tab"
-        x.setAccessibilityLabel("Close \(name)")
+        x.refusesFirstResponder = true
+        x.symbolConfiguration = .init(pointSize: t.locked ? 10 : 8, weight: .bold)
+        x.contentTintColor = t.locked ? .systemOrange : .secondaryLabelColor
+        x.toolTip = t.locked ? "Unlock this tab" : "Close this tab"
+        x.setAccessibilityLabel(t.locked ? "Unlock \(name)" : "Close \(name)")
+        x.isHidden = only && !t.locked
         let l = label(name, size: 12, weight: on ? .medium : .regular, color: on ? .labelColor : .secondaryLabelColor)
         l.alignment = .center
         l.setContentHuggingPriority(.init(1), for: .horizontal)
         fill(stack([x, l], spacing: 4), .init(top: 2, left: 8, bottom: 2, right: 10))
-        widthAnchor.constraint(lessThanOrEqualToConstant: 260).isActive = true
+        toolTip = t.location.display + (t.locked ? "\nLocked: other folders open in a new tab" : "\nRight-click to lock this tab")
         setAccessibilityElement(true)
         setAccessibilityRole(.radioButton)
-        setAccessibilityLabel(name)
+        setAccessibilityLabel(name + (t.locked ? ", locked" : ""))
         setAccessibilityValue(on)
     }
     required init?(coder: NSCoder) { nil }
@@ -50,6 +78,17 @@ private final class TabItem: NSView {
         return true
     }
     override func mouseDown(with _: NSEvent) { select() }
+    override func otherMouseDown(with _: NSEvent) { if !only { close() } }
+    override func menu(for _: NSEvent) -> NSMenu? { menu() }
+    func menu() -> NSMenu {
+        let m = NSMenu()
+        m.autoenablesItems = false
+        m.addItem(ActionItem(locked ? "Unlock Tab" : "Lock Tab") { [weak self] in self?.lock() })
+        let c = ActionItem("Close Tab") { [weak self] in self?.close() }
+        c.isEnabled = !locked && !only
+        m.addItem(c)
+        return m
+    }
     override func draw(_: NSRect) {
         (on ? (focused ? NSColor.controlAccentColor.withAlphaComponent(0.18) : .quaternaryLabelColor) : .clear).setFill()
         NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()

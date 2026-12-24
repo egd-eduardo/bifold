@@ -10,6 +10,8 @@ final class Tab {
     var sort = settings.sortKey, descending = settings.sortDescending
     var filter = ""
     var dirSizes: [String: Int64] = [:]
+    /// A locked tab stays open and on its folder.
+    var locked = false
     init(_ l: Location) { location = l }
 }
 
@@ -20,7 +22,7 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
     unowned let main: MainWindow
     let table = FileTable()
     private let scroll = NSScrollView()
-    private let tabBar = TabBar()
+    let tabBar = TabBar()
     let pathBar = PathBar()
     private let status = label("", size: 11, color: .secondaryLabelColor)
     private let space = label("", size: 11, color: .tertiaryLabelColor)
@@ -42,11 +44,12 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
     init(_ s: PanelState, main: MainWindow) {
         tabs = s.tabs.isEmpty ? [Tab(Location(NSHomeDirectory()))] : s.tabs.map(Tab.init)
         activeTab = min(max(0, s.active), tabs.count - 1)
+        for i in s.locked ?? [] where tabs.indices.contains(i) { tabs[i].locked = true }
         self.main = main
         super.init(nibName: nil, bundle: nil)
     }
     required init?(coder: NSCoder) { nil }
-    var state: PanelState { PanelState(tabs: tabs.map(\.location), active: activeTab) }
+    var state: PanelState { PanelState(tabs: tabs.map(\.location), active: activeTab, locked: tabs.indices.filter { tabs[$0].locked }) }
 
     // MARK: View
 
@@ -68,8 +71,10 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
         scroll.hasHorizontalScroller = true
         scroll.autohidesScrollers = true
 
-        tabBar.select = { [weak self] in self?.showTab($0) }
+        tabBar.select = { [weak self] in self?.focus(); self?.showTab($0) }
         tabBar.close = { [weak self] in self?.closeTab($0) }
+        tabBar.lock = { [weak self] in self?.toggleLock($0) }
+        tabBar.add = { [weak self] in self?.focus(); self?.newTab() }
         pathBar.go = { [weak self] in self?.focus(); self?.go($0) }
         pathBar.typed = { [weak self] in self?.focus(); self?.goTyped($0) }
         pathBar.cancelled = { [weak self] in self?.focus() }
@@ -148,18 +153,32 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
 
     func go(_ l: Location, select: String? = nil) {
         if l != location {
+            if tab.locked { return openBeside(l, select: select) }
             tab.back.append(location)
             if tab.back.count > 100 { tab.back.removeFirst() }
             tab.forward = []
         }
         load(l, select: select)
     }
+    /// What a locked tab does instead of leaving its folder.
+    private func openBeside(_ l: Location, select: String?) {
+        if let i = tabs.firstIndex(where: { $0.location == l }) {
+            if select != nil { tabs[i].cursor = select }
+            return showTab(i)
+        }
+        let t = Tab(l)
+        t.cursor = select
+        tabs.insert(t, at: activeTab + 1)
+        showTab(activeTab + 1)
+    }
     func goBack() {
+        if tab.locked, let l = tab.back.last { return openBeside(l, select: nil) }
         guard let l = tab.back.popLast() else { return NSSound.beep() }
         tab.forward.append(location)
         load(l, select: location.parent?.0 == l ? location.parent?.1 : nil)
     }
     func goForward() {
+        if tab.locked, let l = tab.forward.last { return openBeside(l, select: nil) }
         guard let l = tab.forward.popLast() else { return NSSound.beep() }
         tab.back.append(location)
         load(l)
@@ -263,7 +282,7 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
         }
         // The folder went away underneath us: move to the nearest one left.
         if reload || tab.listing == nil {
-            if e.kind == "not_found", let (p, _) = l.parent { return load(p) }
+            if e.kind == "not_found", !tab.locked, let (p, _) = l.parent { return load(p) }
             tab.location = l
             pathBar.set(l)
             message.stringValue = e.kind == "permission_denied"
@@ -578,20 +597,30 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
 
     // MARK: Tabs
 
-    private func reloadTabs() { tabBar.set(tabs.map { $0.location.name }, active: activeTab, focused: isActive) }
+    private func reloadTabs() { tabBar.set(tabs, active: activeTab, focused: isActive) }
     func newTab(_ l: Location? = nil) {
         tabs.insert(Tab(l ?? location), at: activeTab + 1)
         showTab(activeTab + 1)
     }
     func closeTab(_ i: Int) {
         guard tabs.count > 1 else { return }
+        if tabs[i].locked {
+            main.tell("This tab is locked", "Unlock “\(tabs[i].location.name)” before you close it. Click its lock, or right-click the tab.")
+            return
+        }
         tabs.remove(at: i)
         showTab(i < activeTab ? activeTab - 1 : min(activeTab, tabs.count - 1))
+    }
+    func toggleLock(_ i: Int) {
+        tabs[i].locked.toggle()
+        reloadTabs()
+        main.updateToolbar()
     }
     func cycleTab(_ by: Int) { showTab((activeTab + by + tabs.count) % tabs.count) }
     private func showTab(_ i: Int) {
         activeTab = i
-        focus()
+        // The other panel may have the focus, when it sends a folder here.
+        if isActive { focus() }
         reloadTabs()
         table.reloadData()
         closeFilter()

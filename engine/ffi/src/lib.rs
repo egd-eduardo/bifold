@@ -10,7 +10,7 @@ use bifold_core::{
     error::{Error, Kind, Result},
     job::{Answer, Event, JobCtl},
     listing::{Listing, Location, SortKey},
-    ops, platform, search, store, tools, view,
+    ops, platform, remote, search, store, tools, view,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -46,7 +46,19 @@ fn parse<T: DeserializeOwned>(v: Value) -> Result<T> {
 }
 unsafe fn request<T: DeserializeOwned>(p: *const c_char) -> Result<T> {
     let s = unsafe { from_c(p) }.ok_or_else(|| Error::invalid("Request is not valid UTF-8"))?;
-    serde_json::from_str(s).map_err(|e| Error::invalid(format!("Malformed request: {e}")))
+    let v: Value = serde_json::from_str(s).map_err(|e| Error::invalid(format!("Malformed request: {e}")))?;
+    let elsewhere = v["op"].as_str().is_some_and(|op| !WORKS_ON_SERVERS.contains(&op)) && names_a_server(&v);
+    if elsewhere { Err(remote::elsewhere()) } else { parse(v) }
+}
+/// Everything else would take a place on a server for a path on this computer.
+const WORKS_ON_SERVERS: [&str; 9] = ["copy", "move", "transfer_to", "delete", "measure", "rename", "make_dir", "make_file", "save_settings"];
+fn names_a_server(v: &Value) -> bool {
+    match v {
+        Value::String(s) => remote::is_remote(s.as_ref()),
+        Value::Array(a) => a.iter().any(names_a_server),
+        Value::Object(o) => o.values().any(names_a_server),
+        _ => false,
+    }
 }
 fn out(v: impl serde::Serialize) -> Result<Value> {
     serde_json::to_value(v).map_err(|e| Error::invalid(e.to_string()))
@@ -70,6 +82,7 @@ enum Call {
     LoadSettings { path: PathBuf },
     SaveSettings { path: PathBuf, value: Value },
     ImportSettings { path: PathBuf },
+    ConfigureRemotes { program: PathBuf, dir: PathBuf, secret: String },
     Version,
 }
 fn call(c: Call) -> Result<Value> {
@@ -92,6 +105,7 @@ fn call(c: Call) -> Result<Value> {
         LoadSettings { path } => Ok(store::load(&path)),
         SaveSettings { path, value } => out(store::save(&path, &value)?),
         ImportSettings { path } => store::import(&path),
+        ConfigureRemotes { program, dir, secret } => out(remote::configure(program, dir, secret)?),
         Version => out(env!("CARGO_PKG_VERSION")),
     }
 }
@@ -117,6 +131,14 @@ enum Work {
     Split { path: PathBuf, dest: PathBuf, part: u64 },
     Join { path: PathBuf, dest: PathBuf },
     Duplicates { roots: Vec<PathBuf>, min_size: u64, hidden: bool },
+    // The same as the calls of these names, for places that take their time.
+    Rename { path: PathBuf, name: String },
+    MakeDir { parent: PathBuf, name: String },
+    MakeFile { parent: PathBuf, name: String },
+    HostKey { host: String, port: u16 },
+    Connections,
+    Connect { name: String, kind: String, params: serde_json::Map<String, Value>, #[serde(default)] folder: String },
+    Disconnect { name: String },
 }
 fn work(w: Work, c: &JobCtl) -> Result<Value> {
     use Work::*;
@@ -139,6 +161,13 @@ fn work(w: Work, c: &JobCtl) -> Result<Value> {
         Split { path, dest, part } => out(tools::split(c, &path, &dest, part)?),
         Join { path, dest } => out(tools::join(c, &path, &dest)?),
         Duplicates { roots, min_size, hidden } => out(tools::duplicates(c, &roots, min_size, hidden)?),
+        Rename { path, name } => out(ops::rename(&path, &name)?),
+        MakeDir { parent, name } => out(ops::make_dir(&parent, &name)?),
+        MakeFile { parent, name } => out(ops::make_file(&parent, &name)?),
+        HostKey { host, port } => out(remote::host_key(&host, port)?),
+        Connections => out(remote::connections()?),
+        Connect { name, kind, params, folder } => out(remote::connect(c, &name, &kind, params, &folder)?),
+        Disconnect { name } => out(remote::disconnect(&name)?),
     }
 }
 

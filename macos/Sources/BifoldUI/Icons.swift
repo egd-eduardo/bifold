@@ -166,6 +166,23 @@ private enum Pen {
         }
     }
 
+    static func padlock(_ x: CGFloat, _ y: CGFloat, _ s: CGFloat = 1) {
+        at(x, y, s) {
+            for (c, w) in [(Paint.steel.edge, 2.6), (Paint.steel.light, 1.2)] as [(NSColor, CGFloat)] {
+                let b = NSBezierPath()
+                b.move(to: .init(x: -2.4, y: 0))
+                b.line(to: .init(x: -2.4, y: 2.2))
+                b.appendArc(withCenter: .init(x: 0, y: 2.2), radius: 2.4, startAngle: 180, endAngle: 0, clockwise: true)
+                b.line(to: .init(x: 2.4, y: 0))
+                c.setStroke()
+                b.lineWidth = w
+                b.stroke()
+            }
+            fill(rect(-4, -5, 8, 6, 1), .yellow, edge: 0.8)
+            fill(oval(-0.9, -2.9, 1.8, 1.8), .night, edge: 0)
+        }
+    }
+
     // MARK: Commands
 
     static func draw(_ c: Command) {
@@ -252,6 +269,9 @@ private enum Pen {
         case .newTab:
             window(.blue, .blue)
             plus()
+        case .lockTab:
+            window(.blue, .blue)
+            padlock(12.6, 6)
         case .toggleHidden: eye()
         case .folderSizes:
             for (a, b, p) in [(90, 230, Paint.blue), (230, 330, .orange), (330, 450, .green)] as [(CGFloat, CGFloat, Paint)] {

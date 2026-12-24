@@ -16,6 +16,8 @@ struct Association: Codable, Equatable {
 struct PanelState: Codable, Equatable {
     var tabs: [Location] = []
     var active = 0
+    /// Positions of the locked tabs. Optional, as older settings do not have it.
+    var locked: [Int]?
 }
 
 struct Settings: Codable, Equatable {
@@ -27,6 +29,8 @@ struct Settings: Codable, Equatable {
     var showFunctionBar = true
     var showToolbar = true
     var toolbar = ButtonBar.standard
+    var showCentre = true
+    var centre = ButtonBar.centre
     var spaceOpensQuickLook = false
     var columns = [
         Column(id: "name", width: 300, visible: true), Column(id: "ext", width: 60, visible: false),

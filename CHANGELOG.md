@@ -3,6 +3,9 @@
 ## Unreleased
 
 - A toolbar of small multi-colour icons across the top of the window; right-click it to add, move or remove buttons
+- A strip of buttons between the panels: select, invert, copy, move and more; change it like the toolbar, or hide it
+- Tabs can be locked: a locked tab keeps its folder and cannot be closed by accident
+- Every button says what it does when the pointer rests on it
 - A copy or move that will not fit says so before it starts
 - Files with empty parts, such as virtual machine disks, stay as small as they were when copied to another APFS drive
 

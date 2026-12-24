@@ -208,6 +208,20 @@ final class Test {
         check("⌘A selects text in a field", main.textMeaning(.markAll)?.0 == #selector(NSText.selectAll(_:)) && main.validateMenuItem(everything))
         main.window.makeFirstResponder(p.table); pump(0.05)
 
+        // Centre buttons
+        let mid = main.centre
+        check("centre buttons sit between the panels", !mid.isHidden && mid.frame.minX >= main.left.view.frame.maxX && mid.frame.maxX <= main.right.view.frame.minX && mid.frame.width > 30, "\(mid.frame)")
+        mid.buttons[.markAll]!.performClick(nil); check("centre: select all", p.listing!.selected.count == p.listing!.count - 1)
+        cursor("Notes.txt"); main.run(.mark); mid.buttons[.invert]!.performClick(nil); check("centre: invert", p.listing!.selected == ["Notes.txt"])
+        mid.buttons[.unmarkAll]!.performClick(nil); check("centre: select nothing", p.listing!.selected.isEmpty)
+        pick(mid.menu(at: 0), "Remove “Select All”"); check("centre buttons can be changed", mid.buttons[.markAll] == nil && settings.toolbar == ButtonBar.standard); pick(mid.menu(at: nil), "Use Standard Buttons")
+        let halves = { abs(self.main.left.view.frame.width - self.main.right.view.frame.width) }, before = halves()
+        for w in [900.0, 1500, 1240] { main.window.setContentSize(.init(width: w, height: 760)); pump(0.05) }
+        check("resizing keeps the proportion", abs(halves() - before) < 6, "\(before) \(halves())")
+        main.run(.toggleCentre); check("centre buttons can be hidden", mid.isHidden && main.right.view.frame.minX - main.left.view.frame.maxX < 3); main.run(.toggleCentre); pump(0.1)
+        check("every button explains itself", ButtonBar.available.allSatisfy { $0.tip.contains("\n") }, "\(ButtonBar.available.filter { !$0.tip.contains("\n") })")
+        check("hovering keeps the tooltip", mid.buttons[.copy]!.toolTip == Command.copy.tip)
+
         // Copying
         cursor("photo.jpg"); key("f5"); sheet("copy"); shot("copy", Sheet.current!.window); press(); idle(); check("F5 copies", read(r + "/photo.jpg") == "not a picture")
         check("the other panel shows the copy", wait(3) { q.listing?.find("photo.jpg") != nil })
@@ -251,6 +265,13 @@ final class Test {
         // Tabs
         main.run(.newTab); check("new tab", p.tabs.count == 2); go(p, l + "/Music"); shot("tabs", main.window)
         main.run(.nextTab); check("tabs keep their folder", wait { p.location.path == self.l }); main.run(.nextTab); main.run(.closeTab); check("close tab", p.tabs.count == 1 && wait { p.location.path == self.l })
+        main.run(.lockTab); check("lock a tab", p.tab.locked && p.state.locked == [0] && p.tabBar.items.count == 1)
+        p.go(Location(l + "/Music")); check("a locked tab opens folders beside it", wait { p.tabs.count == 2 && p.location.path == self.l + "/Music" } && p.tabs[0].location.path == l && !p.tab.locked)
+        pump(0.2); shot("locked", main.window); main.run(.nextTab); check("the locked tab kept its folder", wait { p.location.path == self.l })
+        p.go(Location(l + "/Music")); check("an open folder gets no second tab", wait { p.location.path == self.l + "/Music" } && p.tabs.count == 2)
+        p.closeTab(0); sheet("locked tab stays"); press(); check("a locked tab does not close", p.tabs.count == 2)
+        pick(p.tabBar.items[0].menu(), "Unlock Tab"); check("unlock from the tab's menu", !p.tabs[0].locked)
+        main.run(.closeTab); check("back to one tab", p.tabs.count == 1 && wait { p.location.path == self.l })
         main.run(.swapPanels); check("swap", wait { p.location.path == self.r && q.location.path == self.l }); main.run(.swapPanels); wait { p.location.path == self.l }; pump(0.2)
         main.left.focus()
 

@@ -10,7 +10,8 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
     var other: Panel { active === left ? right : left }
     /// Kept in memory only, never written to disk.
     var passwords: [String: String] = [:]
-    private let split = NSSplitView()
+    private let split = PanelSplit()
+    private(set) lazy var centre = ButtonBar(upright: true) { [weak self] in _ = self?.run($0) }
     private let bottom = stack([], .vertical, spacing: 0)
     private(set) lazy var toolbar = ButtonBar { [weak self] in _ = self?.run($0) }
     private var splitReady = false
@@ -32,9 +33,11 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         active = left
         split.isVertical = true
         split.dividerStyle = .thin
+        split.arrangesAllSubviews = false
         split.delegate = self
         split.addArrangedSubview(left.view)
         split.addArrangedSubview(right.view)
+        split.addSubview(centre)
         let line = NSBox()
         line.boxType = .separator
         let all = stack([toolbar, split, line, OperationManager.shared.strip, bottom], .vertical, spacing: 0)
@@ -49,7 +52,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
     public func show() {
         window.makeKeyAndOrderFront(nil)
         window.layoutIfNeeded()
-        split.setPosition(split.bounds.width * settings.split, ofDividerAt: 0)
+        split.setPosition((split.bounds.width - split.dividerThickness) * settings.split, ofDividerAt: 0)
         splitReady = true
         left.focus()
     }
@@ -57,6 +60,15 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         NSApp.appearance = ["light": NSAppearance(named: .aqua), "dark": NSAppearance(named: .darkAqua)][settings.theme] ?? nil
         toolbar.isHidden = !settings.showToolbar
         toolbar.set(settings.toolbar)
+        centre.isHidden = !settings.showCentre
+        centre.set(settings.centre)
+        let gap: CGFloat = settings.showCentre ? 36 : 1
+        if split.gap != gap {
+            let share = splitReady ? share : settings.split
+            split.gap = gap
+            split.adjustSubviews()
+            if splitReady { split.setPosition((split.bounds.width - gap) * share, ofDividerAt: 0) }
+        }
         updateToolbar()
         bottom.arrangedSubviews.forEach { $0.removeFromSuperview() }
         if settings.showFunctionBar {
@@ -68,8 +80,12 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         right.applySettings()
         AppMenu.install(self)
     }
+    /// How much of the room for files the left panel has.
+    private var share: CGFloat {
+        let room = split.bounds.width - split.dividerThickness
+        return room > 0 ? left.view.frame.width / room : 0.5
+    }
     func saveSession() {
-        let share = split.bounds.width > 0 ? left.view.frame.width / split.bounds.width : 0.5
         Store.shared.update(notify: false) { ($0.left, $0.right, $0.split) = (left.state, right.state, share) }
         Store.shared.saveNow()
     }
@@ -91,26 +107,31 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
     }
     public func windowWillClose(_: Notification) { NSApp.terminate(nil) }
     public func splitView(_: NSSplitView, constrainMinCoordinate _: CGFloat, ofSubviewAt _: Int) -> CGFloat { 260 }
-    public func splitView(_ s: NSSplitView, constrainMaxCoordinate _: CGFloat, ofSubviewAt _: Int) -> CGFloat { s.bounds.width - 260 }
+    public func splitView(_ s: NSSplitView, constrainMaxCoordinate _: CGFloat, ofSubviewAt _: Int) -> CGFloat { s.bounds.width - 260 - s.dividerThickness }
     /// Keep the proportion when the window is resized.
     public func splitView(_ s: NSSplitView, resizeSubviewsWithOldSize old: NSSize) {
-        let share = splitReady && old.width > 0 ? left.view.frame.width / old.width : settings.split
+        let room = old.width - s.dividerThickness
+        let share = splitReady && room > 0 ? min(1, left.view.frame.width / room) : settings.split
         let w = s.bounds.width - s.dividerThickness, l = (w * share).rounded()
         left.view.frame = .init(x: 0, y: 0, width: l, height: s.bounds.height)
         right.view.frame = .init(x: l + s.dividerThickness, y: 0, width: w - l, height: s.bounds.height)
     }
 
+    public func splitViewDidResizeSubviews(_: Notification) {
+        centre.frame = .init(x: left.view.frame.maxX, y: 0, width: split.dividerThickness, height: split.bounds.height)
+    }
+
     // MARK: Toolbar and menus
 
-    private func updateToolbar() {
-        toolbar.update(enabled: { [unowned self] c in
+    func updateToolbar() {
+        for b in [toolbar, centre] { b.update(enabled: { [unowned self] c in
             switch c {
             case .back: !active.tab.back.isEmpty
             case .forward: !active.tab.forward.isEmpty
             case .up: active.location.parent != nil
             default: true
             }
-        }, on: { $0 == .toggleHidden && settings.showHidden })
+        }, on: { [unowned self] in $0 == .toggleHidden && settings.showHidden || $0 == .lockTab && active.tab.locked }) }
     }
     func menuItem(_ c: Command) -> NSMenuItem {
         let i = NSMenuItem(title: c.title, action: #selector(menuClicked), keyEquivalent: "")
@@ -148,6 +169,8 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         // A shortcut meant for a panel must not act behind another window.
         guard window.isKeyWindow, Sheet.current == nil else { return false }
         if c == .toggleHidden { i.state = settings.showHidden ? .on : .off }
+        if c == .toggleCentre { i.state = settings.showCentre ? .on : .off }
+        if c == .lockTab { i.state = active.tab.locked ? .on : .off }
         if c == .toggleToolbar { i.state = settings.showToolbar ? .on : .off }
         switch c {
         case .back: return !active.tab.back.isEmpty
@@ -187,6 +210,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
             if let r = p.cursorRow, r.isDir { other.go(r.isParent ? loc.parent?.0 ?? loc : loc.child(r.name)) }
         case .newTab: p.newTab()
         case .closeTab: if p.tabs.count > 1 { p.closeTab(p.activeTab) } else { window.performClose(nil) }
+        case .lockTab: p.toggleLock(p.activeTab)
         case .nextTab: p.cycleTab(1)
         case .previousTab: p.cycleTab(-1)
         case .mark:
@@ -201,6 +225,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         case .folderSizes: folderSizes(p, p.targets)
         case .toggleHidden: Store.shared.update { $0.showHidden.toggle() }
         case .toggleToolbar: Store.shared.update { $0.showToolbar.toggle() }
+        case .toggleCentre: Store.shared.update { $0.showCentre.toggle() }
         case .openItem: open(p)
         case .openAsArchive: openAsFolder(p)
         case .openWith: openWith(p)
@@ -535,6 +560,12 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         args["password"] = passwords[path]
         OperationManager.shared.run(title, "modify_archive", args, window: window, retry: { self.withPassword(path, $0) { self.modify(path, edit, title) } }) { _ in self.refresh() }
     }
+}
+
+/// The two panels, with room for buttons between them.
+final class PanelSplit: NSSplitView {
+    var gap: CGFloat = 1
+    override var dividerThickness: CGFloat { gap }
 }
 
 /// Files taken out of archives for viewing. Removed when the app quits.
