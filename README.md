@@ -17,11 +17,13 @@ Or [build it yourself](docs/building.md); it needs only Rust and Apple's Command
 
 ## What it does
 
-- **Two panels with tabs**, breadcrumbs, type-to-jump, quick filter, favourites, and columns you choose
+- **Two panels with tabs** that can be locked, breadcrumbs, type-to-jump, quick filter, favourites, and columns you choose
 - **Copy and move safely**: files are written under a temporary name and swapped in when complete. Pause, cancel, retry, keep both, replace if newer, verify after copying
 - **Archives as folders**: browse, create and edit ZIP, 7z and TAR (GZ, BZ2, XZ). Passwords for ZIP and 7z. Read RAR, CAB, ISO and more
 - **Viewer** for text in many encodings, hexadecimal, and everything Quick Look can show
 - **Find files** by name, content, size, date and type, also inside archives by name
+- **Servers and cloud storage**: SFTP, FTP, WebDAV, S3, Google Drive, OneDrive and Dropbox, with encrypted sign-in details
+- **See what fills the disk**, as a picture and a list
 - **Compare and synchronise** folders, with every change shown before anything happens
 - **Batch rename** with live preview, checksums, duplicate finder, split and join
 - **Your own programs** for viewing and editing by file type, your own shortcuts, light and dark
@@ -45,7 +47,7 @@ If your top row controls brightness and sound, hold **fn** or use **⌘3 to ⌘8
 
 ## Promises
 
-No telemetry, no network access, no background service, no administrator password. Previewing a file never runs it. No paid version.
+No telemetry, no background service, no administrator password. Bifold uses the network only for the servers you connect to, and to download [rclone](https://rclone.org) once when you first do. Previewing a file never runs it. No paid version.
 
 ## Documentation
 

@@ -11,6 +11,7 @@
 ## Next: 0.2
 
 - [ ] Fix what testing 0.1 brings up
+- [x] Servers and cloud storage, lockable tabs, toolbar, centre buttons, space view
 - [ ] Windows front end over the same engine, then installers for x64 and ARM64
 - [ ] Run the engine tests on Windows
 
@@ -18,7 +19,7 @@
 
 - [ ] Developer ID signature and notarisation
 - [ ] Directory tree, custom commands
-- [ ] SFTP and FTP
+- [ ] Editing and searching on servers
 - [ ] Drag files out of archives, archives inside archives
 - [ ] Undo for move and rename
 - [ ] Translations

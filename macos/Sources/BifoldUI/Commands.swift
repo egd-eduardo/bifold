@@ -65,7 +65,7 @@ enum Command: String, CaseIterable {
     case newTab, closeTab, lockTab, nextTab, previousTab, switchPanel, swapPanels, samePath, openInOther
     case back, forward, up, home, goTo, places, connect, addFavourite, refresh
     case mark, markAll, unmarkAll, invert, selectGroup, unselectGroup, filter, folderSizes
-    case toggleHidden, toggleToolbar, toggleCentre, find, compareFolders, compareFiles, duplicates, operations, shortcuts
+    case toggleHidden, toggleToolbar, toggleCentre, find, compareFolders, compareFiles, duplicates, usage, operations, shortcuts
 
     var title: String {
         switch self {
@@ -130,6 +130,7 @@ enum Command: String, CaseIterable {
         case .compareFolders: "Compare and Synchronise Folders…"
         case .compareFiles: "Compare Files by Content"
         case .duplicates: "Find Duplicates…"
+        case .usage: "Show What Takes Up Space"
         case .operations: "Operation History"
         case .shortcuts: "Keyboard Shortcuts"
         }
@@ -245,6 +246,7 @@ enum Command: String, CaseIterable {
         case .folderSizes: "chart.bar"
         case .compareFiles: "doc.on.doc.fill"
         case .duplicates: "square.on.square"
+        case .usage: "chart.bar"
         default: nil
         }
     }
@@ -305,6 +307,7 @@ enum Command: String, CaseIterable {
         case .folderSizes: "Add up what the selected folders contain"
         case .compareFiles: "Check whether two files are the same"
         case .duplicates: "Find files with the same content"
+        case .usage: "See which folders and files fill the disk"
         default: nil
         }
     }
@@ -315,7 +318,7 @@ enum Command: String, CaseIterable {
         ("Select", [.mark, .markAll, .unmarkAll, .invert, nil, .selectGroup, .unselectGroup, nil, .filter, .folderSizes]),
         ("Go", [.back, .forward, .up, .home, .goTo, nil, .places, .connect, .addFavourite, nil, .switchPanel, .swapPanels, .samePath, .openInOther, nil, .nextTab, .previousTab, .lockTab]),
         ("View", [.toggleToolbar, .toggleCentre, .toggleHidden, .refresh, nil, .operations]),
-        ("Tools", [.find, .duplicates, nil, .compareFolders, .compareFiles, nil, .pack, .unpack, .testArchive, nil, .checksums, .verifyChecksums, nil, .split, .join]),
+        ("Tools", [.find, .duplicates, .usage, nil, .compareFolders, .compareFiles, nil, .pack, .unpack, .testArchive, nil, .checksums, .verifyChecksums, nil, .split, .join]),
     ]
 
     /// Built once per settings change; the first command to claim a key wins.

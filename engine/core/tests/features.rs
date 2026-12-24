@@ -294,3 +294,50 @@ fn settings_recover_from_damage() {
     assert_eq!(store::load(&p), v(1), "a damaged file must not become the backup");
     assert!(store::import(&put(t.path(), "x.json", "{}")).is_err());
 }
+
+#[test]
+fn usage_adds_up_what_the_disk_holds() {
+    let t = tmp();
+    let big = put(t.path(), "films/long/one.mov", vec![1; 3_000_000]);
+    put(t.path(), "films/two.mov", vec![2; 1_000_000]);
+    for i in 0..50 {
+        put(t.path(), &format!("many/{i}.txt"), "x");
+    }
+    put(t.path(), "empty/none", "");
+    #[cfg(unix)]
+    {
+        fs::hard_link(&big, t.path().join("films/again.mov")).unwrap();
+        std::os::unix::fs::symlink(t.path(), t.path().join("films/loop")).unwrap();
+    }
+    let _ = big;
+    let u = bifold_core::usage::usage(&JobCtl::silent(), t.path()).unwrap();
+    assert_eq!((u.items[0].name.as_str(), u.items[0].dir), ("films", true));
+    // The second name of a file takes no more room, and the link is not followed.
+    assert!((4_000_000..4_300_000).contains(&u.items[0].size), "{}", u.items[0].size);
+    fn check(u: &bifold_core::usage::Usage) {
+        if u.dir {
+            assert_eq!(u.size, u.rest_size + u.items.iter().map(|i| i.size).sum::<u64>(), "{}", u.name);
+            assert!(u.items.is_sorted_by_key(|i| std::cmp::Reverse(i.size)));
+            u.items.iter().for_each(check);
+        }
+    }
+    check(&u);
+    assert!(u.files >= 53, "{}", u.files);
+    assert_eq!(u.unreadable, 0);
+    let ctl = JobCtl::silent();
+    ctl.cancel();
+    assert!(bifold_core::usage::usage(&ctl, t.path()).unwrap_err().is_cancelled());
+    assert!(bifold_core::usage::usage(&JobCtl::silent(), &t.path().join("films/two.mov")).is_err());
+}
+#[cfg(unix)]
+#[test]
+fn usage_reports_folders_it_cannot_read() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = tmp();
+    put(t.path(), "shut/in", vec![1; 100_000]);
+    put(t.path(), "open", vec![1; 100_000]);
+    fs::set_permissions(t.path().join("shut"), fs::Permissions::from_mode(0o0)).unwrap();
+    let u = bifold_core::usage::usage(&JobCtl::silent(), t.path()).unwrap();
+    fs::set_permissions(t.path().join("shut"), fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!((u.unreadable, u.items.len()), (1, 1));
+}

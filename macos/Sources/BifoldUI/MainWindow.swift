@@ -262,8 +262,9 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         case .verifyChecksums: needFiles(p) { ChecksumWindow(list: $0[0]).present() }
         case .split: needFiles(p) { self.split($0[0]) }
         case .join: needFiles(p) { f in self.job("Join \((f[0] as NSString).lastPathComponent)", "join", ["path": f[0], "dest": self.destination]) }
-        case .find where loc.isRemote, .duplicates where loc.isRemote: return onServer()
+        case .find where loc.isRemote, .duplicates where loc.isRemote, .usage where loc.isRemote: return onServer()
         case .find: SearchWindow(loc.isArchive ? (loc.path as NSString).deletingLastPathComponent : loc.path, self).present()
+        case .usage: UsageWindow(loc.isArchive ? (loc.path as NSString).deletingLastPathComponent : loc.path, self).present()
         case .duplicates: DuplicatesWindow(loc.isArchive ? (loc.path as NSString).deletingLastPathComponent : loc.path, self).present()
         case .compareFolders:
             guard !left.location.isRemote, !right.location.isRemote else { return onServer() }

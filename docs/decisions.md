@@ -27,6 +27,10 @@ Every dependency is permissive. `scripts/notices.py` fails the build if one is n
 
 The free UnRAR source forbids recreating the RAR compressor, which is not compatible with an open source licence. Bifold reads RAR through `bsdtar` (libarchive), which macOS and Windows already include. It never writes RAR.
 
+## Servers through rclone
+
+Writing safe clients for seven protocols is a project of its own. rclone (MIT) is mature and covers them all. It runs as a separate process, so a fault in it cannot take the app down, and it is downloaded only by people who connect to servers, which keeps the app at a few megabytes.
+
 ## No cross-platform Trash library
 
 The library in common use was unmaintained. Each front end hands the engine a function that uses the system's own Trash.

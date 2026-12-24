@@ -16,6 +16,7 @@ pub mod remote;
 pub mod search;
 pub mod store;
 pub mod tools;
+pub mod usage;
 pub mod view;
 
 pub use error::{Error, Kind, Result};

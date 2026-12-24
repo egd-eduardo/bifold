@@ -14,7 +14,9 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
-use std::io::{Read, Write};
+#[cfg(unix)]
+use std::io::Read;
+use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -37,6 +39,7 @@ pub fn elsewhere() -> Error {
 
 // ---------------------------------------------------------------- rclone
 
+#[cfg_attr(not(unix), allow(dead_code))]
 struct Setup {
     program: PathBuf,
     dir: PathBuf,

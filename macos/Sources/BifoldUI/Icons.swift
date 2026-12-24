@@ -250,6 +250,8 @@ private enum Pen {
         case .compareFiles:
             sheet(0.8, 2, 7.6, 14, lines: [rgb(0x9DB0C6), Paint.red.dark, rgb(0x9DB0C6), rgb(0x9DB0C6)])
             sheet(9.6, 2, 7.6, 14, lines: [rgb(0x9DB0C6), Paint.green.dark, rgb(0x9DB0C6), rgb(0x9DB0C6)])
+        case .usage:
+            for (r, p) in [(rect(1.2, 1.6, 7.6, 14.8, 1), .blue), (rect(9.4, 8.6, 7.4, 7.8, 1), .orange), (rect(9.4, 1.6, 4, 6.4, 0.8), .green), (rect(14, 1.6, 2.8, 6.4, 0.8), .purple)] as [(NSBezierPath, Paint)] { fill(r, p) }
         case .duplicates:
             sheet(1.2, 4.2, 9.6, 12.4, lines: [Paint.purple.dark, Paint.purple.light, Paint.purple.light])
             sheet(7, 1.2, 9.6, 12.4, lines: [Paint.purple.dark, Paint.purple.light, Paint.purple.light])

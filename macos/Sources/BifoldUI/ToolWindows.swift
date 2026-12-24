@@ -1,6 +1,6 @@
 import AppKit
 
-private extension NSView {
+extension NSView {
     func wide(_ in: NSView) { widthAnchor.constraint(equalTo: `in`.widthAnchor).isActive = true }
 }
 @MainActor private func column(_ v: [NSView]) -> NSStackView {

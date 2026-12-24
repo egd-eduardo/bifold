@@ -131,6 +131,7 @@ enum Work {
     Split { path: PathBuf, dest: PathBuf, part: u64 },
     Join { path: PathBuf, dest: PathBuf },
     Duplicates { roots: Vec<PathBuf>, min_size: u64, hidden: bool },
+    Usage { path: PathBuf },
     // The same as the calls of these names, for places that take their time.
     Rename { path: PathBuf, name: String },
     MakeDir { parent: PathBuf, name: String },
@@ -160,6 +161,7 @@ fn work(w: Work, c: &JobCtl) -> Result<Value> {
         VerifyChecksums { path } => out(tools::verify(c, &path)?),
         Split { path, dest, part } => out(tools::split(c, &path, &dest, part)?),
         Join { path, dest } => out(tools::join(c, &path, &dest)?),
+        Usage { path } => out(bifold_core::usage::usage(c, &path)?),
         Duplicates { roots, min_size, hidden } => out(tools::duplicates(c, &roots, min_size, hidden)?),
         Rename { path, name } => out(ops::rename(&path, &name)?),
         MakeDir { parent, name } => out(ops::make_dir(&parent, &name)?),

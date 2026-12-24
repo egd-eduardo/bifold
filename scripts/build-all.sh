@@ -10,7 +10,7 @@ note() { REPORT="$REPORT
 step() { # name, command…
     name=$1; shift
     printf '\n== %s\n' "$name"
-    if "$@"; then note "built    $name"; else note "FAILED   $name"; FAILED=1; fi
+    if "$@"; then note "done     $name"; else note "FAILED   $name"; FAILED=1; fi
 }
 command -v cargo >/dev/null || { echo "Rust is missing: https://rustup.rs" >&2; exit 1; }
 OS=$(uname -s)

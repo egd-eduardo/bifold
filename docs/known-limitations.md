@@ -11,7 +11,22 @@
 - Drag and drop and Quick Look have no automated tests.
 - Names that are not valid UTF-8 are shown with replacement characters.
 - No undo. The Trash is the way back.
-- No directory tree, FTP, SFTP or custom commands in the toolbar yet.
+- No directory tree or custom commands in the toolbar yet.
+
+## Servers and cloud storage
+
+- **Signing in to Google Drive, OneDrive and Dropbox has not been tested.** SFTP, FTP, WebDAV and S3 were tested with servers on the same computer, not with commercial services.
+- Google has announced that the client ID shared by rclone users will stop working. Then Google Drive needs a client ID of your own.
+- Files on a server cannot be edited, searched, compared or packed in place. Copy them to the Mac first.
+- Deleting on a server is permanent.
+- Links on SFTP servers are never copied, moved or deleted; they are reported instead.
+- An interrupted transfer starts again from the beginning.
+- SMB shares are opened through the Finder, not here.
+
+## Space
+
+- Copies that share their data on APFS are counted in full, so the total can exceed what is really used.
+- Folders that macOS protects are counted only after you allow Bifold to read them.
 
 ## Archives
 

@@ -4,4 +4,4 @@ Please report vulnerabilities privately through **Security › Report a vulnerab
 
 Of most interest: archives that write outside their destination, loss of data, and anything that runs a file without being asked.
 
-Bifold has no network access, collects nothing, and never asks for administrator rights. Archive passwords stay in memory until the app quits.
+Bifold collects nothing and never asks for administrator rights. It uses the network only for servers you connect to, through [rclone](https://rclone.org). The first time, it asks before downloading rclone and uses it only if its SHA-256 checksum is the one built into Bifold. Sign-in details are encrypted with a key that is kept in the macOS keychain, and rclone listens only on a private socket inside a folder that other users cannot open. Archive passwords stay in memory until the app quits.
