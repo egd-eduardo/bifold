@@ -94,7 +94,7 @@ final class ButtonBar: NSView {
     private func showMore() {
         let m = NSMenu()
         m.autoenablesItems = false
-        for c in hiddenCommands { m.addItem(item(c.title, image: c.icon(13), enabled: buttons[c]?.isEnabled ?? true) { [weak self] in self?.run(c) }) }
+        for c in hiddenCommands { m.addItem(item(c.title, image: c.icon(16), enabled: buttons[c]?.isEnabled ?? true) { [weak self] in self?.run(c) }) }
         m.popUp(positioning: nil, at: .init(x: 0, y: more.bounds.height + 4), in: more)
     }
     override func menu(for e: NSEvent) -> NSMenu? { menu(at: items.firstIndex { !$0.isHidden && $0.frame.insetBy(dx: -4, dy: -6).contains(convert(e.locationInWindow, from: nil)) }) }
@@ -117,7 +117,7 @@ final class ButtonBar: NSView {
         let add = NSMenu()
         add.autoenablesItems = false
         for c in Self.available where !ids.contains(c.rawValue) {
-            add.addItem(item(c.title.replacingOccurrences(of: "…", with: ""), image: c.icon(13)) { change { $0.insert(c.rawValue, at: index.map { $0 + 1 } ?? $0.count) } })
+            add.addItem(item(c.title.replacingOccurrences(of: "…", with: ""), image: c.icon(16)) { change { $0.insert(c.rawValue, at: index.map { $0 + 1 } ?? $0.count) } })
         }
         let sub = NSMenuItem(title: "Add Button", action: nil, keyEquivalent: "")
         sub.submenu = add

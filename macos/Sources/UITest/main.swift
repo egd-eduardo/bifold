@@ -127,6 +127,20 @@ final class Test {
         }
         pump(0.3)
         shot("main", main.window)
+        if let shots {
+            // Every picture, enlarged, on a light and a dark ground.
+            let all = ButtonBar.available, w = 11, cell: CGFloat = 80
+            let sheet = NSImage(size: .init(width: cell * CGFloat(w), height: cell * 2 * ceil(CGFloat(all.count) / CGFloat(w))), flipped: true) { r in
+                for (half, c) in [NSColor.windowBackgroundColor, NSColor(white: 0.14, alpha: 1)].enumerated() {
+                    let top = r.height / 2 * CGFloat(half)
+                    (half == 0 ? NSColor(white: 0.97, alpha: 1) : c).setFill()
+                    NSRect(x: 0, y: top, width: r.width, height: r.height / 2).fill()
+                    for (i, k) in all.enumerated() { k.icon(64)?.draw(in: .init(x: CGFloat(i % w) * cell + 8, y: top + CGFloat(i / w) * cell + 8, width: 64, height: 64), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil) }
+                }
+                return true
+            }
+            NSBitmapImageRep(data: sheet.tiffRepresentation!)?.representation(using: .png, properties: [:]).map { try? $0.write(to: URL(fileURLWithPath: shots + "/icons.png")) }
+        }
         let p = main.left!, q = main.right!
         check("left panel has the focus", main.window.firstResponder === p.table)
         check("hidden files are not shown", p.listing?.find(".hidden") == nil)
