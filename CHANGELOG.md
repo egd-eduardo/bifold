@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1 – 2026-12-24
+
+- ⌘A, ⌘W and ⌘F work in text fields, the viewer and other windows
+
 ## 0.1.0 – 2026-12-24
 
 First test release, for macOS on Apple silicon.

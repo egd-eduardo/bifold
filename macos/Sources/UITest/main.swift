@@ -171,6 +171,13 @@ final class Test {
         for i in 0..<40 { try! fm.removeItem(atPath: l + "/burst\(i)") }
         check("nor are deletions", wait(4) { (0..<40).allSatisfy { p.listing?.find("burst\($0)") == nil } })
 
+        // Keys that mean something else while text is being edited
+        check("⌘A selects files in a panel", main.textMeaning(.markAll) == nil)
+        main.run(.goTo); pump(0.05)
+        let everything = NSMenuItem(); everything.representedObject = Command.markAll.rawValue
+        check("⌘A selects text in a field", main.textMeaning(.markAll)?.0 == #selector(NSText.selectAll(_:)) && main.validateMenuItem(everything))
+        main.window.makeFirstResponder(p.table); pump(0.05)
+
         // Copying
         cursor("photo.jpg"); key("f5"); sheet("copy"); shot("copy", Sheet.current!.window); press(); idle(); check("F5 copies", read(r + "/photo.jpg") == "not a picture")
         check("the other panel shows the copy", wait(3) { q.listing?.find("photo.jpg") != nil })

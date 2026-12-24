@@ -132,10 +132,29 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NS
         }
         return i
     }
-    @objc private func menuClicked(_ i: NSMenuItem) { (i.representedObject as? String).flatMap(Command.init).map { _ = run($0) } }
+    @objc private func menuClicked(_ i: NSMenuItem) {
+        guard let c = (i.representedObject as? String).flatMap(Command.init) else { return }
+        if let (action, sender) = textMeaning(c) { NSApp.sendAction(action, to: nil, from: sender) } else { run(c) }
+    }
+    /// ⌘A, ⌘W and ⌘F mean something else while text or another window has the
+    /// focus: what they mean in every other app.
+    func textMeaning(_ c: Command) -> (Selector, Any?)? {
+        let elsewhere = NSApp.keyWindow.map { $0 !== window } ?? false
+        let responder = (NSApp.keyWindow ?? window).firstResponder
+        switch c {
+        case .markAll where elsewhere || responder is NSText: return (#selector(NSText.selectAll(_:)), nil)
+        case .closeTab where elsewhere: return (#selector(NSWindow.performClose(_:)), nil)
+        case .find where elsewhere && (responder as? NSTextView)?.usesFindBar == true:
+            let find = NSMenuItem()
+            find.tag = Int(NSTextFinder.Action.showFindInterface.rawValue)
+            return (#selector(NSTextView.performTextFinderAction(_:)), find)
+        default: return nil
+        }
+    }
     public func validateMenuItem(_ i: NSMenuItem) -> Bool {
         guard let c = (i.representedObject as? String).flatMap(Command.init) else { return true }
         if c == .settings || c == .quit || c == .shortcuts || c == .operations { return true }
+        if textMeaning(c) != nil { return Sheet.current == nil || c == .markAll }
         // A shortcut meant for a panel must not act behind another window.
         guard window.isKeyWindow, Sheet.current == nil else { return false }
         if c == .toggleHidden { i.state = settings.showHidden ? .on : .off }
@@ -145,8 +164,6 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NS
         case .up: return active.location.parent != nil
         case .copy, .move, .trash, .deletePermanently, .view, .edit, .rename, .properties, .pack, .copyPath, .checksums, .multiRename, .openWith, .reveal:
             return !active.targets.isEmpty || c == .properties || c == .copyPath || c == .reveal
-        // The same keys edit text while a field has the focus.
-        case .markAll: return !(window.firstResponder is NSText)
         default: return true
         }
     }

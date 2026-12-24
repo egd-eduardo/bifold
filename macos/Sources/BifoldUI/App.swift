@@ -78,7 +78,7 @@ enum AppMenu {
                     std("Undo", Selector(("undo:")), "z"), std("Redo", Selector(("redo:")), "z", [.command, .shift]), .separator(),
                     std("Cut", #selector(NSText.cut(_:)), "x"), std("Copy", #selector(NSText.copy(_:)), "c"), std("Paste", #selector(NSText.paste(_:)), "v"),
                     std("Move Copied Items Here", #selector(FileTable.pasteAndMove(_:)), "v", [.command, .option]), .separator(),
-                    find("Find in Text…", 1, "f"), find("Find Next", 2, "g"),
+                    find("Find Next", 2, "g"),
                 ])
             }
             if t == "View" {
