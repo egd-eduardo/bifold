@@ -39,12 +39,20 @@ No test touches files outside temporary folders. `BIFOLD_TEST_TRASH=1 scripts/te
 
 ## Windows
 
-The engine type-checks for both targets:
+You need [Rust](https://rustup.rs) with the Microsoft build tools, and [Inno Setup 6](https://jrsoftware.org) for the installer.
+
+```powershell
+scripts/package-windows.ps1                    # portable ZIP and installer in dist/
+dist\x64\Bifold.exe --self-test pictures       # drives the real windows, in a temporary folder
+```
+
+The self-test leaves one small file in the Recycle Bin. On a Mac, the code can be checked but not linked:
 
 ```sh
-cargo check -p bifold-core --target x86_64-pc-windows-msvc
-cargo check -p bifold-core --target aarch64-pc-windows-msvc
+cargo clippy -p bifold --target x86_64-pc-windows-msvc
 ```
+
+GitHub builds and tests both processor types on every push, and keeps pictures of the windows.
 
 ## Dependencies
 

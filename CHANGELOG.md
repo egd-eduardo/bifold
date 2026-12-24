@@ -10,6 +10,7 @@
 - Show What Takes Up Space: a folder or disk as a picture, with the largest items first
 - Cloud folders already on the Mac are in the Places menu
 - A new app icon
+- First version for Windows, with a portable ZIP and an installer
 - A copy or move that will not fit says so before it starts
 - Files with empty parts, such as virtual machine disks, stay as small as they were when copied to another APFS drive
 

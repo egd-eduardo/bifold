@@ -381,10 +381,27 @@ final class Test {
     }
 }
 
+/// The command pictures as plain pixels (BGRA, premultiplied) for the Windows app.
+@MainActor func atlas(_ dir: String) {
+    let all = Command.allCases.filter { $0.symbol != nil }
+    var data = Data()
+    for px in [16, 20, 24, 32, 40, 48] {
+        for c in all {
+            let g = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: px * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: g, flipped: false)
+            c.icon(CGFloat(px))?.draw(in: .init(x: 0, y: 0, width: px, height: px))
+            data.append(Data(bytes: g.data!, count: px * px * 4))
+        }
+    }
+    try! data.write(to: URL(fileURLWithPath: dir + "/icons.raw"))
+    try! all.map(\.rawValue).joined(separator: "\n").write(toFile: dir + "/icons.txt", atomically: true, encoding: .utf8)
+}
+
 MainActor.assumeIsolated {
     NSApplication.shared.setActivationPolicy(.accessory)
     NSApp.finishLaunching()
     let t = Test()
+    if let d = ProcessInfo.processInfo.environment["BIFOLD_ATLAS"] { atlas(d); exit(0) }
     if let d = ProcessInfo.processInfo.environment["BIFOLD_DEMO"] { t.demo(d) } else { t.run() }
     try? fm.removeItem(atPath: base)
     print("\(t.passed) passed, \(t.failures) failed")

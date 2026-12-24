@@ -37,6 +37,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public func application(_: NSApplication, open urls: [URL]) {
         for u in urls { main?.active.goTyped(u.path) }
     }
+    @objc func about(_: Any?) {
+        let style = NSMutableParagraphStyle()
+        style.alignment = .center
+        let text = NSAttributedString(string: "Created by Eduardo Dias.\nMany parts were made using AI.", attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor, .paragraphStyle: style])
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: text])
+    }
     public func applicationSupportsSecureRestorableState(_: NSApplication) -> Bool { true }
 }
 
@@ -67,7 +73,7 @@ enum AppMenu {
             return i
         }
         _ = add("Bifold", [
-            std("About Bifold", #selector(NSApplication.orderFrontStandardAboutPanel(_:))), .separator(), app(.settings), .separator(), services, .separator(),
+            std("About Bifold", #selector(AppDelegate.about(_:))), .separator(), app(.settings), .separator(), services, .separator(),
             std("Hide Bifold", #selector(NSApplication.hide(_:)), "h"), std("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
             std("Show All", #selector(NSApplication.unhideAllApplications(_:))), .separator(), app(.quit),
         ])

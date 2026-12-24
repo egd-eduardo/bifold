@@ -34,7 +34,7 @@ pub struct Query {
     /// 0 means no limit.
     pub max_results: u64,
 }
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Hit {
     pub path: String,
     /// Set for a hit inside the archive at `path`.

@@ -36,8 +36,8 @@ if [ -f scripts/package-windows.ps1 ]; then
     esac
 else note "skipped  Windows app: not written yet"; fi
 for t in x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do
-    if [ -d "$(rustc --print sysroot)/lib/rustlib/$t" ]; then step "Windows engine check ($t; compiles, no program)" cargo check --quiet --locked -p bifold-core --target "$t"
-    else note "skipped  Windows engine check: rustup target add $t"; fi
+    if [ -d "$(rustc --print sysroot)/lib/rustlib/$t" ]; then step "Windows check ($t; compiles, no program)" cargo check --quiet --locked -p bifold --target "$t"
+    else note "skipped  Windows check: rustup target add $t"; fi
 done
 
 printf '\nSummary:%s\n' "$REPORT"

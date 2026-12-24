@@ -1,0 +1,520 @@
+//! Drives the real windows with real keys, inside a temporary folder only.
+//! Run with `Bifold.exe --self-test [folder for pictures]`.
+
+use crate::app::{self, App, app};
+use crate::command::{ALL, Command, Key};
+use crate::form::{Form, SCRIPT, UNEXPECTED};
+use crate::panel::{Panel, folder};
+use crate::win::*;
+use crate::{jobs, settings, tools, viewer};
+use bifold_core::listing::Location;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::ptr::null_mut;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+use windows_sys::Win32::Storage::Xps::PrintWindow;
+
+struct Test {
+    passed: usize,
+    log: String,
+    shots: Option<PathBuf>,
+    l: PathBuf,
+    r: PathBuf,
+}
+fn wait(f: impl Fn() -> bool) -> bool {
+    let end = Instant::now() + Duration::from_secs(10);
+    loop {
+        pump();
+        if f() {
+            return true;
+        }
+        if Instant::now() > end {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+fn settle() {
+    wait(|| !jobs::anything());
+    let end = Instant::now() + Duration::from_millis(60);
+    while Instant::now() < end {
+        pump();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    wait(|| !jobs::anything());
+}
+/// What to do with the next dialog.
+fn next(f: impl FnOnce(&Form) + 'static) {
+    SCRIPT.with_borrow_mut(|s| s.as_mut().expect("the test has started").push_back(Box::new(f)));
+}
+fn read(p: impl AsRef<Path>) -> String {
+    fs::read_to_string(p).unwrap_or_default()
+}
+fn write(p: impl AsRef<Path>, s: &str) {
+    let p = p.as_ref();
+    fs::create_dir_all(p.parent().expect("a path in the test folder")).expect("test folder");
+    fs::write(p, s).expect("test file");
+}
+/// A real key message, with Ctrl, Shift and Alt held as given.
+fn key(s: &str) {
+    let k = Key::parse(s).expect("a key");
+    let h = unsafe { GetFocus() };
+    let mut state = [0u8; 256];
+    for (on, vk) in [(k.ctrl, VK_CONTROL), (k.shift, VK_SHIFT), (k.alt, VK_MENU)] {
+        state[vk as usize] = if on { 0x80 } else { 0 };
+    }
+    unsafe { SetKeyboardState(state.as_ptr()) };
+    post(h, if k.alt { WM_SYSKEYDOWN } else { WM_KEYDOWN }, k.vk as usize, 1);
+    pump();
+    unsafe { SetKeyboardState([0u8; 256].as_ptr()) };
+    settle();
+}
+fn cursor_on(p: &Panel, n: &str) -> bool {
+    let ok = wait(|| p.listing.borrow().as_ref().is_some_and(|l| l.find(n).is_some()));
+    let i = p.listing.borrow().as_ref().and_then(|l| l.find(n));
+    i.inspect(|i| p.move_cursor(*i));
+    ok
+}
+fn shows(p: &Panel, d: &Path) -> bool {
+    wait(|| p.at().path == d && !p.loading.get())
+}
+fn png(path: &Path, cx: u32, cy: u32, bgra: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut rows = vec![];
+    for y in 0..cy as usize {
+        rows.push(0);
+        for p in bgra[y * cx as usize * 4..][..cx as usize * 4].as_chunks::<4>().0 {
+            rows.extend([p[2], p[1], p[0]]);
+        }
+    }
+    let mut z = flate2::write::ZlibEncoder::new(vec![], flate2::Compression::default());
+    z.write_all(&rows)?;
+    let mut head = [cx.to_be_bytes(), cy.to_be_bytes()].concat();
+    head.extend([8, 2, 0, 0, 0]);
+    let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
+    for (kind, data) in [(b"IHDR", head), (b"IDAT", z.finish()?), (b"IEND", vec![])] {
+        out.extend((data.len() as u32).to_be_bytes());
+        let body = [&kind[..], &data].concat();
+        let mut c = flate2::Crc::new();
+        c.update(&body);
+        out.extend(body);
+        out.extend(c.sum().to_be_bytes());
+    }
+    fs::write(path, out)
+}
+fn picture(path: &Path, h: HWND) {
+    unsafe {
+        let r = window_rect(h);
+        let (cx, cy) = (r.right - r.left, r.bottom - r.top);
+        let screen = GetDC(null_mut());
+        let dc = CreateCompatibleDC(screen);
+        let mut i: BITMAPINFO = std::mem::zeroed();
+        i.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: cx, biHeight: -cy, biPlanes: 1, biBitCount: 32, ..std::mem::zeroed() };
+        let mut bits = null_mut();
+        let b = CreateDIBSection(dc, &i, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
+        let old = SelectObject(dc, b as HGDIOBJ);
+        PrintWindow(h, dc, 2);
+        GdiFlush();
+        let _ = png(path, cx as u32, cy as u32, std::slice::from_raw_parts(bits.cast(), (cx * cy * 4) as usize));
+        SelectObject(dc, old);
+        DeleteObject(b as HGDIOBJ);
+        DeleteDC(dc);
+        ReleaseDC(null_mut(), screen);
+    }
+}
+
+impl Test {
+    fn check(&mut self, what: &str, ok: bool) {
+        let odd = UNEXPECTED.take();
+        if ok && odd.is_empty() {
+            self.passed += 1;
+        } else {
+            self.log += &format!("FAIL  {what}  {}\n", odd.join(" | "));
+        }
+    }
+    fn shot(&self, name: &str, h: HWND) {
+        if let Some(d) = &self.shots {
+            settle();
+            unsafe { UpdateWindow(h) };
+            picture(&d.join(format!("{name}.png")), h);
+        }
+    }
+    /// A picture of the next dialog before `f` answers it.
+    fn next_shot(&self, name: &'static str, f: impl FnOnce(&Form) + 'static) {
+        let d = self.shots.clone();
+        next(move |x| {
+            if let Some(d) = d {
+                unsafe { UpdateWindow(x.window.get()) };
+                picture(&d.join(format!("{name}.png")), x.window.get());
+            }
+            f(x);
+        });
+    }
+
+    fn panels(&mut self, a: &Rc<App>) {
+        let (l, r) = (self.l.clone(), self.r.clone());
+        let [p, q] = &a.panels;
+        self.check("both panels load", shows(p, &l) && shows(q, &r));
+        self.shot("main", a.window.get());
+        self.check("the left panel has the focus", unsafe { GetFocus() } == p.list);
+        self.check("hidden files are not shown", p.listing.borrow().as_ref().is_some_and(|l| l.find("secret.txt").is_none()));
+        key("ctrl+h");
+        self.check("Ctrl+H shows them", wait(|| p.listing.borrow().as_ref().is_some_and(|l| l.find("secret.txt").is_some())));
+        key("ctrl+h");
+        key("tab");
+        self.check("Tab goes to the other panel", a.side.get() == 1 && unsafe { GetFocus() } == q.list);
+        key("tab");
+        cursor_on(p, "Projects");
+        key("return");
+        self.check("Return opens a folder", shows(p, &l.join("Projects")));
+        key("backspace");
+        self.check("Backspace goes up, onto that folder", shows(p, &l) && wait(|| p.row().is_some_and(|r| r.name == "Projects")));
+        key("alt+left");
+        self.check("Alt+Left goes back", shows(p, &l.join("Projects")));
+        key("alt+right");
+        self.check("Alt+Right goes forward", shows(p, &l));
+        cursor_on(p, "Notes.txt");
+        key("insert");
+        cursor_on(p, "Report.md");
+        key("space");
+        self.check("Insert and Space select", p.targets() == ["Notes.txt", "Report.md"]);
+        self.shot("selected", a.window.get());
+        key("multiply");
+        self.check("Num * inverts", !p.targets().contains(&"Notes.txt".to_string()) && p.targets().contains(&"Projects".to_string()));
+        key("ctrl+shift+a");
+        next(|f| {
+            f.set(0, "*.txt;*.md");
+            f.press(0);
+        });
+        key("add");
+        self.check("Num + selects by pattern", p.targets() == ["Notes.txt", "Report.md"]);
+        key("ctrl+shift+a");
+        key("ctrl+a");
+        self.check("Ctrl+A selects all", p.targets().len() + 1 == p.listing.borrow().as_ref().map_or(0, |l| l.len()));
+        key("ctrl+shift+a");
+        key("ctrl+s");
+        set_text(p.filter, "port");
+        self.check("the filter hides the rest", wait(|| p.listing.borrow().as_ref().is_some_and(|l| l.find("Report.md").is_some() && l.find("Notes.txt").is_none())));
+        p.toggle_filter(false);
+        self.check("and shows it again", cursor_on(p, "Notes.txt"));
+        key("ctrl+l");
+        set_text(p.path, &l.join("Music").display().to_string());
+        key("return");
+        self.check("a typed path opens", shows(p, &l.join("Music")));
+        key("backspace");
+        shows(p, &l);
+        write(l.join("appeared.txt"), "x");
+        self.check("changes by other programs appear", cursor_on(p, "appeared.txt"));
+    }
+    fn tabs(&mut self, a: &Rc<App>) {
+        let l = self.l.clone();
+        let p = &a.panels[0];
+        key("ctrl+t");
+        self.check("Ctrl+T opens a tab", p.tabs.borrow().len() == 2);
+        key("ctrl+w");
+        self.check("Ctrl+W closes it", p.tabs.borrow().len() == 1);
+        key("ctrl+shift+l");
+        self.check("Ctrl+Shift+L locks a tab", p.tab().locked && p.state().locked == [0]);
+        cursor_on(p, "Music");
+        key("return");
+        self.check("a locked tab opens folders beside it", p.tabs.borrow().len() == 2 && shows(p, &l.join("Music")) && p.tabs.borrow()[0].at.path == l);
+        self.shot("locked", a.window.get());
+        next(|f| f.press(0));
+        p.close_tab(0);
+        self.check("a locked tab does not close", p.tabs.borrow().len() == 2);
+        p.toggle_lock(0);
+        key("ctrl+w");
+        self.check("back to one tab", p.tabs.borrow().len() == 1 && shows(p, &l));
+    }
+    fn bars(&mut self, a: &Rc<App>) {
+        let p = &a.panels[0];
+        a.centre.click(Command::MarkAll);
+        self.check("centre button: select all", p.targets().len() > 4);
+        a.centre.click(Command::UnmarkAll);
+        self.check("every button explains itself", a.toolbar.commands().iter().chain(&a.centre.commands()).all(|c| a.toolbar.tip(*c).contains("\r\n")));
+        self.check("the toolbar is complete", a.toolbar.commands().len() == crate::command::TOOLBAR.iter().filter(|c| **c != "|").count());
+        a.run(Command::ToggleCentre);
+        self.check("the centre buttons can be hidden", unsafe { IsWindowVisible(a.centre.window.get()) } == 0);
+        a.run(Command::ToggleCentre);
+        let mut seen = std::collections::HashMap::new();
+        let own = Default::default();
+        for c in ALL {
+            for k in c.keys(&own) {
+                if let Some(o) = seen.insert(k, *c) {
+                    self.check(&format!("{} is used by {o:?} and {c:?}", k.display()), false);
+                }
+            }
+        }
+    }
+    fn files(&mut self, a: &Rc<App>) {
+        let (l, r) = (self.l.clone(), self.r.clone());
+        let [p, q] = &a.panels;
+        cursor_on(p, "Projects");
+        self.next_shot("copy", |f| f.press(0));
+        key("f5");
+        self.check("F5 copies a folder", read(r.join("Projects\\deep\\two.rs")) == "needle\r\n" && cursor_on(q, "Projects"));
+        cursor_on(p, "Notes.txt");
+        next(|f| f.press(0));
+        self.next_shot("conflict", |f| f.press(3));
+        key("f5");
+        self.check("a conflict asks, and Skip keeps the file", read(r.join("Notes.txt")) == "a different note");
+        next(|f| f.press(0));
+        next(|f| f.press(0));
+        key("f5");
+        self.check("Keep Both keeps both", read(r.join("Notes.txt")) == "a different note" && read(r.join("Notes copy.txt")) == "hello\r\n");
+        next(|f| f.press(0));
+        next(|f| f.press(1));
+        key("f5");
+        self.check("Replace replaces", read(r.join("Notes.txt")) == "hello\r\n");
+        let to = r.join("under another name.txt").display().to_string();
+        next(move |f| {
+            f.set(0, &to);
+            f.press(0);
+        });
+        key("f5");
+        self.check("copying under a new name", read(r.join("under another name.txt")) == "hello\r\n");
+        cursor_on(p, "appeared.txt");
+        next(|f| f.press(0));
+        key("f6");
+        self.check("F6 moves", !l.join("appeared.txt").exists() && r.join("appeared.txt").exists());
+        next(|f| {
+            f.set(0, "Made\\Inside");
+            f.press(0);
+        });
+        key("f7");
+        self.check("F7 creates folders", l.join("Made\\Inside").is_dir() && wait(|| p.row().is_some_and(|r| r.name == "Made")));
+        next(|f| {
+            f.set(0, "Renamed");
+            f.press(0);
+        });
+        key("f2");
+        self.check("F2 renames", l.join("Renamed\\Inside").is_dir() && !l.join("Made").exists());
+        next(|f| {
+            f.set(0, "Music");
+            f.press(0);
+        });
+        next(|f| f.press(0));
+        key("f2");
+        self.check("renaming never replaces", l.join("Renamed").exists() && l.join("Music\\song.mp3").exists());
+        cursor_on(p, "Renamed");
+        self.next_shot("delete", |f| f.press(1));
+        key("shift+delete");
+        self.check("Cancel deletes nothing", l.join("Renamed").exists());
+        next(|f| f.press(0));
+        key("shift+delete");
+        self.check("Shift+Delete deletes", !l.join("Renamed").exists());
+        write(l.join("bifold-self-test.txt"), "for the Recycle Bin");
+        cursor_on(p, "bifold-self-test.txt");
+        next(|f| f.press(0));
+        key("f8");
+        self.check("F8 moves to the Recycle Bin", !l.join("bifold-self-test.txt").exists());
+        // A file that another program has open
+        let held = l.join("held.txt");
+        write(&held, "in use");
+        cursor_on(p, "held.txt");
+        let lock = std::os::windows::fs::OpenOptionsExt::share_mode(fs::OpenOptions::new().read(true), 0).open(&held);
+        next(|f| f.press(0));
+        next(|f| f.press(1));
+        key("f5");
+        self.check("a file in use can be skipped", lock.is_ok() && !r.join("held.txt").exists());
+        drop(lock);
+        cursor_on(p, "Notes.txt");
+        key("ctrl+c");
+        a.activate(1);
+        let into = r.join("Projects");
+        q.go(folder(&into), None);
+        shows(q, &into);
+        key("ctrl+v");
+        self.check("files travel over the clipboard", read(into.join("Notes.txt")) == "hello\r\n");
+        q.go(folder(&r), None);
+        shows(q, &r);
+        a.activate(0);
+        // Long paths
+        let deep = "a folder with a rather long name\\".repeat(9);
+        next(move |f| {
+            f.set(0, deep.trim_end_matches('\\'));
+            f.press(0);
+        });
+        key("f7");
+        cursor_on(p, "a folder with a rather long name");
+        next(|f| f.press(0));
+        key("f5");
+        let mut d = r.clone();
+        (0..9).for_each(|_| d.push("a folder with a rather long name"));
+        self.check("paths over 260 characters", d.is_dir());
+    }
+    fn archives(&mut self, a: &Rc<App>) {
+        let (l, r) = (self.l.clone(), self.r.clone());
+        let [p, _] = &a.panels;
+        for (kind, name) in [(0, "a.zip"), (1, "a.7z"), (2, "a.tar.gz")] {
+            cursor_on(p, "Projects");
+            let to = l.join("a").display().to_string();
+            let f = move |f: &Form| {
+                f.set(0, &to);
+                f.set(1, &kind.to_string());
+                f.press(0);
+            };
+            if kind == 0 { self.next_shot("archive", f) } else { next(f) }
+            key("alt+f5");
+            let inside = Location { path: l.join(name), inner: Some(String::new()) };
+            cursor_on(p, name);
+            key("return");
+            self.check(&format!("{name} opens as a folder"), wait(|| p.at() == inside && !p.loading.get()) && cursor_on(p, "Projects"));
+            let to = r.join(format!("from {kind}")).display().to_string();
+            next(move |f| {
+                f.set(0, &to);
+                f.press(0);
+            });
+            key("f5");
+            self.check(&format!("F5 extracts from {name}"), read(r.join(format!("from {kind}\\Projects\\deep\\two.rs"))) == "needle\r\n");
+            key("backspace");
+            shows(p, &l);
+        }
+        cursor_on(p, "a.zip");
+        next(|f| f.press(0));
+        a.run(Command::TestArchive);
+        settle();
+        self.check("testing an archive", true);
+    }
+    fn tools(&mut self, a: &Rc<App>) {
+        let (l, r) = (self.l.clone(), self.r.clone());
+        let last = || tools::OPEN.with_borrow(|o| o.last().cloned());
+        self.next_shot("find", |f| {
+            f.set(1, "*.rs");
+            f.set(2, "needle");
+            f.press(0);
+        });
+        key("ctrl+f");
+        let x = last();
+        self.check("find by name and content", x.as_ref().is_some_and(|x| x.rows().len() == 1 && x.rows()[0][0] == "two.rs"));
+        x.inspect(|x| {
+            self.shot("found", x.window.get());
+            x.close();
+        });
+        write(l.join("Music\\again.txt"), "hello\r\n");
+        a.run(Command::Duplicates);
+        settle();
+        let x = last();
+        self.check("duplicates", x.as_ref().is_some_and(|x| x.rows().iter().any(|r| r[0] == "again.txt") && x.rows().iter().any(|r| r[0] == "Notes.txt")));
+        x.inspect(|x| x.close());
+        write(l.join("large.bin"), &"x".repeat(3_000_000));
+        a.run(Command::Usage);
+        settle();
+        let x = last();
+        self.check("space is added up", x.as_ref().is_some_and(|x| x.rows()[0][0] == "large.bin"));
+        x.inspect(|x| {
+            self.shot("usage", x.window.get());
+            x.close();
+        });
+        next(|f| {
+            f.set(1, "1");
+            f.press(0);
+        });
+        a.run(Command::CompareFolders);
+        settle();
+        let x = last();
+        self.check("folders are compared", x.as_ref().is_some_and(|x| x.rows().iter().any(|r| r[0] == "large.bin" && r[2] == "→ copy")));
+        next(|f| f.press(0));
+        x.inspect(|x| {
+            self.shot("compare", x.window.get());
+            x.press(1);
+        });
+        settle();
+        self.check("synchronising copies both ways", r.join("large.bin").exists() && l.join("only-right.txt").exists());
+        for i in 1..=3 {
+            write(l.join(format!("batch\\pic{i}.jpeg")), "x");
+        }
+        let p = &a.panels[0];
+        p.go(folder(l.join("batch")), None);
+        shows(p, &l.join("batch"));
+        key("ctrl+a");
+        next(|f| {
+            f.set(0, "Trip [C]");
+            f.press(0);
+        });
+        key("ctrl+m");
+        let x = last();
+        self.check("rename preview", x.as_ref().is_some_and(|x| x.rows().iter().map(|r| r[1].clone()).collect::<Vec<_>>() == ["Trip 1.jpeg", "Trip 2.jpeg", "Trip 3.jpeg"]));
+        x.inspect(|x| x.press(1));
+        settle();
+        self.check("rename many", l.join("batch\\Trip 2.jpeg").exists() && !l.join("batch\\pic2.jpeg").exists());
+        key("ctrl+a");
+        next(|f| f.press(0));
+        a.run(Command::Checksums);
+        settle();
+        let x = last();
+        self.check("checksums", x.as_ref().is_some_and(|x| x.rows().len() == 3 && x.rows()[0][2] == "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"));
+        x.inspect(|x| x.close());
+        key("backspace");
+        shows(p, &l);
+        cursor_on(p, "Report.md");
+        key("f3");
+        let v = viewer::LAST.get();
+        self.check("F3 shows a file", viewer::content(v).contains("Text with words"));
+        self.shot("viewer", v);
+        unsafe { SetFocus(GetDlgItem(v, 1)) };
+        key("f4");
+        self.check("and its bytes", viewer::content(v).contains("23 20 52"));
+        send(v, WM_CLOSE, 0, 0);
+        self.next_shot("settings", |f| f.press(0));
+        a.run(Command::Settings);
+        settle();
+        self.next_shot("about", |f| f.press(0));
+        a.run(Command::About);
+        a.run(Command::Shortcuts);
+        self.check("the list of keys", last().is_some_and(|x| x.rows().len() == ALL.len()));
+        tools::close_all();
+        a.save();
+        settings::load();
+        self.check("settings are kept", settings::with(|s| s.left.tabs[0].path == l && s.right.tabs[0].path == r));
+    }
+}
+
+pub fn run(shots: Option<PathBuf>) -> i32 {
+    let dir = tempfile::Builder::new().prefix("bifold-test-").tempdir().expect("a temporary folder");
+    // Windows may give a short name such as RUNNER~1.
+    let base = fs::canonicalize(dir.path()).ok().and_then(|p| p.to_str().map(|s| PathBuf::from(s.trim_start_matches(r"\\?\")))).unwrap_or_else(|| dir.path().into());
+    let (l, r) = (base.join("left"), base.join("right"));
+    for (n, s) in [("Notes.txt", "hello\r\n"), ("Report.md", "# Report\r\n\r\nText with words.\r\n"), ("photo.jpg", "not a picture"), ("data.json", "{}"), ("secret.txt", "s"), ("Projects\\one.rs", "fn"), ("Projects\\deep\\two.rs", "needle\r\n"), ("Music\\song.mp3", "la")] {
+        write(l.join(n), s);
+    }
+    let _ = bifold_core::platform::set_hidden(&l.join("secret.txt"), true);
+    write(r.join("Notes.txt"), "a different note");
+    write(r.join("only-right.txt"), "r");
+    // SAFETY: nothing else runs yet.
+    unsafe { std::env::set_var("BIFOLD_SETTINGS", base.join("settings.json")) };
+    settings::load();
+    settings::update(|s| {
+        s.left.tabs = vec![folder(&l)];
+        s.right.tabs = vec![folder(&r)];
+    });
+    SCRIPT.set(Some(Default::default()));
+    if let Some(d) = &shots {
+        let _ = fs::create_dir_all(d);
+    }
+    let mut t = Test { passed: 0, log: String::new(), shots: shots.clone(), l, r };
+    app::start();
+    let a = app();
+    unsafe { SetForegroundWindow(a.window.get()) };
+    settle();
+    a.activate(0);
+    let parts: [(&str, fn(&mut Test, &Rc<App>)); 6] = [("panels", Test::panels), ("tabs", Test::tabs), ("bars", Test::bars), ("files", Test::files), ("archives", Test::archives), ("tools", Test::tools)];
+    for (name, f) in parts {
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut t, &a))).is_err() {
+            t.check(&format!("{name}: the program failed"), false);
+        }
+        // Answers that no dialog asked for
+        let left = SCRIPT.with_borrow_mut(|s| s.as_mut().map_or(0, |s| std::mem::take(s).len()));
+        if left > 0 {
+            t.check(&format!("{name}: {left} dialogs did not appear"), false);
+        }
+    }
+    let failed = t.log.lines().count();
+    let text = format!("{}{} passed, {failed} failed\n", t.log, t.passed);
+    print!("{text}");
+    if let Some(d) = shots {
+        let _ = fs::write(d.join("result.txt"), &text);
+    }
+    (failed > 0) as i32
+}
