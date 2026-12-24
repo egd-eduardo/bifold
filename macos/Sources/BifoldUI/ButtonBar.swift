@@ -16,7 +16,7 @@ final class ButtonBar: NSView {
     private var ids: [String] = []
     private var items: [NSView] = []
     private(set) var hiddenCommands: [Command] = []
-    private lazy var more = IconButton("chevron.right.2", "More buttons") { [weak self] in self?.showMore() }
+    private lazy var more = IconButton(NSImage(systemSymbolName: "chevron.right.2", accessibilityDescription: nil), "More buttons") { [weak self] in self?.showMore() }
     private static let button = NSSize(width: 30, height: 26), gap: CGFloat = 11, margin: CGFloat = 8
 
     init(_ run: @escaping (Command) -> Void) {
@@ -38,13 +38,13 @@ final class ButtonBar: NSView {
         items.forEach { $0.removeFromSuperview() }
         ids = new.filter { $0 == Self.separator || Command(rawValue: $0)?.symbol != nil }
         items = ids.map { id in
-            guard let c = Command(rawValue: id), let symbol = c.symbol else {
+            guard let c = Command(rawValue: id) else {
                 let line = NSBox()
                 line.boxType = .separator
                 return line
             }
             let name = c.title.replacingOccurrences(of: "…", with: "")
-            let b = IconButton(symbol, name) { [weak self] in self?.run(c) }
+            let b = IconButton(c.icon(), name) { [weak self] in self?.run(c) }
             b.toolTip = name + (c.shortcuts.first.map { " (\($0.display))" } ?? "")
             return b
         }
@@ -55,6 +55,7 @@ final class ButtonBar: NSView {
     func update(enabled: (Command) -> Bool, on: (Command) -> Bool) {
         for (c, b) in buttons {
             b.isEnabled = enabled(c)
+            b.alphaValue = b.isEnabled ? 1 : 0.35
             b.isOn = on(c)
         }
     }
@@ -84,16 +85,16 @@ final class ButtonBar: NSView {
 
     // MARK: Menus
 
-    private func item(_ title: String, symbol: String? = nil, enabled: Bool = true, _ f: @escaping () -> Void) -> NSMenuItem {
+    private func item(_ title: String, image: NSImage? = nil, enabled: Bool = true, _ f: @escaping () -> Void) -> NSMenuItem {
         let i = ActionItem(title, f)
-        i.image = symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
+        i.image = image
         i.isEnabled = enabled
         return i
     }
     private func showMore() {
         let m = NSMenu()
         m.autoenablesItems = false
-        for c in hiddenCommands { m.addItem(item(c.title, symbol: c.symbol, enabled: buttons[c]?.isEnabled ?? true) { [weak self] in self?.run(c) }) }
+        for c in hiddenCommands { m.addItem(item(c.title, image: c.icon(13), enabled: buttons[c]?.isEnabled ?? true) { [weak self] in self?.run(c) }) }
         m.popUp(positioning: nil, at: .init(x: 0, y: more.bounds.height + 4), in: more)
     }
     override func menu(for e: NSEvent) -> NSMenu? { menu(at: items.firstIndex { !$0.isHidden && $0.frame.insetBy(dx: -4, dy: -6).contains(convert(e.locationInWindow, from: nil)) }) }
@@ -116,7 +117,7 @@ final class ButtonBar: NSView {
         let add = NSMenu()
         add.autoenablesItems = false
         for c in Self.available where !ids.contains(c.rawValue) {
-            add.addItem(item(c.title.replacingOccurrences(of: "…", with: ""), symbol: c.symbol) { change { $0.insert(c.rawValue, at: index.map { $0 + 1 } ?? $0.count) } })
+            add.addItem(item(c.title.replacingOccurrences(of: "…", with: ""), image: c.icon(13)) { change { $0.insert(c.rawValue, at: index.map { $0 + 1 } ?? $0.count) } })
         }
         let sub = NSMenuItem(title: "Add Button", action: nil, keyEquivalent: "")
         sub.submenu = add
@@ -146,19 +147,18 @@ final class IconButton: NSButton {
     private var hovering = false { didSet { needsDisplay = true } }
     var isOn = false {
         didSet {
-            contentTintColor = isOn ? .controlAccentColor : .labelColor
             setAccessibilityValue(isOn)
             needsDisplay = true
         }
     }
-    convenience init(_ symbol: String, _ name: String, _ run: @escaping () -> Void) {
+    convenience init(_ picture: NSImage?, _ name: String, _ run: @escaping () -> Void) {
         self.init(frame: .zero)
         self.run = run
         isBordered = false
         title = ""
         imagePosition = .imageOnly
         imageScaling = .scaleNone
-        image = NSImage(systemSymbolName: symbol, accessibilityDescription: name)?.withSymbolConfiguration(.init(pointSize: 14, weight: .regular))
+        image = picture
         contentTintColor = .labelColor
         refusesFirstResponder = true
         toolTip = name

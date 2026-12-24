@@ -136,7 +136,7 @@ final class Test {
 
         // Toolbar
         let bar = main.toolbar
-        check("every toolbar symbol exists", ButtonBar.available.allSatisfy { NSImage(systemSymbolName: $0.symbol!, accessibilityDescription: nil) != nil })
+        check("every toolbar symbol exists", ButtonBar.available.allSatisfy { $0.icon() != nil }, "\(ButtonBar.available.filter { $0.icon() == nil })")
         check("standard buttons all show", bar.buttons.count == ButtonBar.standard.filter { $0 != "|" }.count && bar.hiddenCommands.isEmpty, "\(bar.buttons.count), hidden \(bar.hiddenCommands)")
         check("Back is off before moving", bar.buttons[.back]?.isEnabled == false && bar.buttons[.up]?.isEnabled == true)
         bar.buttons[.toggleHidden]?.performClick(nil); check("a button runs its command", wait(3) { p.listing?.find(".hidden") != nil } && bar.buttons[.toggleHidden]?.isOn == true)
