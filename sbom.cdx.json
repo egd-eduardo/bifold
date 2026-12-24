@@ -206,6 +206,17 @@
   },
   {
    "type": "library",
+   "name": "core_detect",
+   "version": "1.0.0",
+   "purl": "pkg:cargo/core_detect@1.0.0",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
    "name": "cpubits",
    "version": "0.1.1",
    "purl": "pkg:cargo/cpubits@0.1.1",
@@ -894,6 +905,61 @@
    "licenses": [
     {
      "expression": "Unlicense OR MIT"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "winapi-util",
+   "version": "0.1.11",
+   "purl": "pkg:cargo/winapi-util@0.1.11",
+   "licenses": [
+    {
+     "expression": "Unlicense OR MIT"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "windows-link",
+   "version": "0.101.0",
+   "purl": "pkg:cargo/windows-link@0.101.0",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "windows-link",
+   "version": "0.2.1",
+   "purl": "pkg:cargo/windows-link@0.2.1",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "windows-sys",
+   "version": "0.101.0",
+   "purl": "pkg:cargo/windows-sys@0.101.0",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "windows-sys",
+   "version": "0.61.2",
+   "purl": "pkg:cargo/windows-sys@0.61.2",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
     }
    ]
   },

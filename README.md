@@ -6,27 +6,32 @@
 
 Bifold puts two folders next to each other and lets you do everything from the keyboard: F5 copies to the other side, F6 moves, F3 looks inside. If you know orthodox file managers, your fingers already know Bifold. If you don't, it still behaves like a Mac app.
 
-**Status: 0.1, a first test release for macOS 13 or later on Apple silicon.** The file engine also type-checks for Windows on x64 and ARM64, but there is no Windows app yet. See [known limitations](docs/known-limitations.md).
+**Status: 0.2, a test release** for macOS 13 or later on Apple silicon, and for Windows 10 (1809) or later on Intel/AMD and ARM. The Windows app is new and does not have everything yet. See [known limitations](docs/known-limitations.md).
 
 ## Install
 
 1. Download the `.dmg` from [Releases](https://github.com/egd-eduardo/bifold/releases) and drag Bifold to Applications.
 2. This build is not notarised by Apple, so macOS blocks it the first time. Open it once, then choose **System Settings › Privacy & Security › Open Anyway**.
 
-Or [build it yourself](docs/building.md); it needs only Rust and Apple's Command Line Tools.
+On Windows, download the `setup.exe` for your processor (`x64` for Intel and AMD, `arm64` for ARM), or the portable ZIP, which keeps its settings in its own folder. Neither needs an administrator. The files are not signed, so SmartScreen warns the first time: choose **More info › Run anyway**.
+
+Or [build it yourself](docs/building.md).
+
+![Bifold on Windows](docs/images/windows.png)
 
 ## What it does
 
+- **Buttons you arrange**: right-click a bar, untick Lock Buttons, and drag
 - **Two panels with tabs** that can be locked, breadcrumbs, type-to-jump, quick filter, favourites, and columns you choose
 - **Copy and move safely**: files are written under a temporary name and swapped in when complete. Pause, cancel, retry, keep both, replace if newer, verify after copying
 - **Archives as folders**: browse, create and edit ZIP, 7z and TAR (GZ, BZ2, XZ). Passwords for ZIP and 7z. Read RAR, CAB, ISO and more
-- **Viewer** for text in many encodings, hexadecimal, and everything Quick Look can show
+- **Viewer** for text in many encodings, hexadecimal, and on a Mac everything Quick Look can show
 - **Find files** by name, content, size, date and type, also inside archives by name
-- **Servers and cloud storage**: SFTP, FTP, WebDAV, S3, Google Drive, OneDrive and Dropbox, with encrypted sign-in details
+- **Servers and cloud storage** (macOS): SFTP, FTP, WebDAV, S3, Google Drive, OneDrive and Dropbox, with encrypted sign-in details
 - **See what fills the disk**, as a picture and a list
 - **Compare and synchronise** folders, with every change shown before anything happens
 - **Batch rename** with live preview, checksums, duplicate finder, split and join
-- **Your own programs** for viewing and editing by file type, your own shortcuts, light and dark
+- **Your own programs** for viewing and editing by file type, your own shortcuts; light and dark on macOS
 
 ![Compare and synchronise](docs/images/synchronise-dark.png)
 
@@ -45,6 +50,8 @@ Or [build it yourself](docs/building.md); it needs only Rust and Apple's Command
 
 If your top row controls brightness and sound, hold **fn** or use **⌘3 to ⌘8** for F3 to F8. All keys can be changed in Settings › Shortcuts.
 
+On Windows, use Ctrl where the table shows ⌘. F8 moves to the Recycle Bin and Shift+Delete deletes permanently.
+
 ## Promises
 
 No telemetry, no background service, no administrator password. Bifold uses the network only for the servers you connect to, and to download [rclone](https://rclone.org) once when you first do. Previewing a file never runs it. No paid version.
@@ -52,6 +59,10 @@ No telemetry, no background service, no administrator password. Bifold uses the 
 ## Documentation
 
 [Architecture](docs/architecture.md) · [Technology decisions](docs/decisions.md) · [Building and testing](docs/building.md) · [Performance](docs/performance.md) · [Known limitations](docs/known-limitations.md) · [Roadmap](docs/roadmap.md) · [Releasing](docs/releasing.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
+
+## Credits
+
+Created by Eduardo Dias. Many parts were made using AI.
 
 ## Licence
 

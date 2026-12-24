@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
 """Write THIRD-PARTY-NOTICES.md and sbom.cdx.json from what is actually linked
-into the macOS build. Fails when a licence is not on the list below."""
+into the macOS and Windows builds. Fails when a licence is not on the list below."""
 import json, pathlib, subprocess, sys
 
 ALLOWED = {"MIT", "Apache-2.0", "BSD-3-Clause", "BSD-2-Clause", "0BSD", "Unlicense", "Zlib", "CC0-1.0", "bzip2-1.0.6", "Unicode-3.0", "Unicode-DFS-2016", "ISC", "BSL-1.0", "MIT-0"}
 root = pathlib.Path(__file__).resolve().parent.parent
-target = "aarch64-apple-darwin"
-meta = json.loads(subprocess.check_output(["cargo", "metadata", "--locked", "--format-version=1", "--filter-platform", target], cwd=root))
-packages = {p["id"]: p for p in meta["packages"]}
-nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
-seen, todo = set(), [i for i, p in packages.items() if p["name"] == "bifold-ffi"]
-while todo:
-    i = todo.pop()
-    if i in seen: continue
-    seen.add(i)
-    todo += [d["pkg"] for d in nodes[i]["deps"] if any(k["kind"] is None for k in d["dep_kinds"])]
+packages, seen = {}, set()
+for target, app in [("aarch64-apple-darwin", "bifold-ffi"), ("aarch64-pc-windows-msvc", "bifold"), ("x86_64-pc-windows-msvc", "bifold")]:
+    meta = json.loads(subprocess.check_output(["cargo", "metadata", "--locked", "--format-version=1", "--filter-platform", target], cwd=root))
+    packages |= {p["id"]: p for p in meta["packages"]}
+    nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
+    done, todo = set(), [p["id"] for p in meta["packages"] if p["name"] == app]
+    while todo:
+        i = todo.pop()
+        if i in done: continue
+        done.add(i)
+        todo += [d["pkg"] for d in nodes[i]["deps"] if any(k["kind"] is None for k in d["dep_kinds"])]
+    seen |= done
 deps = sorted((packages[i] for i in seen if packages[i]["source"]), key=lambda p: (p["name"], p["version"]))
 
 def acceptable(expr):
@@ -36,6 +38,7 @@ for p in deps:
 out += ["", "RAR, CAB, ISO, CPIO and XAR archives are read by the operating system's own `bsdtar` (libarchive), which is not distributed with Bifold.", "", "## Licence texts", ""]
 for text, users in texts.items():
     out += ["### " + ", ".join(dict.fromkeys(users)), "", "````text", text, "````", ""]
+out += ["### MinGW-w64 runtime (Windows version only)", "", "````text", (root / "scripts/mingw-w64-runtime.txt").read_text(errors="replace").strip(), "````", ""]
 (root / "THIRD-PARTY-NOTICES.md").write_text("\n".join(out))
 version = next(p["version"] for p in packages.values() if p["name"] == "bifold-ffi")
 json.dump({"bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,

@@ -46,13 +46,18 @@ scripts/package-windows.ps1                    # portable ZIP and installer in d
 dist\x64\Bifold.exe --self-test pictures       # drives the real windows, in a temporary folder
 ```
 
-The self-test leaves one small file in the Recycle Bin. On a Mac, the code can be checked but not linked:
+The self-test leaves one small file in the Recycle Bin. On a Mac, the code can be checked without a linker:
 
 ```sh
 cargo clippy -p bifold --target x86_64-pc-windows-msvc
 ```
 
-GitHub builds and tests both processor types on every push, and keeps pictures of the windows.
+With [llvm-mingw](https://github.com/mstorsjo/llvm-mingw), a Mac can also build the programs and portable ZIPs. Releases are made like this; only the installers are compiled on Windows.
+
+```sh
+rustup target add aarch64-pc-windows-gnullvm x86_64-pc-windows-gnullvm
+LLVM_MINGW=/path/to/llvm-mingw scripts/package-windows.sh
+```
 
 ## Dependencies
 

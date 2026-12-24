@@ -12,8 +12,9 @@
 
 - [ ] Fix what testing 0.1 brings up
 - [x] Servers and cloud storage, lockable tabs, toolbar, centre buttons, space view
-- [ ] Windows front end over the same engine, then installers for x64 and ARM64
-- [ ] Run the engine tests on Windows
+- [x] Windows front end over the same engine, with installers for x64 and ARM64
+- [x] Run the engine tests on Windows
+- [ ] Windows: servers, dark mode, dragging out
 
 ## Later
 

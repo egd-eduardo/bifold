@@ -2,9 +2,19 @@
 
 ## Platforms
 
-- There is no Windows app or installer. The engine compiles for Windows but has never run there.
 - The macOS build is for Apple silicon and is not notarised. It has been run on macOS 27 only; macOS 13 is the oldest version it is built for.
 - English only.
+
+## Windows
+
+The Windows app was tested on Windows 11 on ARM, in a virtual machine at 125 % scaling. The x64 version was tested there too, through Windows' own translation. **Neither has run on a PC with an Intel or AMD processor, nor on Windows 10.**
+
+- Not there yet: servers and cloud storage, dark mode, dragging files out to other programs, a preview of pictures, the picture of what takes up space (there is a list), own programs by file type.
+- Keys are changed in the settings file.
+- The program and installer are not signed.
+- Drives without a Recycle Bin, such as USB sticks and network drives, need Shift+Delete.
+- An archive marked read-only cannot be changed.
+- RAR, CAB, ISO and the like need the `tar.exe` that comes with Windows.
 
 ## Files
 

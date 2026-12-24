@@ -32,7 +32,10 @@ else note "skipped  macOS: needs a Mac"; fi
 if [ -f scripts/package-windows.ps1 ]; then
     case $OS in
     MINGW* | MSYS* | CYGWIN*) step "Windows app" powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-windows.ps1 ;;
-    *) note "skipped  Windows app: needs Windows" ;;
+    *)
+        if [ -n "$LLVM_MINGW" ]; then step "Windows app (portable; the installer needs Windows)" scripts/package-windows.sh
+        else note "skipped  Windows app: set LLVM_MINGW, see docs/building.md"; fi
+        ;;
     esac
 else note "skipped  Windows app: not written yet"; fi
 for t in x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do

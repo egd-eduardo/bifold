@@ -2,12 +2,13 @@
 
 ```
 macos/   Swift, AppKit      windows, panels, keys, menus, Trash, Quick Look
+windows/ Rust, Win32        the same for Windows; calls the engine directly
    |     C interface        engine/ffi/include/bifold.h
 engine/ffi   Rust           JSON requests, jobs, listing handles, panics contained
 engine/core  Rust           everything that touches files; knows nothing about a UI
 ```
 
-A front end for another system replaces only the top layer.
+The Windows app is written in the same language as the engine, so it needs no C interface. Each front end follows the conventions of its system.
 
 ## Engine modules
 

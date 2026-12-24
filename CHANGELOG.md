@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 – 2026-12-24
 
-- A toolbar of small multi-colour icons across the top of the window; right-click it to add, move or remove buttons
+- A toolbar of small multi-colour icons across the top of the window; right-click it to add or remove buttons
 - A strip of buttons between the panels: select, invert, copy, move and more; change it like the toolbar, or hide it
 - Tabs can be locked: a locked tab keeps its folder and cannot be closed by accident
 - Every button says what it does when the pointer rests on it
@@ -10,7 +10,10 @@
 - Show What Takes Up Space: a folder or disk as a picture, with the largest items first
 - Cloud folders already on the Mac are in the Places menu
 - A new app icon
-- First version for Windows, with a portable ZIP and an installer
+- First version for Windows 10 and 11 on x64 and ARM64, with an installer and a portable ZIP. It has no servers, dark mode or dragging out yet
+- Buttons can be dragged within a bar or to the other bar, once Lock Buttons is unticked; locked, they cannot be moved or removed by accident
+- Explanations of buttons appear after a quarter of a second
+- About names the author
 - A copy or move that will not fit says so before it starts
 - Files with empty parts, such as virtual machine disks, stay as small as they were when copied to another APFS drive
 
