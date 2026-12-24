@@ -12,6 +12,7 @@ pub mod job;
 pub mod listing;
 pub mod ops;
 pub mod platform;
+pub mod remote;
 pub mod search;
 pub mod store;
 pub mod tools;

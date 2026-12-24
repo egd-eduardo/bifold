@@ -12,6 +12,7 @@
 
 use crate::error::{At, Error, Kind, Result};
 use crate::job::{Action, JobCtl, Question};
+use crate::remote::{self, is_remote};
 use crate::platform::{self, rename_noreplace, same_file};
 use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
@@ -82,15 +83,15 @@ pub(crate) fn temp_sibling(target: &Path) -> PathBuf {
 }
 
 /// Removes a temporary file unless it was successfully moved into place.
-struct TempGuard(Option<PathBuf>);
+pub(crate) struct TempGuard(Option<PathBuf>);
 impl TempGuard {
-    fn new(p: PathBuf) -> Self {
+    pub(crate) fn new(p: PathBuf) -> Self {
         Self(Some(p))
     }
-    fn path(&self) -> &Path {
+    pub(crate) fn path(&self) -> &Path {
         self.0.as_deref().unwrap()
     }
-    fn persist(&mut self, target: &Path, replace: bool) -> io::Result<()> {
+    pub(crate) fn persist(&mut self, target: &Path, replace: bool) -> io::Result<()> {
         let p = self.path();
         if replace { fs::rename(p, target)? } else { rename_noreplace(p, target)? }
         self.0 = None;
@@ -158,6 +159,9 @@ pub fn measure(ctl: &JobCtl, path: &Path) -> Result<(u64, u64)> {
 }
 /// Items, bytes, and the space those bytes really take up on the drive.
 fn survey(ctl: &JobCtl, path: &Path) -> Result<(u64, u64, u64)> {
+    if is_remote(path) {
+        return remote::measure(ctl, path).map(|(i, b)| (i, b, b));
+    }
     let m = fs::symlink_metadata(path).at(path)?;
     if !m.is_dir() {
         return Ok((1, m.len(), platform::space_used(&m)));
@@ -195,17 +199,17 @@ struct Moved {
     dst: PathBuf,
 }
 
-struct Run<'a> {
+pub(crate) struct Run<'a> {
     ctl: &'a JobCtl,
     opts: Options,
-    report: Report,
+    pub report: Report,
     skip_all_errors: bool,
     pending: Vec<Moved>,
     buf: Vec<u8>,
 }
 
 impl<'a> Run<'a> {
-    fn new(ctl: &'a JobCtl, opts: &Options) -> Self {
+    pub(crate) fn new(ctl: &'a JobCtl, opts: &Options) -> Self {
         Self { ctl, opts: opts.clone(), report: Report::default(), skip_all_errors: opts.skip_errors, pending: vec![], buf: vec![] }
     }
 
@@ -253,7 +257,7 @@ impl<'a> Run<'a> {
 
     /// Run one step, offering retry/skip/cancel if it fails.
     /// `Ok(None)` means the user chose to skip it.
-    fn guarded<T>(&mut self, src: &Path, dst: &Path, mut f: impl FnMut(&mut Self) -> Result<T>) -> Result<Option<T>> {
+    pub(crate) fn guarded<T>(&mut self, src: &Path, dst: &Path, mut f: impl FnMut(&mut Self) -> Result<T>) -> Result<Option<T>> {
         loop {
             self.ctl.checkpoint()?;
             let e = match f(self) {
@@ -587,14 +591,14 @@ pub(crate) fn read_full(r: &mut impl Read, buf: &mut [u8]) -> io::Result<usize> 
 }
 
 /// Space that a copy will take up on one volume.
-struct Need {
-    dir: PathBuf,
-    bytes: u64,
+pub(crate) struct Need {
+    pub dir: PathBuf,
+    pub bytes: u64,
 }
 impl Need {
     /// Say so before starting if it will not fit. Only a warning, because the
     /// system may free more, and files that are replaced give theirs back.
-    fn check(&self, ctl: &JobCtl, free: impl Fn(&Path) -> Option<u64>) -> Result<()> {
+    pub(crate) fn check(&self, ctl: &JobCtl, free: impl Fn(&Path) -> Option<u64>) -> Result<()> {
         while let Some(free) = free(&self.dir).filter(|f| *f < self.bytes) {
             let a = ctl.ask(Question {
                 kind: "space",
@@ -618,6 +622,9 @@ impl Need {
 }
 
 pub(crate) fn run_transfer(ctl: &JobCtl, pairs: &[(PathBuf, PathBuf)], opts: &Options, moving: bool) -> Result<Report> {
+    if pairs.iter().any(|(s, d)| is_remote(s) || is_remote(d)) {
+        return remote::transfer(ctl, pairs, opts, moving);
+    }
     ctl.phase("Preparing");
     let (mut items, mut bytes) = (0, 0);
     let mut needs: Vec<Need> = Vec::new();
@@ -671,7 +678,7 @@ fn same_volume(src: &Path, dst: &Path) -> bool {
 }
 
 fn pairs_into(sources: &[PathBuf], dest_dir: &Path) -> Result<Vec<(PathBuf, PathBuf)>> {
-    if !fs::metadata(dest_dir).at(dest_dir)?.is_dir() {
+    if !is_remote(dest_dir) && !fs::metadata(dest_dir).at(dest_dir)?.is_dir() {
         return Err(Error::invalid("The destination is not a folder").at(dest_dir));
     }
     sources.iter().map(|s| Ok((s.clone(), dest_dir.join(file_name(s)?)))).collect()
@@ -690,7 +697,7 @@ pub fn transfer_to(ctl: &JobCtl, pairs: &[(PathBuf, PathBuf)], opts: &Options, m
         pairs.iter().try_for_each(|(s, _)| guard_destructive(s))?;
     }
     for (_, d) in pairs {
-        if let Some(p) = d.parent() {
+        if let Some(p) = d.parent().filter(|_| !is_remote(d)) {
             fs::create_dir_all(p).at(p)?;
         }
     }
@@ -699,6 +706,10 @@ pub fn transfer_to(ctl: &JobCtl, pairs: &[(PathBuf, PathBuf)], opts: &Options, m
 
 /// Refuse to delete or move a volume, the home folder or a top-level system folder.
 pub fn guard_destructive(p: &Path) -> Result<()> {
+    if is_remote(p) {
+        // `remote` has its own rules, and checks them itself.
+        return Ok(());
+    }
     let refuse = || Err(Error::new(Kind::Unsafe, "Bifold will not delete or move this essential folder").at(p));
     if !p.is_absolute() || p.components().any(|c| c == Component::ParentDir) {
         return Err(Error::invalid("An absolute path is required").at(p));
@@ -719,6 +730,10 @@ pub fn guard_destructive(p: &Path) -> Result<()> {
 }
 
 pub fn delete(ctl: &JobCtl, paths: &[PathBuf], permanent: bool, opts: &Options) -> Result<Report> {
+    if paths.iter().any(|p| is_remote(p)) {
+        // The user was shown that this is permanent, or it does not happen.
+        return if permanent && paths.iter().all(|p| is_remote(p)) { remote::delete(ctl, paths, opts) } else { Err(Error::invalid("Items on a server can only be deleted permanently")) };
+    }
     paths.iter().try_for_each(|p| guard_destructive(p))?;
     ctl.totals(paths.len() as u64, 0);
     ctl.phase(if permanent { "Deleting" } else { "Moving to Trash" });
@@ -756,6 +771,9 @@ fn remove_tree(ctl: &JobCtl, p: &Path) -> Result<()> {
 }
 
 pub fn rename(path: &Path, new_name: &str) -> Result<PathBuf> {
+    if is_remote(path) {
+        return remote::rename(path, new_name);
+    }
     validate_name(new_name)?;
     guard_destructive(path)?;
     let target = path.with_file_name(new_name);
@@ -769,6 +787,9 @@ pub fn rename(path: &Path, new_name: &str) -> Result<PathBuf> {
 }
 
 pub fn make_dir(parent: &Path, name: &str) -> Result<PathBuf> {
+    if is_remote(parent) {
+        return remote::make_dir(parent, name);
+    }
     name.split('/').try_for_each(validate_name)?;
     let p = parent.join(name);
     if exists(&p) {
@@ -778,6 +799,9 @@ pub fn make_dir(parent: &Path, name: &str) -> Result<PathBuf> {
     Ok(p)
 }
 pub fn make_file(parent: &Path, name: &str) -> Result<PathBuf> {
+    if is_remote(parent) {
+        return remote::make_file(parent, name);
+    }
     validate_name(name)?;
     let p = parent.join(name);
     File::create_new(&p).at(&p)?;

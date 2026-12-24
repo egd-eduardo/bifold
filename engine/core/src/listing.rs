@@ -218,9 +218,10 @@ impl Listing {
     fn load(loc: &Location, password: Option<&str>) -> Result<Vec<Entry>> {
         let mut entries = match &loc.inner {
             Some(inner) => archive::list_dir(&loc.path, inner, password)?,
+            None if crate::remote::is_remote(&loc.path) => crate::remote::list(&loc.path)?,
             None => read_dir(&loc.path)?,
         };
-        if loc.inner.is_some() || loc.path.parent().is_some() {
+        if loc.inner.is_some() || loc.path.parent().is_some_and(|p| !p.as_os_str().is_empty()) {
             entries.insert(0, Entry { name: "..".into(), flags: DIR | PARENT, ..Entry::default() });
         }
         Ok(entries)

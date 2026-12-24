@@ -1,0 +1,1048 @@
+//! Servers and cloud storage, through a private rclone process.
+//!
+//! A place on a server is written `remote://Connection/folder/file`, so it fits
+//! wherever a path does. rclone listens only on a socket inside a folder that
+//! nobody else can enter, and its settings are encrypted with a secret that the
+//! front end keeps in the system's own password store.
+
+use crate::error::{At, Error, Kind, Result};
+use crate::job::{Action, JobCtl, Question};
+use crate::listing::{DIR, Entry, HIDDEN, SIZE_KNOWN};
+use crate::ops::{self, Conflict, Need, Options, Report, TempGuard};
+use crate::platform;
+use serde::Serialize;
+use serde_json::{Map, Value, json};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fs;
+use std::io::{Read, Write};
+use std::path::{Component, Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::{Duration, Instant};
+
+pub const SCHEME: &str = "remote://";
+/// The oldest rclone that can pin the key of an SFTP server.
+const OLDEST: (u32, u32) = (1, 74);
+const AT_ONCE: usize = 4;
+/// Storage whose top level is made of buckets, which are not ordinary folders.
+const BUCKETS: [&str; 5] = ["s3", "b2", "google cloud storage", "azureblob", "swift"];
+
+pub fn is_remote(p: &Path) -> bool {
+    p.to_str().is_some_and(|s| s.starts_with(SCHEME))
+}
+pub fn elsewhere() -> Error {
+    Error::new(Kind::Unsupported, "This does not work on a server. Copy the items to this computer first.")
+}
+
+// ---------------------------------------------------------------- rclone
+
+struct Setup {
+    program: PathBuf,
+    dir: PathBuf,
+    secret: String,
+}
+struct Server {
+    child: Mutex<Child>,
+    /// Closing this ends rclone, also when this process is killed.
+    leash: Mutex<Option<ChildStdin>>,
+    /// Holds the socket.
+    dir: tempfile::TempDir,
+    /// Kind and starting folder of each connection.
+    known: Mutex<Option<HashMap<String, (String, String)>>>,
+}
+static SETUP: Mutex<Option<Setup>> = Mutex::new(None);
+static SERVER: Mutex<Option<Arc<Server>>> = Mutex::new(None);
+
+/// Say which rclone to use and where its settings live. Nothing starts yet.
+pub fn configure(program: PathBuf, dir: PathBuf, secret: String) -> Result<String> {
+    let out = Command::new(&program).arg("version").stdin(Stdio::null()).output().at(&program)?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let version = text.lines().next().unwrap_or("").trim_start_matches("rclone v").to_string();
+    let mut n = version.split(['.', '-']).map(|p| p.parse().unwrap_or(0));
+    if (n.next().unwrap_or(0), n.next().unwrap_or(0)) < OLDEST {
+        return Err(Error::new(Kind::Unsupported, format!("rclone {}.{} or newer is needed", OLDEST.0, OLDEST.1)).at(&program));
+    }
+    if secret.len() < 16 {
+        return Err(Error::invalid("The secret is too short"));
+    }
+    *SETUP.lock().unwrap() = Some(Setup { program, dir, secret });
+    stop();
+    Ok(version)
+}
+/// End the rclone process; it starts again when it is needed.
+pub fn stop() {
+    let old = SERVER.lock().unwrap().take();
+    drop(old);
+}
+impl Drop for Server {
+    fn drop(&mut self) {
+        // The shell ends rclone, then itself. Killing the shell would leave rclone behind.
+        self.leash.lock().unwrap().take();
+        let _ = self.child.lock().unwrap().wait();
+    }
+}
+
+/// rclone keeps a file encrypted but does not start one that way, so do that
+/// before anything secret goes in, and never carry on without.
+#[cfg(unix)]
+fn encrypted_settings(s: &Setup) -> Result<PathBuf> {
+    let file = s.dir.join("connections.conf");
+    let locked = || fs::read(&file).is_ok_and(|b| String::from_utf8_lossy(&b).lines().any(|l| l.starts_with("RCLONE_ENCRYPT_V")));
+    if !locked() {
+        let _ = Command::new(&s.program)
+            .args(["config", "encryption", "set", "--password-command", "/usr/bin/printenv BIFOLD_SECRET", "--config"])
+            .arg(&file)
+            .env("BIFOLD_SECRET", &s.secret)
+            .stdin(Stdio::null())
+            .output()?;
+        if !locked() {
+            return Err(Error::new(Kind::Unsafe, "The sign-in details could not be protected, so connections are switched off").at(&file));
+        }
+    }
+    Ok(file)
+}
+
+#[cfg(unix)]
+fn launch() -> Result<Server> {
+    let setup = SETUP.lock().unwrap();
+    let s = setup.as_ref().ok_or_else(|| Error::new(Kind::Unsupported, "Connections to servers are not set up yet"))?;
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    fs::DirBuilder::new().recursive(true).mode(0o700).create(&s.dir).at(&s.dir)?;
+    let file = encrypted_settings(s)?;
+    let dir = tempfile::Builder::new().prefix("bifold-").permissions(fs::Permissions::from_mode(0o700)).tempdir()?;
+    let socket = dir.path().join("s");
+    let mut child = Command::new("/bin/sh")
+        // The shell outlives neither us nor its use: `read` returns once our end closes.
+        .args(["-c", "d=$1; shift; \"$@\" </dev/null >/dev/null 2>&1 & p=$!; read -r _; kill $p; wait $p; rm -f \"$d/s\"; rmdir \"$d\"", "sh"])
+        .arg(dir.path())
+        .arg(&s.program)
+        .args(["rcd", "--rc-no-auth", "--rc-addr"])
+        .arg(format!("unix://{}", socket.display()))
+        .arg("--config")
+        .arg(file)
+        .args(["--contimeout", "15s", "--timeout", "60s", "--low-level-retries", "3", "--ask-password=false", "--use-json-log=false"])
+        .env("RCLONE_CONFIG_PASS", &s.secret)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let leash = child.stdin.take().ok_or_else(|| Error::new(Kind::Io, "rclone could not be started"))?;
+    let server = Server { child: Mutex::new(child), leash: Mutex::new(Some(leash)), dir, known: Mutex::new(None) };
+    let start = Instant::now();
+    while std::os::unix::net::UnixStream::connect(&socket).is_err() {
+        if start.elapsed() > Duration::from_secs(15) {
+            return Err(Error::new(Kind::Io, "rclone did not start"));
+        }
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    Ok(server)
+}
+#[cfg(not(unix))]
+fn launch() -> Result<Server> {
+    Err(Error::new(Kind::Unsupported, "Connections to servers do not work on this system yet"))
+}
+
+fn server() -> Result<Arc<Server>> {
+    let mut s = SERVER.lock().unwrap();
+    if let Some(s) = &*s {
+        return Ok(s.clone());
+    }
+    let new = Arc::new(launch()?);
+    *s = Some(new.clone());
+    Ok(new)
+}
+
+impl Server {
+    #[cfg(unix)]
+    fn exchange(&self, command: &str, body: &[u8]) -> std::io::Result<Vec<u8>> {
+        let mut c = std::os::unix::net::UnixStream::connect(self.dir.path().join("s"))?;
+        // HTTP/1.0 keeps the answer in one piece that ends with the connection.
+        write!(c, "POST /{command} HTTP/1.0\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n", body.len())?;
+        c.write_all(body)?;
+        let mut out = Vec::new();
+        c.read_to_end(&mut out)?;
+        Ok(out)
+    }
+    #[cfg(not(unix))]
+    fn exchange(&self, _: &str, _: &[u8]) -> std::io::Result<Vec<u8>> {
+        let _ = self.dir.path();
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+}
+
+/// One request to rclone. Blocks until it is answered.
+fn call(command: &str, args: Value) -> Result<Value> {
+    let s = server()?;
+    let raw = s.exchange(command, args.to_string().as_bytes()).map_err(|_| {
+        // It ended by itself; the next request starts a new one.
+        let mut now = SERVER.lock().unwrap();
+        if now.as_ref().is_some_and(|n| Arc::ptr_eq(n, &s)) {
+            *now = None;
+        }
+        Error::new(Kind::Io, "The connection was interrupted. Try again.")
+    })?;
+    let cut = raw.windows(4).position(|w| w == b"\r\n\r\n").ok_or_else(|| Error::new(Kind::Io, "rclone gave no answer"))?;
+    let ok = raw.starts_with(b"HTTP/1.0 200") || raw.starts_with(b"HTTP/1.1 200");
+    let v: Value = serde_json::from_slice(&raw[cut + 4..]).map_err(|e| Error::new(Kind::Io, format!("rclone's answer was not understood: {e}")))?;
+    if ok { Ok(v) } else { Err(explain(v["error"].as_str().unwrap_or("Unknown error"))) }
+}
+
+/// Like `call`, but stops when the job is cancelled.
+fn call_for(ctl: &JobCtl, command: &str, mut args: Value) -> Result<Value> {
+    let group = new_group();
+    args["_group"] = json!(group);
+    let (tx, rx) = mpsc::channel();
+    let c = command.to_string();
+    std::thread::spawn(move || tx.send(call(&c, args)));
+    loop {
+        match rx.recv_timeout(Duration::from_millis(50)) {
+            Ok(r) => return r,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                if let Err(e) = ctl.checkpoint() {
+                    let _ = call("job/stopgroup", json!({ "group": group }));
+                    return Err(e);
+                }
+            }
+            Err(_) => return Err(Error::new(Kind::Io, "Internal error")),
+        }
+    }
+}
+fn new_group() -> String {
+    static N: AtomicU64 = AtomicU64::new(0);
+    format!("bifold-{}", N.fetch_add(1, Ordering::Relaxed))
+}
+
+fn explain(e: &str) -> Error {
+    if std::env::var_os("BIFOLD_TRACE").is_some() {
+        eprintln!("rclone: {e}");
+    }
+    let l = e.to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|w| l.contains(w));
+    let (kind, m) = if has(&["knownhosts", "host key"]) {
+        (Kind::Unsafe, "The server's identity has changed since you first connected, so nothing was sent. If its owner confirms the change, remove the connection and add it again.")
+    } else if has(&["unable to authenticate", "invalidaccesskeyid", "signaturedoesnotmatch", "401 ", "login incorrect", "530 ", "nt_status_logon_failure"]) {
+        (Kind::PermissionDenied, "The server did not accept the sign-in details")
+    } else if has(&["invalid_grant", "token expired", "couldn't fetch token", "empty token"]) {
+        (Kind::PermissionDenied, "The sign-in has expired. Remove the connection and add it again.")
+    } else if has(&["no such host", "connection refused", "i/o timeout", "network is unreachable", "no route to host", "couldn't connect"]) {
+        (Kind::Io, "The server cannot be reached")
+    } else if has(&["permission denied", "accessdenied", "403 "]) {
+        (Kind::PermissionDenied, "Permission denied by the server")
+    } else if has(&["directory not found", "object not found", "nosuchbucket", "nosuchkey"]) {
+        (Kind::NotFound, "The item no longer exists")
+    } else if has(&["context canceled"]) {
+        return Error::cancelled();
+    } else if has(&["no space left", "quota", "insufficient storage"]) {
+        (Kind::NoSpace, "There is not enough free space")
+    } else {
+        return Error::new(Kind::Io, format!("The server reported: {e}"));
+    };
+    Error::new(kind, m)
+}
+
+// ---------------------------------------------------------------- places
+
+/// A place that rclone can reach: on a server, or a file on this computer.
+#[derive(Debug, Clone)]
+struct Spot {
+    name: String,
+    kind: String,
+    base: String,
+    /// Path below the connection's starting folder.
+    rel: String,
+}
+
+/// Kind and starting folder of a connection. No lock is held while rclone works.
+fn known(name: &str) -> Result<(String, String)> {
+    let s = server()?;
+    let get = |k: &HashMap<String, (String, String)>| k.get(name).cloned();
+    let missing = || Error::new(Kind::NotFound, format!("There is no connection named “{name}”"));
+    if let Some(c) = s.known.lock().unwrap().as_ref().and_then(get) {
+        return Ok(c);
+    }
+    let v = call("config/dump", json!({}))?;
+    let text = |c: &Value, k: &str| c[k].as_str().unwrap_or("").to_string();
+    let k: HashMap<_, _> = v.as_object().into_iter().flatten().map(|(n, c)| (n.clone(), (text(c, "type"), text(c, "bifold_folder")))).collect();
+    let found = get(&k);
+    // Keep a complete answer only: a connection may have been added meanwhile.
+    if found.is_some() {
+        *s.known.lock().unwrap() = Some(k);
+    }
+    found.ok_or_else(missing)
+}
+fn forget() {
+    let s = SERVER.lock().unwrap().clone();
+    if let Some(s) = s {
+        *s.known.lock().unwrap() = None;
+    }
+}
+
+impl Spot {
+    fn new(p: &Path) -> Result<Self> {
+        let s = p.to_str().and_then(|s| s.strip_prefix(SCHEME)).ok_or_else(|| Error::invalid("Not a place on a server").at(p))?;
+        let mut parts = s.split('/').filter(|p| !p.is_empty());
+        let name = parts.next().ok_or_else(|| Error::new(Kind::Unsupported, "Open a connection first").at(p))?.to_string();
+        let rel: Vec<&str> = parts.collect();
+        if rel.iter().any(|p| matches!(*p, "." | "..")) {
+            return Err(Error::invalid("This is not a valid path").at(p));
+        }
+        let (kind, base) = known(&name).at(p)?;
+        Ok(Self { name, kind, base, rel: rel.join("/") })
+    }
+    fn fs(&self) -> String {
+        format!("{}:{}", self.name, self.base)
+    }
+    /// The same place with links left out, so that nothing behind one is touched.
+    fn no_links(&self) -> String {
+        if self.has_links() { format!("{},skip_links=true:{}", self.name, self.base) } else { self.fs() }
+    }
+    fn has_links(&self) -> bool {
+        self.kind == "sftp"
+    }
+    fn has_buckets(&self) -> bool {
+        BUCKETS.contains(&self.kind.as_str())
+    }
+    fn at(&self, rel: &str) -> Self {
+        let rel = match (self.rel.as_str(), rel) {
+            (a, "") => a.to_string(),
+            ("", b) => b.to_string(),
+            (a, b) => format!("{a}/{b}"),
+        };
+        Self { rel, ..self.clone() }
+    }
+    fn path(&self) -> PathBuf {
+        PathBuf::from(format!("{SCHEME}{}{}{}", self.name, if self.rel.is_empty() { "" } else { "/" }, self.rel))
+    }
+    fn args(&self) -> Value {
+        json!({ "fs": self.fs(), "remote": self.rel })
+    }
+    fn stat_in(&self, fs: String) -> Result<Option<Item>> {
+        if self.rel.is_empty() {
+            return Ok(Some(Item { rel: String::new(), dir: true, size: 0, mtime: 0 }));
+        }
+        let v = match call("operations/stat", json!({ "fs": fs, "remote": self.rel, "opt": { "noMimeType": true } })) {
+            Err(e) if e.kind == Kind::NotFound => return Ok(None),
+            r => r.at(self.path())?,
+        };
+        Ok((!v["item"].is_null()).then(|| Item { rel: String::new(), ..item(&v["item"]) }))
+    }
+    fn stat(&self) -> Result<Option<Item>> {
+        self.stat_in(self.fs())
+    }
+    /// What is here, refusing links: working on one would reach what it points to.
+    fn own(&self) -> Result<Item> {
+        let i = self.stat()?.ok_or_else(|| Error::new(Kind::NotFound, "The item no longer exists").at(self.path()))?;
+        if self.has_links() && self.stat_in(self.no_links())?.is_none() {
+            return Err(link(&self.path()));
+        }
+        Ok(i)
+    }
+    /// Refuse what must not be moved, renamed or deleted as a whole.
+    fn guard(&self) -> Result<()> {
+        if self.rel.is_empty() {
+            return Err(Error::new(Kind::Unsafe, "A connection as a whole cannot be changed this way").at(self.path()));
+        }
+        if self.base.trim_matches('/').is_empty() && !self.rel.contains('/') && self.has_buckets() {
+            return Err(Error::new(Kind::Unsafe, "Buckets can only be changed with the provider's own tools").at(self.path()));
+        }
+        Ok(())
+    }
+}
+fn link(p: &Path) -> Error {
+    Error::new(Kind::Unsupported, "This is a link on the server. Links are left as they are.").at(p)
+}
+
+/// Something in a tree, with its path relative to the tree's root.
+#[derive(Debug, Clone)]
+struct Item {
+    rel: String,
+    dir: bool,
+    /// Negative if the server cannot tell, as for Google documents.
+    size: i64,
+    mtime: i64,
+}
+fn item(v: &Value) -> Item {
+    let mtime = v["ModTime"].as_str().and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok()).map_or(0, |t| t.timestamp());
+    Item { rel: v["Path"].as_str().unwrap_or("").into(), dir: v["IsDir"].as_bool().unwrap_or(false), size: v["Size"].as_i64().unwrap_or(-1), mtime }
+}
+fn list_in(ctl: &JobCtl, fs: String, rel: &str, recurse: bool) -> Result<Vec<Item>> {
+    let v = call_for(ctl, "operations/list", json!({
+        "fs": fs, "remote": rel, "opt": { "recurse": recurse, "noMimeType": true },
+        // Without this some servers need one more request for every file.
+        "_config": { "UseServerModTime": true },
+    }))?;
+    Ok(v["list"].as_array().into_iter().flatten().map(item).collect())
+}
+
+/// The contents of a folder for a panel. `remote://` itself lists the connections.
+pub fn list(p: &Path) -> Result<Vec<Entry>> {
+    if p.to_str().is_some_and(|s| s.trim_end_matches('/') == SCHEME.trim_end_matches('/')) {
+        return Ok(connections()?.into_iter().map(|c| Entry { name: c.name, flags: DIR, ..Entry::default() }).collect());
+    }
+    let s = Spot::new(p)?;
+    let items = list_in(&JobCtl::silent(), s.fs(), &s.rel, false).at(p)?;
+    Ok(items
+        .into_iter()
+        .filter_map(|i| {
+            let name = i.rel.rsplit('/').next().filter(|n| !n.is_empty())?.to_string();
+            let mut flags = if i.dir { DIR } else { 0 };
+            if !i.dir && i.size >= 0 {
+                flags |= SIZE_KNOWN;
+            }
+            if name.starts_with('.') {
+                flags |= HIDDEN;
+            }
+            Some(Entry { size: if i.dir { 0 } else { i.size.max(0) as u64 }, mtime: i.mtime, name, flags, ..Entry::default() })
+        })
+        .collect())
+}
+
+/// Everything below a folder, parents first, and the links that were left out.
+fn walk(ctl: &JobCtl, s: &Spot) -> Result<(Vec<Item>, Vec<PathBuf>)> {
+    let strip = |mut i: Item| -> Result<Item> {
+        if !s.rel.is_empty() {
+            i.rel = i.rel.strip_prefix(&s.rel).and_then(|r| r.strip_prefix('/')).unwrap_or(&i.rel).to_string();
+        }
+        // These names become paths on this computer, so none may lead elsewhere.
+        if !Path::new(&i.rel).components().all(|c| matches!(c, Component::Normal(_))) || i.rel.is_empty() {
+            return Err(Error::new(Kind::Unsafe, "The server sent an invalid file name").at(s.path()));
+        }
+        Ok(i)
+    };
+    let (mut out, mut links) = (Vec::new(), Vec::new());
+    if s.has_links() {
+        let mut stack = vec![s.rel.clone()];
+        while let Some(dir) = stack.pop() {
+            let real: HashSet<String> = list_in(ctl, s.no_links(), &dir, false)?.into_iter().map(|i| i.rel).collect();
+            for i in list_in(ctl, s.fs(), &dir, false)? {
+                if !real.contains(&i.rel) {
+                    links.push(Spot { rel: i.rel, ..s.clone() }.path());
+                    continue;
+                }
+                if i.dir {
+                    stack.push(i.rel.clone());
+                }
+                out.push(strip(i)?);
+            }
+        }
+    } else {
+        for i in list_in(ctl, s.fs(), &s.rel, true)? {
+            out.push(strip(i)?);
+        }
+    }
+    out.sort_by(|a, b| a.rel.split('/').cmp(b.rel.split('/')));
+    Ok((out, links))
+}
+pub fn measure(ctl: &JobCtl, p: &Path) -> Result<(u64, u64)> {
+    let s = Spot::new(p)?;
+    let i = s.own()?;
+    if !i.dir {
+        return Ok((1, i.size.max(0) as u64));
+    }
+    let all = walk(ctl, &s).at(p)?.0;
+    Ok((all.len() as u64 + 1, all.iter().filter(|i| !i.dir).map(|i| i.size.max(0) as u64).sum()))
+}
+
+// ---------------------------------------------------------------- changes
+
+pub fn delete(ctl: &JobCtl, paths: &[PathBuf], opts: &Options) -> Result<Report> {
+    let spots = paths.iter().map(|p| Spot::new(p).and_then(|s| s.guard().map(|_| s))).collect::<Result<Vec<_>>>()?;
+    ctl.totals(paths.len() as u64, 0);
+    ctl.phase("Deleting");
+    let mut run = ops::Run::new(ctl, opts);
+    for s in &spots {
+        let p = s.path();
+        ctl.current(&p.to_string_lossy());
+        let ok = run.guarded(&p, &p, |_| {
+            if !s.own()?.dir {
+                return call_for(ctl, "operations/deletefile", s.args()).map(drop);
+            }
+            if s.has_links()
+                && let Some(l) = walk(ctl, s)?.1.first()
+            {
+                return Err(Error::new(Kind::Unsupported, "This folder contains a link. Nothing in it was deleted.").at(l));
+            }
+            call_for(ctl, "operations/purge", json!({ "fs": s.no_links(), "remote": s.rel })).map(drop)
+        })?;
+        run.report.done += ok.is_some() as u64;
+        ctl.tick(1, 0);
+    }
+    ctl.flush();
+    Ok(run.report)
+}
+
+pub fn rename(p: &Path, name: &str) -> Result<PathBuf> {
+    ops::validate_name(name)?;
+    let target = p.with_file_name(name);
+    let (from, to) = (Spot::new(p)?, Spot::new(&target)?);
+    from.guard()?;
+    if from.rel != to.rel {
+        relocate(&JobCtl::silent(), &from, &to)?;
+    }
+    Ok(target)
+}
+/// Move within one connection, without the data passing through this computer
+/// where the server can do that. `to` must not exist.
+fn relocate(ctl: &JobCtl, from: &Spot, to: &Spot) -> Result<()> {
+    let i = from.own()?;
+    if to.stat()?.is_some() {
+        return Err(Error::new(Kind::AlreadyExists, "An item with this name already exists").at(to.path()));
+    }
+    let r = if i.dir {
+        let sub = |s: &Spot| format!("{}{}{}", s.fs(), if s.base.is_empty() || s.base.ends_with('/') { "" } else { "/" }, s.rel);
+        call_for(ctl, "sync/move", json!({ "srcFs": sub(from), "dstFs": sub(to), "createEmptySrcDirs": true, "deleteEmptySrcDirs": true }))
+    } else {
+        call_for(ctl, "operations/movefile", json!({ "srcFs": from.fs(), "srcRemote": from.rel, "dstFs": to.fs(), "dstRemote": to.rel }))
+    };
+    r.at(from.path())?;
+    // Storage without real folders keeps the old one, empty. This fails if anything is left in it.
+    if i.dir && from.stat()?.is_some() {
+        call("operations/rmdir", from.args()).at(from.path())?;
+    }
+    Ok(())
+}
+pub fn make_dir(parent: &Path, name: &str) -> Result<PathBuf> {
+    name.split('/').try_for_each(ops::validate_name)?;
+    let p = parent.join(name);
+    let s = Spot::new(&p)?;
+    if s.stat()?.is_some() {
+        return Err(Error::new(Kind::AlreadyExists, "An item with this name already exists").at(&p));
+    }
+    call("operations/mkdir", s.args()).at(&p)?;
+    Ok(p)
+}
+pub fn make_file(parent: &Path, name: &str) -> Result<PathBuf> {
+    ops::validate_name(name)?;
+    let p = parent.join(name);
+    let s = Spot::new(&p)?;
+    if s.stat()?.is_some() {
+        return Err(Error::new(Kind::AlreadyExists, "An item with this name already exists").at(&p));
+    }
+    let empty = tempfile::NamedTempFile::new()?;
+    copy_file(&Side::Here(empty.path().into()), &Side::There(s), &new_group()).at(&p)?;
+    Ok(p)
+}
+
+// ---------------------------------------------------------------- transfers
+
+#[derive(Debug, Clone)]
+enum Side {
+    Here(PathBuf),
+    There(Spot),
+}
+impl Side {
+    fn new(p: &Path) -> Result<Self> {
+        if is_remote(p) { Spot::new(p).map(Self::There) } else { Ok(Self::Here(p.into())) }
+    }
+    fn at(&self, rel: &str) -> Self {
+        match self {
+            Self::Here(p) => Self::Here(if rel.is_empty() { p.clone() } else { p.join(rel) }),
+            Self::There(s) => Self::There(s.at(rel)),
+        }
+    }
+    fn path(&self) -> PathBuf {
+        match self {
+            Self::Here(p) => p.clone(),
+            Self::There(s) => s.path(),
+        }
+    }
+    fn args(&self) -> Result<(String, String)> {
+        match self {
+            Self::Here(p) => {
+                let s = p.to_str().ok_or_else(|| Error::invalid("This name cannot be sent to a server").at(p))?;
+                Ok(("/".into(), s.trim_start_matches('/').into()))
+            }
+            Self::There(s) => Ok((s.fs(), s.rel.clone())),
+        }
+    }
+    fn stat(&self) -> Result<Option<Item>> {
+        match self {
+            Self::Here(p) => match fs::symlink_metadata(p) {
+                Ok(m) => Ok(Some(Item { rel: String::new(), dir: m.is_dir(), size: m.len() as i64, mtime: ops::mtime_secs(&m) })),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                Err(e) => Err(Error::from(e).at(p)),
+            },
+            Self::There(s) => s.stat(),
+        }
+    }
+    /// The item and everything below it. Links are reported, not followed.
+    fn tree(&self, ctl: &JobCtl, report: &mut Report) -> Result<Vec<Item>> {
+        let mut out = Vec::new();
+        match self {
+            Self::There(s) => {
+                let root = s.own()?;
+                let dir = root.dir;
+                out.push(root);
+                if dir {
+                    let (items, links) = walk(ctl, s).at(s.path())?;
+                    out.extend(items);
+                    report.errors.extend(links.iter().map(|l| link(l)));
+                }
+            }
+            Self::Here(root) => {
+                let mut stack = vec![(root.clone(), String::new())];
+                while let Some((p, rel)) = stack.pop() {
+                    ctl.checkpoint()?;
+                    let m = fs::symlink_metadata(&p).at(&p)?;
+                    if !m.is_dir() && !m.is_file() {
+                        report.errors.push(Error::new(Kind::Unsupported, "Links and special files are not copied to servers").at(&p));
+                        continue;
+                    }
+                    if m.is_dir() {
+                        for e in fs::read_dir(&p).at(&p)? {
+                            let e = e.at(&p)?;
+                            let Some(n) = e.file_name().to_str().map(String::from) else {
+                                report.errors.push(Error::invalid("This name cannot be sent to a server").at(e.path()));
+                                continue;
+                            };
+                            stack.push((e.path(), if rel.is_empty() { n } else { format!("{rel}/{n}") }));
+                        }
+                    }
+                    out.push(Item { rel, dir: m.is_dir(), size: m.len() as i64, mtime: ops::mtime_secs(&m) });
+                }
+                out.sort_by(|a, b| a.rel.split('/').cmp(b.rel.split('/')));
+            }
+        }
+        Ok(out)
+    }
+}
+
+struct Task {
+    from: Side,
+    to: Side,
+    item: Item,
+    replace: bool,
+}
+#[derive(Default)]
+struct Plan {
+    tasks: Vec<Task>,
+    /// Folders to create, parents first.
+    dirs: Vec<Side>,
+    /// Folders that a move leaves empty, parents first.
+    leave: Vec<Side>,
+    done: u64,
+}
+
+/// Copy or move where at least one side is on a server. Every question is asked
+/// before the first byte is sent.
+pub fn transfer(ctl: &JobCtl, pairs: &[(PathBuf, PathBuf)], opts: &Options, moving: bool) -> Result<Report> {
+    ctl.phase("Preparing");
+    let (mut report, mut plan, mut opts) = (Report::default(), Plan::default(), opts.clone());
+    for (s, d) in pairs {
+        ctl.current(&s.to_string_lossy());
+        if let Err(e) = prepare(ctl, s, d, &mut opts, moving, &mut plan, &mut report) {
+            if e.is_cancelled() {
+                return Err(e);
+            }
+            report.errors.push(e.at(s));
+        }
+    }
+    let bytes = |t: &Task| t.item.size.max(0) as u64;
+    if !opts.skip_errors {
+        let mut needs: BTreeMap<PathBuf, u64> = BTreeMap::new();
+        for t in &plan.tasks {
+            if let Side::Here(p) = &t.to {
+                let dir = p.ancestors().skip(1).find(|p| p.is_dir()).unwrap_or(p);
+                *needs.entry(dir.into()).or_default() += bytes(t);
+            }
+        }
+        for (dir, bytes) in needs {
+            Need { dir, bytes }.check(ctl, platform::free_space)?;
+        }
+    }
+    ctl.totals(plan.tasks.len() as u64 + plan.done, plan.tasks.iter().map(bytes).sum());
+    ctl.phase(if moving { "Moving" } else { "Copying" });
+    ctl.tick(plan.done, 0);
+    report.done += plan.done;
+    for d in &plan.dirs {
+        ctl.checkpoint()?;
+        let r = match d {
+            Side::Here(p) => fs::create_dir_all(p).at(p),
+            Side::There(s) => call("operations/mkdir", s.args()).map(drop).at(s.path()),
+        };
+        if let Err(e) = r {
+            report.errors.push(e);
+        }
+    }
+    let result = run(ctl, &plan.tasks, moving, &mut report);
+    if moving && result.is_ok() {
+        for d in plan.leave.iter().rev() {
+            // Only ever removes empty folders; whatever stayed behind keeps its own.
+            let r = match d {
+                Side::Here(p) => fs::remove_dir(p).at(p),
+                Side::There(s) => call("operations/rmdir", json!({ "fs": s.no_links(), "remote": s.rel })).map(drop).at(s.path()),
+            };
+            if let (Err(e), true) = (r, report.errors.is_empty() && report.skipped == 0) {
+                report.errors.push(e);
+            }
+        }
+    }
+    ctl.flush();
+    result.map(|_| report)
+}
+
+fn prepare(ctl: &JobCtl, src: &Path, dst: &Path, opts: &mut Options, moving: bool, plan: &mut Plan, report: &mut Report) -> Result<()> {
+    let (from, to) = (Side::new(src)?, Side::new(dst)?);
+    if let (Side::There(a), Side::There(b)) = (&from, &to)
+        && a.name == b.name
+    {
+        if a.rel == b.rel {
+            return Err(Error::invalid("Source and destination are the same item"));
+        }
+        if format!("{}/", b.rel).starts_with(&format!("{}/", a.rel)) {
+            return Err(Error::invalid("A folder cannot be placed inside itself"));
+        }
+    }
+    match &from {
+        Side::There(s) if moving => s.guard()?,
+        _ => {}
+    }
+    let there = to.stat()?;
+    if let (true, None, Side::There(a), Side::There(b)) = (moving, &there, &from, &to)
+        && a.name == b.name
+    {
+        relocate(ctl, a, b)?;
+        plan.done += 1;
+        return Ok(());
+    }
+    let items = from.tree(ctl, report)?;
+    let mut exists: HashMap<String, Item> = HashMap::new();
+    if let Some(i) = there {
+        if i.dir {
+            let mut ignored = Report::default();
+            match &to {
+                Side::There(s) => exists.extend(walk(ctl, s)?.0.into_iter().map(|i| (i.rel.clone(), i))),
+                Side::Here(_) => {
+                    // A link at the destination counts as something that is in the way.
+                    exists.extend(to.tree(ctl, &mut ignored)?.into_iter().map(|i| (i.rel.clone(), i)));
+                    for e in ignored.errors {
+                        if let Some(rel) = e.path.as_deref().and_then(|p| Path::new(p).strip_prefix(dst).ok()?.to_str().map(String::from)) {
+                            exists.insert(rel.clone(), Item { rel, dir: false, size: 0, mtime: 0 });
+                        }
+                    }
+                }
+            }
+        }
+        exists.insert(String::new(), i);
+    }
+    // Where each source folder goes; missing means it was skipped.
+    let mut placed: HashMap<String, String> = HashMap::new();
+    let mut taken: HashSet<String> = HashSet::new();
+    let has_files: HashSet<&str> = items.iter().filter(|i| !i.dir).filter_map(|i| i.rel.rsplit_once('/').map(|p| p.0).or(Some(""))).collect();
+    for i in &items {
+        let mut rel = match i.rel.rsplit_once('/') {
+            Some((parent, name)) => match placed.get(parent) {
+                Some(p) if p.is_empty() => name.to_string(),
+                Some(p) => format!("{p}/{name}"),
+                None => continue,
+            },
+            None if i.rel.is_empty() => String::new(),
+            None => match placed.get("") {
+                Some(p) if p.is_empty() => i.rel.clone(),
+                Some(p) => format!("{p}/{}", i.rel),
+                None => continue,
+            },
+        };
+        if moving && i.size < 0 && !i.dir {
+            report.errors.push(Error::new(Kind::Unsupported, "Online documents can be copied, but not moved").at(from.at(&i.rel).path()));
+            continue;
+        }
+        let mut replace = false;
+        if let Some(old) = exists.get(&rel).filter(|o| !(o.dir && i.dir)) {
+            match decide(ctl, opts, &from.at(&i.rel).path(), i, &to.at(&rel).path(), old)? {
+                Choice::Skip => {
+                    report.skipped += 1;
+                    continue;
+                }
+                Choice::Replace => replace = true,
+                Choice::KeepBoth if rel.is_empty() => {
+                    // The whole item gets a new name, next to the one that is there.
+                    let to = free_name(dst, i.dir, |p| Ok(Side::new(p)?.stat()?.is_some()))?;
+                    let mut quiet = opts.clone();
+                    return prepare(ctl, src, &to, &mut quiet, moving, plan, report);
+                }
+                Choice::KeepBoth => {
+                    let used = |p: &Path| p.to_str().is_some_and(|p| exists.contains_key(p) || taken.contains(p));
+                    rel = free_name(Path::new(&rel), i.dir, |p| Ok(used(p)))?.to_string_lossy().into_owned();
+                }
+            }
+        }
+        if !taken.insert(rel.clone()) {
+            report.errors.push(Error::new(Kind::AlreadyExists, "The server has two items with this name").at(from.at(&i.rel).path()));
+            continue;
+        }
+        if i.dir {
+            // Before any file, so that parallel uploads never race to create one.
+            // In buckets, folders exist through their files.
+            let implied = matches!(&to, Side::There(s) if s.has_buckets()) && has_files.contains(i.rel.as_str());
+            if !exists.contains_key(&rel) && !implied {
+                plan.dirs.push(to.at(&rel));
+            }
+            plan.leave.push(from.at(&i.rel));
+            placed.insert(i.rel.clone(), rel);
+        } else {
+            plan.tasks.push(Task { from: from.at(&i.rel), to: to.at(&rel), item: i.clone(), replace });
+        }
+    }
+    Ok(())
+}
+/// `a.txt` → `a copy.txt`, `a copy 2.txt`, … until one is free.
+fn free_name(p: &Path, dir: bool, mut taken: impl FnMut(&Path) -> Result<bool>) -> Result<PathBuf> {
+    let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let (stem, ext) = if dir { (name.as_str(), "") } else { ops::split_ext(&name) };
+    let mut n = 1;
+    loop {
+        let try_this = p.with_file_name(if n == 1 { format!("{stem} copy{ext}") } else { format!("{stem} copy {n}{ext}") });
+        if !taken(&try_this)? {
+            return Ok(try_this);
+        }
+        n += 1;
+    }
+}
+
+enum Choice {
+    Replace,
+    Skip,
+    KeepBoth,
+}
+fn decide(ctl: &JobCtl, opts: &mut Options, src: &Path, s: &Item, dst: &Path, d: &Item) -> Result<Choice> {
+    let can_replace = !s.dir && !d.dir;
+    let mut policy = opts.conflict;
+    if policy == Conflict::Ask || (!can_replace && matches!(policy, Conflict::Replace | Conflict::ReplaceOlder)) {
+        let a = ctl.ask(Question {
+            kind: "conflict",
+            source: src.to_string_lossy().into(),
+            target: dst.to_string_lossy().into(),
+            source_size: s.size.max(0) as u64,
+            target_size: d.size.max(0) as u64,
+            source_mtime: s.mtime,
+            target_mtime: d.mtime,
+            message: "An item with this name already exists".into(),
+            can_replace,
+        })?;
+        policy = match a.action {
+            Action::Replace => Conflict::Replace,
+            Action::ReplaceOlder => Conflict::ReplaceOlder,
+            Action::KeepBoth => Conflict::KeepBoth,
+            _ => Conflict::Skip,
+        };
+        if a.all {
+            opts.conflict = policy;
+        }
+    }
+    Ok(match policy {
+        Conflict::Replace if can_replace => Choice::Replace,
+        Conflict::ReplaceOlder if can_replace && s.mtime > d.mtime => Choice::Replace,
+        Conflict::KeepBoth => Choice::KeepBoth,
+        _ => Choice::Skip,
+    })
+}
+
+fn run(ctl: &JobCtl, tasks: &[Task], moving: bool, report: &mut Report) -> Result<()> {
+    let (group, next, left, stop) = (new_group(), AtomicUsize::new(0), AtomicUsize::new(AT_ONCE), AtomicBool::new(false));
+    let shared = Mutex::new(report);
+    std::thread::scope(|scope| {
+        for _ in 0..AT_ONCE {
+            scope.spawn(|| {
+                while let Some(t) = tasks.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    if stop.load(Ordering::Relaxed) || ctl.checkpoint().is_err() {
+                        break;
+                    }
+                    ctl.current(&t.from.path().to_string_lossy());
+                    let r = one(t, moving, &group);
+                    if stop.load(Ordering::Relaxed) && r.is_err() {
+                        break;
+                    }
+                    let mut rep = shared.lock().unwrap();
+                    match r {
+                        Ok(()) => rep.done += 1,
+                        Err(e) => rep.errors.push(e.at(t.from.path())),
+                    }
+                    ctl.tick(1, 0);
+                }
+                left.fetch_sub(1, Ordering::Relaxed);
+            });
+        }
+        let mut seen = 0;
+        let mut looked = Instant::now();
+        while left.load(Ordering::Relaxed) > 0 {
+            std::thread::sleep(Duration::from_millis(10));
+            // Files that are under way finish while a job is paused.
+            if let Err(e) = ctl.checkpoint() {
+                stop.store(true, Ordering::Relaxed);
+                let _ = call("job/stopgroup", json!({ "group": group }));
+                while left.load(Ordering::Relaxed) > 0 {
+                    std::thread::sleep(Duration::from_millis(50));
+                    let _ = call("job/stopgroup", json!({ "group": group }));
+                }
+                return Err(e);
+            }
+            if looked.elapsed() > Duration::from_millis(200) {
+                looked = Instant::now();
+                if let Ok(n) = call("core/stats", json!({ "group": group })).map(|v| v["bytes"].as_u64().unwrap_or(0)) {
+                    ctl.tick(0, n.saturating_sub(seen));
+                    seen = seen.max(n);
+                }
+            }
+        }
+        if !tasks.is_empty() {
+            let _ = call("core/stats-delete", json!({ "group": group }));
+        }
+        Ok(())
+    })
+}
+
+fn one(t: &Task, moving: bool, group: &str) -> Result<()> {
+    let changed = || Error::new(Kind::Io, "The file changed while it was being copied");
+    match &t.to {
+        Side::Here(to) => {
+            let mut part = TempGuard::new(ops::temp_sibling(to));
+            copy_file(&t.from, &Side::Here(part.path().into()), group)?;
+            let f = fs::File::open(part.path()).at(to)?;
+            if t.item.size >= 0 && f.metadata().at(to)?.len() != t.item.size as u64 {
+                return Err(changed());
+            }
+            platform::sync_file(&f, moving).at(to)?;
+            part.persist(to, t.replace).at(to)?;
+        }
+        Side::There(to) => {
+            copy_file(&t.from, &t.to, group)?;
+            // The original goes only if the copy is there and nothing changed meanwhile.
+            if moving {
+                let (now, copy) = (t.from.stat()?, to.stat()?);
+                if copy.is_none_or(|c| c.size != t.item.size) || now.is_none_or(|n| (n.size, n.mtime) != (t.item.size, t.item.mtime)) {
+                    return Err(Error::new(Kind::Io, "The copy could not be confirmed, so the original was kept"));
+                }
+            }
+        }
+    }
+    if moving {
+        match &t.from {
+            Side::Here(p) => fs::remove_file(p).at(p)?,
+            Side::There(s) => call("operations/deletefile", s.args()).map(drop)?,
+        }
+    }
+    Ok(())
+}
+/// rclone compares size and, where the server offers one, a checksum afterwards.
+fn copy_file(from: &Side, to: &Side, group: &str) -> Result<()> {
+    let ((sf, sr), (df, dr)) = (from.args()?, to.args()?);
+    call("operations/copyfile", json!({
+        "srcFs": sf, "srcRemote": sr, "dstFs": df, "dstRemote": dr, "_group": group,
+        // Always send: some servers cannot tell a changed file of the same size.
+        "_config": { "IgnoreTimes": true, "Inplace": matches!(to, Side::Here(_)) },
+    }))
+    .map(drop)
+}
+
+// ---------------------------------------------------------------- connections
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Connection {
+    pub name: String,
+    pub kind: String,
+}
+pub fn connections() -> Result<Vec<Connection>> {
+    let v = call("config/dump", json!({}))?;
+    let mut all: Vec<_> = v.as_object().into_iter().flatten().map(|(n, c)| Connection { name: n.clone(), kind: c["type"].as_str().unwrap_or("").into() }).collect();
+    all.sort_by(|a, b| crate::listing::natural_cmp(&a.name, &b.name));
+    Ok(all)
+}
+
+/// Add a connection and try it. Services with a sign-in page open it in the
+/// user's browser and wait. A connection that does not work is not kept.
+pub fn connect(ctl: &JobCtl, name: &str, kind: &str, params: Map<String, Value>, folder: &str) -> Result<PathBuf> {
+    let plain = |c: char| c.is_alphanumeric() || "_.+@-".contains(c);
+    if name.is_empty() || name.starts_with([' ', '-']) || name.ends_with(' ') || !name.chars().all(|c| plain(c) || c == ' ') {
+        return Err(Error::invalid("Use letters, digits, spaces and - _ . + @ in the name"));
+    }
+    if folder.chars().any(|c| c.is_control()) {
+        return Err(Error::invalid("The folder is not valid"));
+    }
+    if connections()?.iter().any(|c| c.name.eq_ignore_ascii_case(name)) {
+        return Err(Error::new(Kind::AlreadyExists, format!("There already is a connection named “{name}”")));
+    }
+    ctl.phase("Connecting");
+    let mut params = params;
+    if !folder.is_empty() {
+        params.insert("bifold_folder".into(), json!(folder));
+    }
+    let r = sign_in(ctl, name, kind, params).and_then(|_| {
+        forget();
+        let s = Spot::new(Path::new(&format!("{SCHEME}{name}")))?;
+        list_in(ctl, s.fs(), "", false).map(|_| s.path())
+    });
+    if let Err(e) = &r {
+        if e.is_cancelled() {
+            // Waiting for the browser cannot be interrupted otherwise.
+            stop();
+        }
+        let _ = call("config/delete", json!({ "name": name }));
+        forget();
+    }
+    r
+}
+fn sign_in(ctl: &JobCtl, name: &str, kind: &str, params: Map<String, Value>) -> Result<()> {
+    let opt = json!({ "obscure": true, "nonInteractive": true });
+    let mut v = call_for(ctl, "config/create", json!({ "name": name, "type": kind, "parameters": params, "opt": opt }))?;
+    for _ in 0..40 {
+        let state = v["State"].as_str().unwrap_or("").to_string();
+        if let Some(e) = v["Error"].as_str().filter(|e| !e.is_empty()) {
+            return Err(explain(e));
+        }
+        if state.is_empty() {
+            return Ok(());
+        }
+        let o = &v["Option"];
+        let first = o["Examples"].as_array().filter(|_| o["Exclusive"].as_bool() == Some(true)).and_then(|e| e.first()).map(|e| &e["Value"]);
+        let text = |v: &Value| v.as_str().map_or_else(|| v.to_string(), String::from);
+        let result = match o["Name"].as_str().unwrap_or("") {
+            // The browser is on this computer.
+            "config_is_local" => "true".into(),
+            // Bifold has no client ID of its own and offers the user a field for one.
+            n if n.contains("client_id") => "true".into(),
+            _ => match (&o["Default"], first) {
+                (Value::Null, None) => String::new(),
+                (Value::Null, Some(f)) => text(f),
+                (Value::String(s), Some(f)) if s.is_empty() => text(f),
+                (d, _) => text(d),
+            },
+        };
+        v = call_for(ctl, "config/update", json!({ "name": name, "parameters": {}, "opt": { "nonInteractive": true, "continue": true, "state": state, "result": result } }))?;
+    }
+    Err(Error::new(Kind::Io, "The sign-in did not come to an end"))
+}
+/// Forget a connection and its sign-in details. Nothing on the server changes.
+pub fn disconnect(name: &str) -> Result<()> {
+    call("config/delete", json!({ "name": name }))?;
+    forget();
+    Ok(())
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct HostKey {
+    /// For the connection's `host_keys`.
+    pub key: String,
+    pub algorithms: String,
+    /// What the server's owner can compare, as OpenSSH shows it.
+    pub fingerprint: String,
+}
+/// Ask an SFTP server for its key, so the user can confirm it before anything secret is sent.
+pub fn host_key(host: &str, port: u16) -> Result<HostKey> {
+    if host.is_empty() || host.starts_with('-') || host.chars().any(|c| c.is_whitespace() || c.is_control() || ",/".contains(c)) {
+        return Err(Error::invalid("The server address is not valid"));
+    }
+    let out = Command::new("ssh-keyscan").args(["-T", "10", "-t", "ed25519,ecdsa,rsa", "-p", &port.to_string(), host]).stdin(Stdio::null()).stderr(Stdio::null()).output()?;
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    let keys: Vec<Vec<&str>> = text.lines().filter(|l| !l.starts_with('#')).map(|l| l.split_whitespace().collect()).filter(|p: &Vec<_>| p.len() == 3).collect();
+    let k = ["ssh-ed25519", "ecdsa-", "ssh-rsa"].iter().find_map(|a| keys.iter().find(|k| k[1].starts_with(a))).ok_or_else(|| Error::new(Kind::Io, "The server cannot be reached"))?;
+    let mut c = Command::new("ssh-keygen").args(["-lf", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
+    if let Some(mut i) = c.stdin.take() {
+        writeln!(i, "{} {}", k[1], k[2])?;
+    }
+    let shown = String::from_utf8_lossy(&c.wait_with_output()?.stdout).into_owned();
+    let fingerprint = shown.split_whitespace().find(|w| w.starts_with("SHA256:")).ok_or_else(|| Error::new(Kind::Io, "The server's key was not understood"))?.to_string();
+    let algorithms = if k[1] == "ssh-rsa" { "rsa-sha2-512 rsa-sha2-256 ssh-rsa" } else { k[1] };
+    Ok(HostKey { key: format!("{} {}", k[1], k[2]), algorithms: algorithms.into(), fingerprint })
+}
