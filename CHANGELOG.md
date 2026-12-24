@@ -4,6 +4,7 @@
 
 - First version for Linux, on Intel/AMD and ARM: panels, lockable tabs, buttons you arrange, archives, viewer, search, comparing, batch rename, servers and cloud storage. As a `.deb`, and as an archive that installs without an administrator
 - No changes to the macOS and Windows apps apart from the version number
+- Building on a Mac works when another Swift, such as one from Swiftly, comes first in the terminal, and no longer prints warnings
 
 ## 0.2.1 – 2026-12-24
 

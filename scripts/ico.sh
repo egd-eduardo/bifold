@@ -3,6 +3,7 @@
 # Windows asks for at its scaling steps. Usage: scripts/ico.sh
 set -e
 cd "$(dirname "$0")/.."
+PATH="$(dirname "$(xcrun --find swift)"):$PATH" && export PATH
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 swift scripts/icon.swift "$WORK" 16 20 24 28 32 36 40 48 60 64 72 80 96 128 256

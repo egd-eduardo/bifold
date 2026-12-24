@@ -3,6 +3,9 @@
 # SIGN_ID="Developer ID Application: …" signs for distribution; the default is an ad-hoc signature.
 set -e
 cd "$(dirname "$0")/.."
+# Apple's own Swift, also when another one comes first in the PATH: only it fits the system's libraries.
+PATH="$(dirname "$(xcrun --find swift)"):$PATH" && export PATH
+[ -d /opt/homebrew/opt/rustup/bin ] && PATH="/opt/homebrew/opt/rustup/bin:$PATH"
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 APP=dist/Bifold.app
 WORK=$(mktemp -d)
@@ -12,12 +15,15 @@ export MACOSX_DEPLOYMENT_TARGET=13.0
 export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$PWD=/bifold$(printf '\037')--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
 
 cargo build --release --locked -p bifold-ffi
-(cd macos && swift build -c release -Xswiftc -file-prefix-map -Xswiftc "$(cd .. && pwd)=/bifold" --product Bifold)
+# With the Command Line Tools alone, Swift names folders that only Xcode has. Those lines, and no others, are left out.
+{ (cd macos && swift build -c release -debug-info-format none -Xswiftc -file-prefix-map -Xswiftc "$(cd .. && pwd)=/bifold" --product Bifold) 2>&1 && touch "$WORK/built"; } |
+    grep -v "ld: warning: search path '/Library/Developer/CommandLineTools/Developer/.*' not found" || true
+[ -f "$WORK/built" ] || { echo "The app did not build" >&2; exit 1; }
 swift scripts/icon.swift "$WORK/Bifold.iconset"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$(cd macos && swift build -c release --show-bin-path)/Bifold" "$APP/Contents/MacOS/Bifold"
+cp "$(cd macos && swift build -c release -debug-info-format none --show-bin-path)/Bifold" "$APP/Contents/MacOS/Bifold"
 strip -x "$APP/Contents/MacOS/Bifold"
 iconutil -c icns "$WORK/Bifold.iconset" -o "$APP/Contents/Resources/Bifold.icns"
 cp LICENSE THIRD-PARTY-NOTICES.md "$APP/Contents/Resources/"
