@@ -1,0 +1,742 @@
+//! Copy, move, delete, rename and attribute changes.
+//!
+//! Rules that hold everywhere in this file:
+//! * A file is written under a temporary name and renamed into place only once
+//!   complete, so a crash or cancel never leaves a half-written file under the
+//!   real name and never damages the file being replaced.
+//! * "Does the target exist?" is decided by the kernel (`rename_noreplace`), not
+//!   by an earlier check, so a file that appears in between is not overwritten.
+//! * Symbolic links are copied as links and never followed out of the tree.
+//! * A move across volumes deletes a source only after its copy is on disk and
+//!   the source is confirmed unchanged.
+
+use crate::error::{At, Error, Kind, Result};
+use crate::job::{Action, JobCtl, Question};
+use crate::platform::{self, rename_noreplace, same_file};
+use serde::{Deserialize, Serialize};
+use std::ffi::OsString;
+use std::fs::{self, File, Metadata, OpenOptions};
+use std::io::{self, Read, Write};
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const CHUNK: usize = 1 << 20;
+/// How many cross-volume moves may share one full drive flush.
+const MOVE_BATCH: usize = 256;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Conflict {
+    #[default]
+    Ask,
+    Replace,
+    ReplaceOlder,
+    KeepBoth,
+    Skip,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Options {
+    pub conflict: Conflict,
+    /// Read the copy back and compare it with the source.
+    pub verify: bool,
+    /// Skip items that fail instead of asking (for unattended work).
+    pub skip_errors: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Report {
+    pub done: u64,
+    pub skipped: u64,
+    pub errors: Vec<Error>,
+}
+
+pub fn mtime_secs(m: &Metadata) -> i64 {
+    m.modified().map(unix_secs).unwrap_or(0)
+}
+pub fn unix_secs(t: SystemTime) -> i64 {
+    match t.duration_since(UNIX_EPOCH) {
+        Ok(d) => d.as_secs() as i64,
+        Err(e) => -(e.duration().as_secs() as i64),
+    }
+}
+
+fn exists(p: &Path) -> bool {
+    fs::symlink_metadata(p).is_ok()
+}
+fn lossy(p: &Path) -> String {
+    p.to_string_lossy().into_owned()
+}
+fn file_name(p: &Path) -> Result<OsString> {
+    p.file_name().map(OsString::from).ok_or_else(|| Error::invalid("This item cannot be copied or moved").at(p))
+}
+
+/// A sibling path nobody else will pick.
+pub(crate) fn temp_sibling(target: &Path) -> PathBuf {
+    static N: AtomicU64 = AtomicU64::new(0);
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
+    let name = format!(".bifold-{}-{nanos:x}-{}.part", std::process::id(), N.fetch_add(1, Ordering::Relaxed));
+    target.with_file_name(name)
+}
+
+/// Removes a temporary file unless it was successfully moved into place.
+struct TempGuard(Option<PathBuf>);
+impl TempGuard {
+    fn new(p: PathBuf) -> Self {
+        Self(Some(p))
+    }
+    fn path(&self) -> &Path {
+        self.0.as_deref().unwrap()
+    }
+    fn persist(&mut self, target: &Path, replace: bool) -> io::Result<()> {
+        let p = self.path();
+        if replace { fs::rename(p, target)? } else { rename_noreplace(p, target)? }
+        self.0 = None;
+        Ok(())
+    }
+}
+impl Drop for TempGuard {
+    fn drop(&mut self) {
+        if let Some(p) = &self.0 {
+            let _ = fs::remove_file(p);
+        }
+    }
+}
+
+/// `report.pdf` → `report copy.pdf`, `report copy 2.pdf`, …
+pub fn free_name(target: &Path, is_dir: bool) -> PathBuf {
+    let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let (stem, ext) = if is_dir { (name.as_str(), "") } else { split_ext(&name) };
+    (1u32..)
+        .map(|n| {
+            let suffix = if n == 1 { " copy".to_string() } else { format!(" copy {n}") };
+            target.with_file_name(format!("{stem}{suffix}{ext}"))
+        })
+        .find(|p| !exists(p))
+        .unwrap()
+}
+/// Split into stem and extension including its dot; `.tar.gz` stays together.
+pub fn split_ext(name: &str) -> (&str, &str) {
+    let lower = name.to_ascii_lowercase();
+    for e in [".tar.gz", ".tar.bz2", ".tar.xz"] {
+        if lower.ends_with(e) && name.len() > e.len() {
+            return name.split_at(name.len() - e.len());
+        }
+    }
+    match name.rfind('.') {
+        Some(i) if i > 0 => name.split_at(i),
+        _ => (name, ""),
+    }
+}
+
+/// Reject names that would escape the directory or cannot exist on this system.
+pub fn validate_name(name: &str) -> Result<()> {
+    if name.is_empty() || name == "." || name == ".." {
+        return Err(Error::invalid("Enter a valid name"));
+    }
+    if name.contains(['/', '\0']) || (cfg!(windows) && !windows_safe(name)) {
+        return Err(Error::invalid(format!("“{name}” contains characters that are not allowed in a name")));
+    }
+    if name.len() > 255 {
+        return Err(Error::invalid("The name is too long"));
+    }
+    Ok(())
+}
+/// Names Windows would reinterpret: devices, streams, trailing dots and spaces.
+pub fn windows_safe(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
+    let device = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && stem.as_bytes()[3].is_ascii_digit());
+    !device && !name.ends_with(['.', ' ']) && !name.chars().any(|c| (c as u32) < 32 || "<>:\"/\\|?*".contains(c))
+}
+
+/// Count what is below `path` without following links.
+pub fn measure(ctl: &JobCtl, path: &Path) -> Result<(u64, u64)> {
+    let m = fs::symlink_metadata(path).at(path)?;
+    if !m.is_dir() {
+        return Ok((1, m.len()));
+    }
+    let (mut items, mut bytes, mut stack) = (1, 0, vec![path.to_path_buf()]);
+    while let Some(dir) = stack.pop() {
+        ctl.checkpoint()?;
+        // Unreadable folders are reported when they are actually processed.
+        let Ok(rd) = fs::read_dir(&dir) else { continue };
+        for e in rd.flatten() {
+            items += 1;
+            match e.file_type() {
+                Ok(t) if t.is_dir() => stack.push(e.path()),
+                _ => bytes += e.metadata().map(|m| m.len()).unwrap_or(0),
+            }
+        }
+    }
+    Ok((items, bytes))
+}
+
+enum Decision {
+    Replace,
+    Skip,
+    Rename(PathBuf),
+}
+
+struct Moved {
+    src: PathBuf,
+    meta: Metadata,
+    dst: PathBuf,
+}
+
+struct Run<'a> {
+    ctl: &'a JobCtl,
+    opts: Options,
+    report: Report,
+    skip_all_errors: bool,
+    pending: Vec<Moved>,
+    buf: Vec<u8>,
+}
+
+impl<'a> Run<'a> {
+    fn new(ctl: &'a JobCtl, opts: &Options) -> Self {
+        Self { ctl, opts: opts.clone(), report: Report::default(), skip_all_errors: opts.skip_errors, pending: vec![], buf: vec![] }
+    }
+
+    fn decide(&mut self, src: &Path, sm: &Metadata, dst: &Path) -> Result<Decision> {
+        let dm = match fs::symlink_metadata(dst) {
+            Ok(m) => m,
+            // It vanished again; a plain retry through "replace" is harmless.
+            Err(_) => return Ok(Decision::Replace),
+        };
+        let can_replace = !sm.is_dir() && !dm.is_dir();
+        let mut policy = self.opts.conflict;
+        if policy == Conflict::Ask || (!can_replace && matches!(policy, Conflict::Replace | Conflict::ReplaceOlder)) {
+            let a = self.ctl.ask(Question {
+                kind: "conflict",
+                source: lossy(src),
+                target: lossy(dst),
+                source_size: sm.len(),
+                target_size: dm.len(),
+                source_mtime: mtime_secs(sm),
+                target_mtime: mtime_secs(&dm),
+                message: if can_replace {
+                    "An item with this name already exists".into()
+                } else {
+                    "A folder and a file have the same name, so one cannot replace the other".into()
+                },
+                can_replace,
+            })?;
+            policy = match a.action {
+                Action::Replace => Conflict::Replace,
+                Action::ReplaceOlder => Conflict::ReplaceOlder,
+                Action::KeepBoth => Conflict::KeepBoth,
+                _ => Conflict::Skip,
+            };
+            if a.all {
+                self.opts.conflict = policy;
+            }
+        }
+        Ok(match policy {
+            Conflict::Replace if can_replace => Decision::Replace,
+            Conflict::ReplaceOlder if can_replace && mtime_secs(sm) > mtime_secs(&dm) => Decision::Replace,
+            Conflict::KeepBoth => Decision::Rename(free_name(dst, sm.is_dir())),
+            _ => Decision::Skip,
+        })
+    }
+
+    /// Run one step, offering retry/skip/cancel if it fails.
+    /// `Ok(None)` means the user chose to skip it.
+    fn guarded<T>(&mut self, src: &Path, dst: &Path, mut f: impl FnMut(&mut Self) -> Result<T>) -> Result<Option<T>> {
+        loop {
+            self.ctl.checkpoint()?;
+            let e = match f(self) {
+                Ok(v) => return Ok(Some(v)),
+                Err(e) if e.is_cancelled() => return Err(e),
+                Err(e) => e.at(src),
+            };
+            if !self.skip_all_errors {
+                let a = self.ctl.ask(Question {
+                    kind: "error",
+                    source: lossy(src),
+                    target: lossy(dst),
+                    source_size: 0,
+                    target_size: 0,
+                    source_mtime: 0,
+                    target_mtime: 0,
+                    message: e.message.clone(),
+                    can_replace: false,
+                })?;
+                if a.action == Action::Retry {
+                    continue;
+                }
+                self.skip_all_errors = a.all;
+            }
+            self.report.errors.push(e);
+            return Ok(None);
+        }
+    }
+
+    /// Returns true when everything below `src` was transferred.
+    fn transfer(&mut self, src: &Path, dst: &Path, moving: bool) -> Result<bool> {
+        let complete = self.guarded(src, dst, |s| {
+            let meta = fs::symlink_metadata(src).at(src)?;
+            s.ctl.current(&lossy(src));
+            if moving
+                && let Some(done) = s.try_rename(src, &meta, dst)? { return Ok(Some(done)) }
+            if meta.is_dir() { Ok(None) } else { s.transfer_leaf(src, &meta, dst, moving).map(Some) }
+        })?;
+        match complete {
+            None => Ok(false),
+            Some(Some(done)) => Ok(done),
+            // Folders run outside `guarded` so that a problem deep inside asks once,
+            // for the item concerned, and not again for every parent.
+            Some(None) => self.transfer_dir(src, dst, moving),
+        }
+    }
+
+    /// Fast path for moves within a volume. `None` means "do it the long way".
+    fn try_rename(&mut self, src: &Path, meta: &Metadata, dst: &Path) -> Result<Option<bool>> {
+        if same_file(src, dst) {
+            self.report.skipped += 1;
+            return Ok(Some(false));
+        }
+        match rename_noreplace(src, dst) {
+            Ok(()) => {
+                self.report.done += 1;
+                self.ctl.tick(1, meta.len());
+                Ok(Some(true))
+            }
+            Err(e) if platform::is_cross_device(&e) => Ok(None),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                if meta.is_dir() && fs::symlink_metadata(dst).is_ok_and(|d| d.is_dir()) {
+                    return Ok(None); // merge folder contents
+                }
+                // The kernel may report the existing name before the different
+                // volume. The copying path settles the conflict in that case.
+                if !same_volume(src, dst) {
+                    return Ok(None);
+                }
+                match self.decide(src, meta, dst)? {
+                    Decision::Skip => {
+                        self.report.skipped += 1;
+                        Ok(Some(false))
+                    }
+                    Decision::Replace => match fs::rename(src, dst) {
+                        Ok(()) => {
+                            self.report.done += 1;
+                            self.ctl.tick(1, meta.len());
+                            Ok(Some(true))
+                        }
+                        Err(e) if platform::is_cross_device(&e) => Ok(None),
+                        Err(e) => Err(Error::from(e).at(dst)),
+                    },
+                    Decision::Rename(p) => self.try_rename(src, meta, &p),
+                }
+            }
+            Err(e) => Err(Error::from(e).at(src)),
+        }
+    }
+
+    fn transfer_dir(&mut self, src: &Path, dst: &Path, moving: bool) -> Result<bool> {
+        let made = self.guarded(src, dst, |s| s.prepare_dir(src, dst))?;
+        let Some(Some((dst, created))) = made else { return Ok(false) };
+        let listing = self.guarded(src, &dst, |_| {
+            fs::read_dir(src).at(src)?.map(|e| e.map(|e| e.file_name())).collect::<io::Result<Vec<_>>>().at(src)
+        })?;
+        let Some(mut names) = listing else { return Ok(false) };
+        names.sort();
+        if platform::has_companion_files(src) {
+            let all: std::collections::HashSet<OsString> = names.iter().cloned().collect();
+            names.retain(|n| n.to_str().and_then(|n| n.strip_prefix("._")).is_none_or(|main| !all.contains(std::ffi::OsStr::new(main))));
+        }
+        let mut complete = true;
+        for n in names {
+            complete &= self.transfer(&src.join(&n), &dst.join(&n), moving)?;
+        }
+        if moving {
+            complete &= self.release_sources()?;
+        }
+        if created {
+            // Last, because adding children changes the folder's timestamp and
+            // a read-only folder could not have been filled.
+            if let Ok(m) = fs::symlink_metadata(src) {
+                platform::copy_metadata(src, &dst, &m);
+            }
+        }
+        if moving && complete {
+            complete = self.guarded(src, &dst, |_| fs::remove_dir(src).at(src))?.is_some();
+        }
+        self.report.done += 1;
+        self.ctl.tick(1, 0);
+        Ok(complete)
+    }
+
+    /// Make or accept the destination folder. `None` means the user skipped it.
+    fn prepare_dir(&mut self, src: &Path, dst: &Path) -> Result<Option<(PathBuf, bool)>> {
+        if let (Ok(s), Some(Ok(d))) = (fs::canonicalize(src), dst.parent().map(fs::canonicalize))
+            && d.starts_with(&s) {
+                return Err(Error::new(Kind::Unsafe, "A folder cannot be placed inside itself").at(src));
+            }
+        if same_file(src, dst) {
+            let p = free_name(dst, true);
+            fs::create_dir(&p).at(&p)?;
+            return Ok(Some((p, true)));
+        }
+        match fs::create_dir(dst) {
+            Ok(()) => Ok(Some((dst.into(), true))),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                // Deliberately not following links: merging through one would
+                // write somewhere the user never saw.
+                if fs::symlink_metadata(dst).at(dst)?.is_dir() {
+                    return Ok(Some((dst.into(), false)));
+                }
+                let sm = fs::symlink_metadata(src).at(src)?;
+                match self.decide(src, &sm, dst)? {
+                    Decision::Rename(p) => {
+                        fs::create_dir(&p).at(&p)?;
+                        Ok(Some((p, true)))
+                    }
+                    _ => {
+                        self.report.skipped += 1;
+                        Ok(None)
+                    }
+                }
+            }
+            Err(e) => Err(Error::from(e).at(dst)),
+        }
+    }
+
+    fn transfer_leaf(&mut self, src: &Path, meta: &Metadata, dst: &Path, moving: bool) -> Result<bool> {
+        let ft = meta.file_type();
+        if !ft.is_file() && !ft.is_symlink() {
+            return Err(Error::new(Kind::Unsupported, "Sockets, pipes and devices cannot be copied").at(src));
+        }
+        // Settle conflicts first, so nobody waits for a long copy only to skip it.
+        let mut target = if same_file(src, dst) { free_name(dst, false) } else { dst.to_path_buf() };
+        let mut replace = false;
+        if exists(&target) && !self.settle(src, meta, &mut target, &mut replace)? {
+            return Ok(false);
+        }
+        let mut tmp = TempGuard::new(temp_sibling(&target));
+        if ft.is_symlink() {
+            let to = fs::read_link(src).at(src)?;
+            platform::create_symlink(&to, tmp.path()).at(&target)?;
+        } else {
+            self.copy_data(src, meta, tmp.path(), &target)?;
+        }
+        while let Err(e) = tmp.persist(&target, replace) {
+            if e.kind() != io::ErrorKind::AlreadyExists {
+                return Err(Error::from(e).at(&target));
+            }
+            // Something appeared under this name while we were copying.
+            if !self.settle(src, meta, &mut target, &mut replace)? {
+                return Ok(false);
+            }
+        }
+        self.report.done += 1;
+        self.ctl.tick(1, 0);
+        if moving {
+            self.pending.push(Moved { src: src.into(), meta: meta.clone(), dst: target });
+            if self.pending.len() >= MOVE_BATCH {
+                return self.release_sources();
+            }
+        }
+        Ok(true)
+    }
+
+    /// Returns false if the item is to be skipped.
+    fn settle(&mut self, src: &Path, meta: &Metadata, target: &mut PathBuf, replace: &mut bool) -> Result<bool> {
+        match self.decide(src, meta, target)? {
+            Decision::Skip => {
+                self.report.skipped += 1;
+                self.ctl.tick(1, meta.len());
+                return Ok(false);
+            }
+            Decision::Rename(p) => *target = p,
+            Decision::Replace => *replace = true,
+        }
+        Ok(true)
+    }
+
+    fn copy_data(&mut self, src: &Path, meta: &Metadata, tmp: &Path, dst: &Path) -> Result<()> {
+        if platform::try_clone(src, tmp) {
+            self.ctl.tick(0, meta.len());
+            return Ok(());
+        }
+        let mut input = File::open(src).at(src)?;
+        let mut create = OpenOptions::new();
+        create.write(true).create_new(true);
+        // Private until the original's permissions are applied at the end.
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut create, 0o600);
+        let mut out = create.open(tmp).at(dst)?;
+        self.buf.resize(CHUNK, 0);
+        let mut copied = 0u64;
+        let r = (|| -> Result<()> {
+            loop {
+                self.ctl.checkpoint()?;
+                let n = match input.read(&mut self.buf) {
+                    Ok(0) => break,
+                    Ok(n) => n,
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(e) => return Err(Error::from(e).at(src)),
+                };
+                out.write_all(&self.buf[..n]).at(dst)?;
+                copied += n as u64;
+                self.ctl.tick(0, n as u64);
+            }
+            platform::sync_file(&out, false).at(dst)?;
+            if copied != fs::symlink_metadata(tmp).at(dst)?.len() {
+                return Err(Error::new(Kind::Io, "The copy has a different size from the original").at(dst));
+            }
+            if self.opts.verify && !same_content(self.ctl, src, tmp)? {
+                return Err(Error::new(Kind::Corrupt, "Verification failed: the copy differs from the original").at(dst));
+            }
+            Ok(())
+        })();
+        drop(out);
+        if let Err(e) = r {
+            self.ctl.rewind(copied);
+            return Err(e);
+        }
+        platform::copy_metadata(src, tmp, meta);
+        Ok(())
+    }
+
+    /// Delete the originals of files copied to another volume.
+    fn release_sources(&mut self) -> Result<bool> {
+        let batch = std::mem::take(&mut self.pending);
+        // Flushing the drive cache once covers every write before it.
+        if let Some(last) = batch.iter().rev().find(|m| m.meta.is_file()) {
+            File::open(&last.dst).and_then(|f| platform::sync_file(&f, true)).at(&last.dst)?;
+        }
+        let mut all = true;
+        for m in batch {
+            let (src, dst) = (m.src.clone(), m.dst.clone());
+            all &= self
+                .guarded(&src, &dst, |_| {
+                    let now = fs::symlink_metadata(&m.src).at(&m.src)?;
+                    if now.len() != m.meta.len() || now.modified().ok() != m.meta.modified().ok() {
+                        return Err(Error::new(Kind::Unsafe, "The original changed while it was being moved, so it was kept").at(&m.src));
+                    }
+                    fs::remove_file(&m.src).at(&m.src)
+                })?
+                .is_some();
+        }
+        Ok(all)
+    }
+}
+
+pub fn same_content(ctl: &JobCtl, a: &Path, b: &Path) -> Result<bool> {
+    Ok(first_difference(ctl, a, b)?.is_none())
+}
+/// Offset of the first differing byte, or `None` if the files are identical.
+pub fn first_difference(ctl: &JobCtl, a: &Path, b: &Path) -> Result<Option<u64>> {
+    let (mut fa, mut fb) = (File::open(a).at(a)?, File::open(b).at(b)?);
+    let (mut ba, mut bb) = (vec![0; CHUNK], vec![0; CHUNK]);
+    let mut pos = 0u64;
+    loop {
+        ctl.checkpoint()?;
+        let (na, nb) = (read_full(&mut fa, &mut ba).at(a)?, read_full(&mut fb, &mut bb).at(b)?);
+        let n = na.min(nb);
+        if ba[..n] != bb[..n] {
+            return Ok(Some(pos + ba[..n].iter().zip(&bb[..n]).position(|(x, y)| x != y).unwrap() as u64));
+        }
+        if na != nb {
+            return Ok(Some(pos + n as u64));
+        }
+        if na == 0 {
+            return Ok(None);
+        }
+        pos += n as u64;
+    }
+}
+pub(crate) fn read_full(r: &mut impl Read, buf: &mut [u8]) -> io::Result<usize> {
+    let mut n = 0;
+    while n < buf.len() {
+        match r.read(&mut buf[n..]) {
+            Ok(0) => break,
+            Ok(k) => n += k,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(n)
+}
+
+pub(crate) fn run_transfer(ctl: &JobCtl, pairs: &[(PathBuf, PathBuf)], opts: &Options, moving: bool) -> Result<Report> {
+    ctl.phase("Preparing");
+    let (mut items, mut bytes) = (0, 0);
+    for (s, d) in pairs {
+        // A rename within a volume needs no byte count, and counting could take longer than the move.
+        let (i, b) = if moving && same_volume(s, d) { (1, 0) } else { measure(ctl, s).unwrap_or((1, 0)) };
+        ctl.checkpoint()?;
+        items += i;
+        bytes += b;
+    }
+    ctl.totals(items, bytes);
+    ctl.phase(if moving { "Moving" } else { "Copying" });
+    let mut run = Run::new(ctl, opts);
+    let mut result = Ok(());
+    for (s, d) in pairs {
+        if let Err(e) = run.transfer(s, d, moving) {
+            result = Err(e);
+            break;
+        }
+    }
+    // Also after a cancel: files already copied in full finish their move.
+    let released = run.release_sources();
+    ctl.flush();
+    result?;
+    released.or_else(|e| if e.is_cancelled() { Ok(false) } else { Err(e) })?;
+    Ok(run.report)
+}
+#[cfg(unix)]
+fn same_volume(src: &Path, dst: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let dev = |p: &Path| fs::symlink_metadata(p).ok().map(|m| m.dev());
+    dev(src).is_some() && dev(src) == dst.parent().and_then(dev)
+}
+#[cfg(not(unix))]
+fn same_volume(src: &Path, dst: &Path) -> bool {
+    let root = |p: &Path| p.components().next().map(|c| c.as_os_str().to_ascii_lowercase());
+    root(src) == root(dst)
+}
+
+fn pairs_into(sources: &[PathBuf], dest_dir: &Path) -> Result<Vec<(PathBuf, PathBuf)>> {
+    if !fs::metadata(dest_dir).at(dest_dir)?.is_dir() {
+        return Err(Error::invalid("The destination is not a folder").at(dest_dir));
+    }
+    sources.iter().map(|s| Ok((s.clone(), dest_dir.join(file_name(s)?)))).collect()
+}
+
+pub fn copy(ctl: &JobCtl, sources: &[PathBuf], dest_dir: &Path, opts: &Options) -> Result<Report> {
+    run_transfer(ctl, &pairs_into(sources, dest_dir)?, opts, false)
+}
+pub fn move_items(ctl: &JobCtl, sources: &[PathBuf], dest_dir: &Path, opts: &Options) -> Result<Report> {
+    sources.iter().try_for_each(|s| guard_destructive(s))?;
+    run_transfer(ctl, &pairs_into(sources, dest_dir)?, opts, true)
+}
+/// Copy or move each source to an exact new path (rename on the way, sync).
+pub fn transfer_to(ctl: &JobCtl, pairs: &[(PathBuf, PathBuf)], opts: &Options, moving: bool) -> Result<Report> {
+    if moving {
+        pairs.iter().try_for_each(|(s, _)| guard_destructive(s))?;
+    }
+    for (_, d) in pairs {
+        if let Some(p) = d.parent() {
+            fs::create_dir_all(p).at(p)?;
+        }
+    }
+    run_transfer(ctl, pairs, opts, moving)
+}
+
+/// Refuse to delete or move a volume, the home folder or a top-level system folder.
+pub fn guard_destructive(p: &Path) -> Result<()> {
+    let refuse = || Err(Error::new(Kind::Unsafe, "Bifold will not delete or move this essential folder").at(p));
+    if !p.is_absolute() || p.components().any(|c| c == Component::ParentDir) {
+        return Err(Error::invalid("An absolute path is required").at(p));
+    }
+    // Resolve the parent only: a link itself may always be removed.
+    let real = match (p.parent().map(fs::canonicalize), p.file_name()) {
+        (Some(Ok(d)), Some(n)) => d.join(n),
+        (_, None) => return refuse(),
+        _ => p.to_path_buf(),
+    };
+    let home = std::env::home_dir().and_then(|h| fs::canonicalize(h).ok());
+    let depth = real.components().filter(|c| matches!(c, Component::Normal(_))).count();
+    let parent = real.parent().map(lossy).unwrap_or_default();
+    let protected = home.is_some_and(|h| h.starts_with(&real))
+        || (cfg!(target_os = "macos") && (depth == 1 || matches!(parent.as_str(), "/System" | "/Volumes")))
+        || (cfg!(windows) && depth == 1 && ["windows", "program files", "program files (x86)", "users"].contains(&real.file_name().unwrap_or_default().to_string_lossy().to_lowercase().as_str()));
+    if protected { refuse() } else { Ok(()) }
+}
+
+pub fn delete(ctl: &JobCtl, paths: &[PathBuf], permanent: bool, opts: &Options) -> Result<Report> {
+    paths.iter().try_for_each(|p| guard_destructive(p))?;
+    ctl.totals(paths.len() as u64, 0);
+    ctl.phase(if permanent { "Deleting" } else { "Moving to Trash" });
+    let mut run = Run::new(ctl, opts);
+    for p in paths {
+        ctl.current(&lossy(p));
+        let ok = run.guarded(p, p, |s| if permanent { remove_tree(s.ctl, p) } else { platform::trash(p) })?;
+        if ok.is_some() {
+            run.report.done += 1;
+        }
+        ctl.tick(1, 0);
+    }
+    ctl.flush();
+    Ok(run.report)
+}
+fn remove_tree(ctl: &JobCtl, p: &Path) -> Result<()> {
+    let m = fs::symlink_metadata(p).at(p)?;
+    if !m.is_dir() {
+        #[cfg(windows)]
+        if m.file_type().is_symlink() && fs::remove_dir(p).is_ok() {
+            return Ok(());
+        }
+        return fs::remove_file(p).at(p);
+    }
+    for e in fs::read_dir(p).at(p)? {
+        ctl.checkpoint()?;
+        let e = e.at(p)?;
+        let c = e.path();
+        ctl.current(&lossy(&c));
+        // std's remove_dir_all works on open handles, so a folder swapped for a
+        // link while it runs cannot redirect the deletion.
+        if e.file_type().at(&c)?.is_dir() { fs::remove_dir_all(&c).at(&c)? } else { fs::remove_file(&c).at(&c)? }
+    }
+    fs::remove_dir(p).at(p)
+}
+
+pub fn rename(path: &Path, new_name: &str) -> Result<PathBuf> {
+    validate_name(new_name)?;
+    guard_destructive(path)?;
+    let target = path.with_file_name(new_name);
+    if target == path {
+        return Ok(target);
+    }
+    // `readme` → `README` on a case-insensitive volume is the same file.
+    let case_only = same_file(path, &target) && path.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase() == new_name.to_lowercase());
+    if case_only { fs::rename(path, &target) } else { rename_noreplace(path, &target) }.at(&target)?;
+    Ok(target)
+}
+
+pub fn make_dir(parent: &Path, name: &str) -> Result<PathBuf> {
+    name.split('/').try_for_each(validate_name)?;
+    let p = parent.join(name);
+    if exists(&p) {
+        return Err(Error::new(Kind::AlreadyExists, "An item with this name already exists").at(&p));
+    }
+    fs::create_dir_all(&p).at(&p)?;
+    Ok(p)
+}
+pub fn make_file(parent: &Path, name: &str) -> Result<PathBuf> {
+    validate_name(name)?;
+    let p = parent.join(name);
+    File::create_new(&p).at(&p)?;
+    Ok(p)
+}
+pub fn make_link(parent: &Path, name: &str, target: &Path) -> Result<PathBuf> {
+    validate_name(name)?;
+    let p = parent.join(name);
+    platform::create_symlink(target, &p).at(&p)?;
+    Ok(p)
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct AttrChange {
+    pub mode: Option<u32>,
+    pub mtime: Option<i64>,
+    pub hidden: Option<bool>,
+}
+pub fn set_attributes(path: &Path, c: &AttrChange) -> Result<()> {
+    if let Some(t) = c.mtime {
+        platform::set_mtime(path, t).at(path)?;
+    }
+    if let Some(h) = c.hidden {
+        platform::set_hidden(path, h).at(path)?;
+    }
+    if let Some(m) = c.mode {
+        platform::set_mode(path, m).at(path)?;
+    }
+    Ok(())
+}

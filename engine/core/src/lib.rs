@@ -1,0 +1,20 @@
+//! Bifold's file management engine.
+//!
+//! This crate knows nothing about windows, widgets or event loops. Front ends
+//! drive it through plain functions and, for anything long-running, a
+//! [`job::JobCtl`] that carries progress out and pause/cancel/answers in.
+
+pub mod archive;
+pub mod compare;
+pub mod criteria;
+pub mod error;
+pub mod job;
+pub mod listing;
+pub mod ops;
+pub mod platform;
+pub mod search;
+pub mod store;
+pub mod tools;
+pub mod view;
+
+pub use error::{Error, Kind, Result};
