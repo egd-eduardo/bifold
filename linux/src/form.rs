@@ -1,0 +1,202 @@
+//! Questions to the person: a title, a message, some fields and buttons.
+
+use crate::ui::{self, class, column, label, paragraph, row};
+use gtk::prelude::*;
+use gtk::{gdk, glib};
+use std::cell::RefCell;
+use std::collections::VecDeque;
+use std::rc::Rc;
+
+pub enum Field {
+    Text { label: &'static str, value: String, secret: bool },
+    Check { label: String, on: bool },
+    Choice { label: &'static str, items: Vec<String>, at: usize },
+}
+pub fn text(label: &'static str, value: impl Into<String>) -> Field {
+    Field::Text { label, value: value.into(), secret: false }
+}
+pub fn check(label: impl Into<String>, on: bool) -> Field {
+    Field::Check { label: label.into(), on }
+}
+pub fn choice(label: &'static str, items: &[&str], at: usize) -> Field {
+    Field::Choice { label, items: items.iter().map(|s| s.to_string()).collect(), at }
+}
+/// The pressed button and the content of every field.
+pub struct Answer {
+    pub button: usize,
+    values: Vec<String>,
+}
+impl Answer {
+    pub fn text(&self, i: usize) -> &str {
+        &self.values[i]
+    }
+    pub fn on(&self, i: usize) -> bool {
+        self.values[i] == "1"
+    }
+    pub fn at(&self, i: usize) -> usize {
+        self.values[i].parse().unwrap_or(0)
+    }
+}
+
+enum Input {
+    Text(gtk::Editable),
+    Check(gtk::CheckButton),
+    Choice(gtk::DropDown),
+}
+pub struct Form {
+    pub window: gtk::Window,
+    inputs: Vec<Input>,
+    buttons: Vec<gtk::Button>,
+    /// The number of the pressed button, or `None` for a way out.
+    done: Rc<RefCell<Option<Option<usize>>>>,
+}
+type Script = Box<dyn FnOnce(&Form)>;
+thread_local! {
+    /// Set by the self-test: what to do with the dialogs that will come.
+    pub static SCRIPT: RefCell<Option<VecDeque<Script>>> = const { RefCell::new(None) };
+    pub static UNEXPECTED: RefCell<Vec<String>> = RefCell::default();
+}
+pub fn testing() -> bool {
+    SCRIPT.with_borrow(|s| s.is_some())
+}
+impl Form {
+    pub fn set(&self, i: usize, v: &str) {
+        match &self.inputs[i] {
+            Input::Text(e) => e.set_text(v),
+            Input::Check(c) => c.set_active(v == "1"),
+            Input::Choice(d) => d.set_selected(v.parse().unwrap_or(0)),
+        }
+    }
+    pub fn press(&self, i: usize) {
+        self.buttons[i].emit_clicked();
+    }
+    fn values(&self) -> Vec<String> {
+        self.inputs.iter().map(|f| match f {
+            Input::Text(e) => e.text().to_string(),
+            Input::Check(c) => (c.is_active() as u8).to_string(),
+            Input::Choice(d) => d.selected().to_string(),
+        }).collect()
+    }
+}
+
+/// Ask, and wait for the answer. `None` when the person cancels. A button
+/// called "Cancel" or "Close" answers Escape; the first answers Return.
+pub fn ask(owner: &gtk::Window, title: &str, message: &str, fields: Vec<Field>, buttons: &[&str]) -> Option<Answer> {
+    let window = gtk::Window::builder().title("Bifold").modal(true).transient_for(owner).resizable(false).destroy_with_parent(true).build();
+    let all = column(12);
+    ui::margin(&all, 18);
+    let head = paragraph(title);
+    head.add_css_class("bifold-title");
+    all.append(&head);
+    if !message.is_empty() {
+        let m = paragraph(message);
+        m.set_selectable(true);
+        m.set_can_focus(false);
+        all.append(&m);
+    }
+    let grid = gtk::Grid::builder().column_spacing(12).row_spacing(8).build();
+    let mut inputs = vec![];
+    for (i, f) in fields.into_iter().enumerate() {
+        let i = i as i32;
+        let named = |t: &str, w: &gtk::Widget| {
+            let l = label(t);
+            l.set_mnemonic_widget(Some(w));
+            w.set_hexpand(true);
+            grid.attach(&l, 0, i, 1, 1);
+            grid.attach(w, 1, i, 1, 1);
+        };
+        inputs.push(match f {
+            Field::Text { label, value, secret } => {
+                let e: gtk::Editable = if secret {
+                    gtk::PasswordEntry::builder().show_peek_icon(true).activates_default(true).width_chars(38).build().upcast()
+                } else {
+                    gtk::Entry::builder().activates_default(true).width_chars(38).build().upcast()
+                };
+                e.set_text(&value);
+                named(label, e.upcast_ref());
+                Input::Text(e)
+            }
+            Field::Check { label, on } => {
+                let c = gtk::CheckButton::builder().label(label).active(on).build();
+                grid.attach(&c, 0, i, 2, 1);
+                Input::Check(c)
+            }
+            Field::Choice { label, items, at } => {
+                let d = gtk::DropDown::from_strings(&items.iter().map(String::as_str).collect::<Vec<_>>());
+                d.set_selected(at as u32);
+                named(label, d.upcast_ref());
+                Input::Choice(d)
+            }
+        });
+    }
+    if !inputs.is_empty() {
+        all.append(&grid);
+    }
+    let done = Rc::new(RefCell::new(None));
+    let line = row(8);
+    let mut made = vec![];
+    line.set_halign(gtk::Align::End);
+    line.set_margin_top(6);
+    // The answer people mostly want is at the right, as elsewhere on Linux.
+    for (i, b) in buttons.iter().enumerate().rev() {
+        let w = gtk::Button::with_label(b);
+        let d = done.clone();
+        let out = *b == "Cancel" || i > 0 && *b == "Close";
+        w.connect_clicked(move |_| _ = d.replace(Some((!out).then_some(i))));
+        if i == 0 {
+            let danger = ["Delete", "Replace", "Stop and Exit", "Extract Anyway"].contains(b);
+            class(&w, if danger { "destructive-action" } else { "suggested-action" }, true);
+            window.set_default_widget(Some(&w));
+        }
+        line.append(&w);
+        made.insert(0, w);
+    }
+    all.append(&line);
+    window.set_child(Some(&all));
+    let keys = gtk::EventControllerKey::new();
+    let d = done.clone();
+    keys.connect_key_pressed(move |_, k, _, _| {
+        if k == gdk::Key::Escape {
+            d.replace(Some(None));
+        }
+        if k == gdk::Key::Escape { glib::Propagation::Stop } else { glib::Propagation::Proceed }
+    });
+    window.add_controller(keys);
+    let d = done.clone();
+    window.connect_close_request(move |_| {
+        d.replace(Some(None));
+        glib::Propagation::Stop
+    });
+    let form = Form { window: window.clone(), inputs, buttons: made, done };
+    window.present();
+    match form.inputs.first() {
+        Some(Input::Text(e)) => {
+            e.grab_focus();
+            e.select_region(0, -1);
+        }
+        Some(Input::Check(c)) => _ = c.grab_focus(),
+        Some(Input::Choice(c)) => _ = c.grab_focus(),
+        None => _ = window.default_widget().map(|w| w.grab_focus()),
+    }
+    if testing() {
+        ui::pump();
+        match SCRIPT.with_borrow_mut(|s| s.as_mut().and_then(|s| s.pop_front())) {
+            Some(f) => f(&form),
+            None => {
+                UNEXPECTED.with_borrow_mut(|u| u.push(format!("{title}: {message}")));
+                form.done.replace(Some(None));
+            }
+        }
+    }
+    let button = ui::wait_for(&form.done);
+    let values = form.values();
+    window.destroy();
+    owner.present();
+    button.map(|button| Answer { button, values })
+}
+pub fn tell(owner: &gtk::Window, title: &str, message: &str) {
+    ask(owner, title, message, vec![], &["OK"]);
+}
+pub fn confirm(owner: &gtk::Window, title: &str, message: &str, yes: &str) -> bool {
+    ask(owner, title, message, vec![], &[yes, "Cancel"]).is_some()
+}

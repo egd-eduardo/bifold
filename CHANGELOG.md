@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0 – 2026-12-24
+
+- First version for Linux, on Intel/AMD and ARM: panels, lockable tabs, buttons you arrange, archives, viewer, search, comparing, batch rename, servers and cloud storage. As a `.deb`, and as an archive that installs without an administrator
+- No changes to the macOS and Windows apps apart from the version number
+
 ## 0.2.1 – 2026-12-24
 
 Security fixes, found in a review of the whole program. Please update, above all on Windows.

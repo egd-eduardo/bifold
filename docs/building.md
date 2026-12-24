@@ -59,6 +59,27 @@ rustup target add aarch64-pc-windows-gnullvm x86_64-pc-windows-gnullvm
 LLVM_MINGW=/path/to/llvm-mingw scripts/package-windows.sh
 ```
 
+## Linux
+
+You need [Rust](https://rustup.rs), the GTK 4.12 development files and, for the package, `dpkg-deb`. On Debian and Ubuntu:
+
+```sh
+sudo apt install build-essential pkg-config libgtk-4-dev libarchive-tools
+scripts/package-linux.sh                       # .deb and .tar.gz in dist/
+bifold --self-test pictures                    # drives the real windows, in a temporary folder
+```
+
+The self-test leaves small files in the Trash. With `BIFOLD_RCLONE=/path/to/rclone` it also connects to a server that runs only for the test. Without a screen, put `dbus-run-session -- xvfb-run -a` in front.
+
+For the other processor, for example Intel/AMD on ARM:
+
+```sh
+sudo dpkg --add-architecture amd64 && sudo apt update
+sudo apt install gcc-x86-64-linux-gnu libgtk-4-dev:amd64
+rustup target add x86_64-unknown-linux-gnu
+scripts/package-linux.sh amd64
+```
+
 ## Dependencies
 
 After changing them, run `python3 scripts/notices.py`. It refreshes the notices and `sbom.cdx.json` and stops at unknown licences.

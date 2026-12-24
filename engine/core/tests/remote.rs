@@ -227,7 +227,7 @@ fn links_are_never_followed_by_changes() {
     }
     use std::os::unix::fs::{PermissionsExt, symlink};
     let t = tmp();
-    let ssh = put(t.path(), "ssh", "#!/bin/sh\nexec /usr/libexec/sftp-server\n");
+    let ssh = put(t.path(), "ssh", "#!/bin/sh\nfor s in /usr/libexec/sftp-server /usr/lib/openssh/sftp-server /usr/libexec/openssh/sftp-server; do [ -x $s ] && exec $s; done\n");
     fs::set_permissions(&ssh, fs::Permissions::from_mode(0o755)).unwrap();
     let root = t.path().join("root");
     let keep = put(&t.path().join("outside"), "precious.txt", "keep me");

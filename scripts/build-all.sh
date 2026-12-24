@@ -43,6 +43,10 @@ for t in x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do
     else note "skipped  Windows check: rustup target add $t"; fi
 done
 
+# Linux
+if [ "$OS" = Linux ]; then step "Linux app ($(uname -m))" scripts/package-linux.sh
+else note "skipped  Linux: needs Linux"; fi
+
 printf '\nSummary:%s\n' "$REPORT"
 [ -d dist ] && ls -lh dist | awk 'NR > 1 { print "  dist/" $NF "  " $5 }'
 exit $FAILED

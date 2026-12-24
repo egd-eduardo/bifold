@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Bifold
+GenericName=File Manager
+Comment=Copy, move and compare files with two panels side by side
+Exec=bifold %u
+Icon=io.github.egd_eduardo.Bifold
+Categories=System;FileTools;FileManager;GTK;
+Keywords=files;folders;archive;copy;commander;sftp;
+MimeType=inode/directory;
+StartupNotify=true
+Terminal=false

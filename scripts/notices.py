@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Write THIRD-PARTY-NOTICES.md and sbom.cdx.json from what is actually linked
-into the macOS and Windows builds. Fails when a licence is not on the list below."""
+into the macOS, Windows and Linux builds. Fails when a licence is not on the list below."""
 import json, pathlib, subprocess, sys
 
 ALLOWED = {"MIT", "Apache-2.0", "BSD-3-Clause", "BSD-2-Clause", "0BSD", "Unlicense", "Zlib", "CC0-1.0", "bzip2-1.0.6", "Unicode-3.0", "Unicode-DFS-2016", "ISC", "BSL-1.0", "MIT-0"}
 root = pathlib.Path(__file__).resolve().parent.parent
 packages, seen = {}, set()
-for target, app in [("aarch64-apple-darwin", "bifold-ffi"), ("aarch64-pc-windows-msvc", "bifold"), ("x86_64-pc-windows-msvc", "bifold")]:
+for target, app in [("aarch64-apple-darwin", "bifold-ffi"), ("aarch64-pc-windows-msvc", "bifold"), ("x86_64-pc-windows-msvc", "bifold"), ("aarch64-unknown-linux-gnu", "bifold-linux"), ("x86_64-unknown-linux-gnu", "bifold-linux")]:
     meta = json.loads(subprocess.check_output(["cargo", "metadata", "--locked", "--format-version=1", "--filter-platform", target], cwd=root))
     packages |= {p["id"]: p for p in meta["packages"]}
     nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}

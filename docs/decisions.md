@@ -13,6 +13,10 @@
 
 The app uses AppKit alone. It needs precise keyboard handling in a large table, which AppKit is built for, and it builds without the full Xcode.
 
+## GTK 4 on Linux
+
+GTK is on every GNOME-based system already and its list view stays fast with very large folders. Version 4.12 is the minimum, because earlier ones cannot place the cursor in a list reliably. Qt would suit KDE better but brings a second language. A Flatpak was left for later: its sandbox would keep a file manager away from most files.
+
 ## Licence: Apache 2.0
 
 | Licence | Consideration |
@@ -25,7 +29,7 @@ Every dependency is permissive. `scripts/notices.py` fails the build if one is n
 
 ## RAR
 
-The free UnRAR source forbids recreating the RAR compressor, which is not compatible with an open source licence. Bifold reads RAR through `bsdtar` (libarchive), which macOS and Windows already include. It never writes RAR.
+The free UnRAR source forbids recreating the RAR compressor, which is not compatible with an open source licence. Bifold reads RAR through `bsdtar` (libarchive), which macOS and Windows already include and Linux systems offer. It never writes RAR.
 
 ## Servers through rclone
 

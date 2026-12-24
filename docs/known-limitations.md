@@ -16,6 +16,18 @@ The Windows app was tested on Windows 11 on ARM, in a virtual machine at 125 % s
 - An archive marked read-only cannot be changed.
 - RAR, CAB, ISO and the like need the `tar.exe` that comes with Windows.
 
+## Linux
+
+The Linux app was tested on Debian 13 in a virtual machine on ARM, with X11 and with Wayland. The Intel/AMD version was tested there too, through an emulator, without its server connections. **It has not run on a PC with an Intel or AMD processor, nor on Ubuntu, Fedora or a full GNOME or KDE desktop.**
+
+- It needs GTK 4.12. Ubuntu 22.04 and Debian 12 are too old.
+- Not there yet: mounting and ejecting drives, a preview of pictures, the picture of what takes up space (there is a list), own programs by file type.
+- Keys are changed in the settings file.
+- Dragging files to and from other programs has not been tested; between the panels it has.
+- Servers need a password store such as GNOME Keyring, KWallet or KeePassXC. Tested with GNOME Keyring only.
+- RAR, CAB, ISO and the like need `bsdtar` (package `libarchive-tools`).
+- There is no update notice, and no package in the software stores.
+
 ## Files
 
 - Drag and drop and Quick Look have no automated tests.
@@ -27,11 +39,11 @@ The Windows app was tested on Windows 11 on ARM, in a virtual machine at 125 % s
 
 - **Signing in to Google Drive, OneDrive and Dropbox has not been tested.** SFTP, FTP, WebDAV and S3 were tested with servers on the same computer, not with commercial services.
 - Google has announced that the client ID shared by rclone users will stop working. Then Google Drive needs a client ID of your own.
-- Files on a server cannot be edited, searched, compared or packed in place. Copy them to the Mac first.
+- Files on a server cannot be edited, searched, compared or packed in place. Copy them to your computer first.
 - Deleting on a server is permanent.
 - Links on SFTP servers are never copied, moved or deleted; they are reported instead.
 - An interrupted transfer starts again from the beginning.
-- SMB shares are opened through the Finder, not here.
+- SMB shares are opened through the system, not here.
 
 ## Space
 

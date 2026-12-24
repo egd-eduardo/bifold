@@ -8,13 +8,18 @@
 - [x] macOS app: panels, tabs, viewer, settings, shortcuts, history
 - [x] Tests for the engine and the interface, notices, SBOM, disk image
 
-## Next: 0.2
+## Done in 0.2 and 0.3
 
-- [ ] Fix what testing 0.1 brings up
 - [x] Servers and cloud storage, lockable tabs, toolbar, centre buttons, space view
 - [x] Windows front end over the same engine, with installers for x64 and ARM64
 - [x] Run the engine tests on Windows
+- [x] Linux app for x64 and ARM64
+
+## Next
+
 - [ ] Windows: servers, dark mode, dragging out
+- [ ] Linux: mounting drives, picture preview, Flatpak
+- [ ] Replace the date library `chrono`, which is no longer maintained
 
 ## Later
 

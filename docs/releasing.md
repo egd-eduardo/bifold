@@ -4,8 +4,9 @@
 2. Run all tests in [building.md](building.md) and `python3 scripts/notices.py`.
 3. `scripts/package-macos.sh`, then `scripts/package-windows.sh` for the Windows programs and ZIPs.
 4. On Windows, compile `scripts/windows-installer.iss` for each processor, install, and run `Bifold.exe --self-test pictures`.
-5. Open the app from the disk image and try a copy, an archive and a delete.
-6. Tag `vX.Y.Z`, push, and attach all files and their `.sha256` to a GitHub release.
+5. On Linux, run `scripts/package-linux.sh` for `arm64` and `amd64`, install each, and run `bifold --self-test pictures`.
+6. Open the app from the disk image and try a copy, an archive and a delete.
+7. Tag `vX.Y.Z`, push, and attach all files and their `.sha256` to a GitHub release.
 
 ## Signing and notarisation
 

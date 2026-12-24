@@ -6,7 +6,7 @@
 
 Bifold puts two folders next to each other and lets you do everything from the keyboard: F5 copies to the other side, F6 moves, F3 looks inside. If you know orthodox file managers, your fingers already know Bifold. If you don't, it still behaves like a Mac app.
 
-**Status: 0.2, a test release** for macOS 13 or later on Apple silicon, and for Windows 10 (1809) or later on Intel/AMD and ARM. The Windows app is new and does not have everything yet. See [known limitations](docs/known-limitations.md).
+**Version 0.3** for macOS 13 or later on Apple silicon, and for Windows 10 (1809) or later and Linux with GTK 4.12 or newer, both on Intel/AMD and ARM. The Windows and Linux apps are new and do not have everything the Mac app has. See [known limitations](docs/known-limitations.md).
 
 ## Install
 
@@ -15,9 +15,13 @@ Bifold puts two folders next to each other and lets you do everything from the k
 
 On Windows, download the `setup.exe` for your processor (`x64` for Intel and AMD, `arm64` for ARM), or the portable ZIP, which keeps its settings in its own folder. Neither needs an administrator. The files are not signed, so SmartScreen warns the first time: choose **More info › Run anyway**.
 
+On Linux, you need Ubuntu 24.04, Debian 13, Fedora 39 or anything newer. Download the `.deb` for your processor (`amd64` for Intel and AMD, `arm64` for ARM) and install it with `sudo apt install ./Bifold-*.deb`. On other systems, unpack the `.tar.gz` and run `./install.sh`, which installs for you alone and needs no administrator.
+
 Or [build it yourself](docs/building.md).
 
 ![Bifold on Windows](docs/images/windows.png)
+
+![Bifold on Linux](docs/images/linux.png)
 
 ## What it does
 
@@ -27,11 +31,11 @@ Or [build it yourself](docs/building.md).
 - **Archives as folders**: browse, create and edit ZIP, 7z and TAR (GZ, BZ2, XZ). Passwords for ZIP and 7z. Read RAR, CAB, ISO and more
 - **Viewer** for text in many encodings, hexadecimal, and on a Mac everything Quick Look can show
 - **Find files** by name, content, size, date and type, also inside archives by name
-- **Servers and cloud storage** (macOS): SFTP, FTP, WebDAV, S3, Google Drive, OneDrive and Dropbox, with encrypted sign-in details
+- **Servers and cloud storage** (macOS and Linux): SFTP, FTP, WebDAV, S3, Google Drive, OneDrive and Dropbox, with encrypted sign-in details
 - **See what fills the disk**, as a picture and a list
 - **Compare and synchronise** folders, with every change shown before anything happens
 - **Batch rename** with live preview, checksums, duplicate finder, split and join
-- **Your own programs** for viewing and editing by file type, your own shortcuts; light and dark on macOS
+- **Your own programs** for viewing and editing by file type, your own shortcuts; light and dark on macOS and Linux
 
 ![Compare and synchronise](docs/images/synchronise-dark.png)
 
@@ -50,7 +54,7 @@ Or [build it yourself](docs/building.md).
 
 If your top row controls brightness and sound, hold **fn** or use **⌘3 to ⌘8** for F3 to F8. All keys can be changed in Settings › Shortcuts.
 
-On Windows, use Ctrl where the table shows ⌘. F8 moves to the Recycle Bin and Shift+Delete deletes permanently.
+On Windows and Linux, use Ctrl where the table shows ⌘. Shift+Delete deletes permanently.
 
 ## Promises
 

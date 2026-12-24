@@ -3,12 +3,13 @@
 ```
 macos/   Swift, AppKit      windows, panels, keys, menus, Trash, Quick Look
 windows/ Rust, Win32        the same for Windows; calls the engine directly
+linux/   Rust, GTK 4        the same for Linux; calls the engine directly
    |     C interface        engine/ffi/include/bifold.h
 engine/ffi   Rust           JSON requests, jobs, listing handles, panics contained
 engine/core  Rust           everything that touches files; knows nothing about a UI
 ```
 
-The Windows app is written in the same language as the engine, so it needs no C interface. Each front end follows the conventions of its system.
+The Windows and Linux apps are written in the same language as the engine, so they need no C interface. Each front end follows the conventions of its system.
 
 ## Engine modules
 
@@ -41,3 +42,7 @@ The Windows app is written in the same language as the engine, so it needs no C 
 ## The macOS app
 
 One window, two `Panel` controllers. The table's selected row is the cursor; the engine holds the marks. Folders load on a background thread and a kernel event source reports changes, so nothing is polled. `Command` lists everything a user can invoke, and menus, toolbar, keys and the function bar all run through `MainWindow.run`.
+
+## The Linux app
+
+One GTK window with its own event loop. Lists use a model that knows only how many rows there are; what is visible is read from the engine as it is drawn. Work runs on threads that report back to the main one. The key for server connections is in the desktop's password store (Secret Service), and documents are opened only with the program the desktop has set for them.

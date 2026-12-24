@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.egd_eduardo.Bifold</id>
+  <name>Bifold</name>
+  <summary>Two-panel file manager</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <developer id="io.github.egd_eduardo"><name>Eduardo Dias</name></developer>
+  <description>
+    <p>Bifold shows two folders side by side, so that copying, moving and comparing files takes one key. It opens archives like folders, finds files by name and content, renames many at once, and connects to servers.</p>
+  </description>
+  <launchable type="desktop-id">io.github.egd_eduardo.Bifold.desktop</launchable>
+  <url type="homepage">https://github.com/egd-eduardo/bifold</url>
+  <content_rating type="oars-1.1"/>
+</component>

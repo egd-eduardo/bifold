@@ -1,0 +1,88 @@
+//! What the app remembers. Lives in ~/.config/bifold, or beside the program
+//! when a file called portable.txt is there.
+
+use crate::command;
+use bifold_core::listing::{Location, SortKey};
+use bifold_core::store;
+use serde::{Deserialize, Serialize};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PanelState {
+    pub tabs: Vec<Location>,
+    pub active: usize,
+    pub locked: Vec<usize>,
+    pub sort: SortKey,
+    pub descending: bool,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub left: PanelState,
+    pub right: PanelState,
+    pub split: f64,
+    /// Width and height
+    pub window: Option<[i32; 2]>,
+    pub maximised: bool,
+    pub show_hidden: bool,
+    pub show_toolbar: bool,
+    pub show_centre: bool,
+    pub toolbar: Vec<String>,
+    pub centre: Vec<String>,
+    /// Buttons stay where they are.
+    pub lock_bars: bool,
+    pub favourites: Vec<String>,
+    pub servers: Vec<String>,
+    /// Programs for F4 and F3; empty for the usual one.
+    pub shortcuts: HashMap<String, Vec<String>>,
+    pub editor: String,
+    pub viewer: String,
+    pub verify: bool,
+    pub confirm_trash: bool,
+    pub columns: [i32; 3],
+}
+impl Default for Settings {
+    fn default() -> Self {
+        let own = |l: &[&str]| l.iter().map(|s| s.to_string()).collect();
+        Settings {
+            left: PanelState::default(), right: PanelState::default(), split: 0.5, window: None, maximised: false,
+            show_hidden: false, show_toolbar: true, show_centre: true, toolbar: own(command::TOOLBAR), centre: own(command::CENTRE), lock_bars: true,
+            favourites: vec![], servers: vec![], shortcuts: HashMap::new(), editor: String::new(), viewer: String::new(),
+            verify: false, confirm_trash: true, columns: [260, 90, 160],
+        }
+    }
+}
+thread_local! { static NOW: RefCell<Settings> = RefCell::default(); }
+
+pub fn file() -> PathBuf {
+    if let Some(p) = std::env::var_os("BIFOLD_SETTINGS") {
+        return p.into();
+    }
+    let beside = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.to_path_buf()));
+    match beside {
+        Some(d) if d.join("portable.txt").exists() => d.join("settings.json"),
+        _ => gtk::glib::user_config_dir().join("bifold").join("settings.json"),
+    }
+}
+pub fn load() {
+    // A damaged value falls back to the standard; the store keeps the old file.
+    NOW.set(serde_json::from_value(store::load(&file())).unwrap_or_default());
+}
+pub fn get() -> Settings {
+    NOW.with_borrow(Clone::clone)
+}
+pub fn with<T>(f: impl FnOnce(&Settings) -> T) -> T {
+    NOW.with_borrow(f)
+}
+pub fn update(f: impl FnOnce(&mut Settings)) {
+    NOW.with_borrow_mut(f);
+    let v = serde_json::to_value(get()).unwrap_or_default();
+    let p = file();
+    if let Some(d) = p.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    let _ = store::save(&p, &v);
+}
