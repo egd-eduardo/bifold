@@ -233,6 +233,73 @@ fn bombs_need_consent() {
 }
 
 #[test]
+fn split_bombs_need_consent_too() {
+    let t = tmp();
+    let a = t.path().join("bomb.gz.001");
+    let mut w = flate2::write::GzEncoder::new(fs::File::create(&a).unwrap(), flate2::Compression::new(6));
+    let block = vec![0u8; 1 << 20];
+    (0..1100).for_each(|_| w.write_all(&block).unwrap());
+    w.finish().unwrap();
+    let out = t.path().join("o");
+    assert_eq!(unpack(&a, &out, None).unwrap_err().kind, Kind::Unsafe);
+}
+
+#[test]
+fn copies_through_hard_links_count_towards_the_limit() {
+    let t = tmp();
+    let mut tar = tar_entry("a", b'0', "", &vec![0; 8 << 20]);
+    (0..200).for_each(|n| tar.extend(tar_entry(&format!("h{n}"), b'1', "a", b"")));
+    tar.extend(vec![0; 1024]);
+    let mut w = flate2::write::GzEncoder::new(vec![], flate2::Compression::new(6));
+    w.write_all(&tar).unwrap();
+    let a = put(t.path(), "links.tar.gz", w.finish().unwrap());
+    let out = t.path().join("o");
+    assert_eq!(unpack(&a, &out, None).unwrap_err().kind, Kind::Unsafe);
+    assert!(tree(&out).is_empty());
+}
+
+#[test]
+fn a_small_7z_cannot_claim_all_memory() {
+    use sevenz_rust2::{ArchiveEntry, ArchiveWriter, encoder_options::PpmdOptions};
+    let t = tmp();
+    let a = t.path().join("m.7z");
+    let mut w = ArchiveWriter::create(&a).unwrap();
+    // A valid file first, whose request for memory is then raised to almost 4 GB.
+    w.set_content_methods(vec![PpmdOptions::from_order_memory_size(6, 0x0123_4567).into()]);
+    w.set_encrypt_header(false);
+    w.push_archive_entry(ArchiveEntry::new_file("f"), Some(&b"hello hello hello"[..])).unwrap();
+    w.finish().unwrap();
+    let mut b = fs::read(&a).unwrap();
+    let at = b.windows(4).position(|w| w == 0x0123_4567u32.to_le_bytes()).expect("the header is stored as it is");
+    b[at..at + 4].copy_from_slice(&0xF000_0000u32.to_le_bytes());
+    // Both checksums over the header have to match again.
+    let crc = |d: &[u8]| { let mut h = crc32fast::Hasher::new(); h.update(d); h.finalize().to_le_bytes() };
+    let n = |b: &[u8], i: usize| u64::from_le_bytes(b[i..i + 8].try_into().unwrap()) as usize;
+    let (start, len) = (32 + n(&b, 12), n(&b, 20));
+    let c = crc(&b[start..start + len]);
+    b[28..32].copy_from_slice(&c);
+    let c = crc(&b[12..32]);
+    b[8..12].copy_from_slice(&c);
+    fs::write(&a, b).unwrap();
+    assert_eq!(unpack(&a, &t.path().join("o"), None).unwrap_err().kind, Kind::Unsafe);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn everything_from_a_downloaded_archive_is_marked() {
+    let t = tmp();
+    put(t.path(), "X.app/Contents/run", "x");
+    let a = t.path().join("x.zip");
+    make(&[t.path().join("X.app")], &a, Format::Zip, None);
+    platform::mark_downloaded(&a);
+    let out = t.path().join("o");
+    unpack(&a, &out, None).unwrap();
+    for p in ["X.app", "X.app/Contents", "X.app/Contents/run"] {
+        assert_eq!(platform::quarantine(&out.join(p)), platform::quarantine(&a), "{p}");
+    }
+}
+
+#[test]
 fn damaged_archives_fail_without_output() {
     let t = tmp();
     let s = put(t.path(), "f", noise(400_000));

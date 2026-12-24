@@ -371,6 +371,16 @@ pub fn set_quarantine(p: &Path, value: &[u8]) {
         }
     }
 }
+/// Mark a file that came from a server, as browsers do.
+pub fn mark_downloaded(p: &Path) {
+    #[cfg(target_os = "macos")]
+    {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        set_quarantine(p, format!("0081;{now:08x};Bifold;").as_bytes());
+    }
+    #[cfg(not(target_os = "macos"))]
+    set_quarantine(p, b"[ZoneTransfer]\r\nZoneId=3\r\n");
+}
 /// Windows keeps the same marker ("Mark of the Web") in an alternate stream.
 #[cfg(windows)]
 pub fn quarantine(p: &Path) -> Option<Vec<u8>> {

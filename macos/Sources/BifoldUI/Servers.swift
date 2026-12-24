@@ -252,6 +252,11 @@ final class ConnectSheet: NSObject {
         }
         var title = name.stringValue.trimmingCharacters(in: .whitespaces)
         if title.isEmpty { title = p["host"] as? String ?? s.title.components(separatedBy: " (")[0] }
+        if Self.readable(p) {
+            return Sheet.show(on: main.window, "Send the password unprotected?", "The address begins with http://, so everyone on the way to the server can read your password and files. Use https:// if the server offers it.", buttons: ["Go Back", "Connect Anyway"], symbol: "lock.open") {
+                if $0 == 0 { self.present() } else { self.connect(title, s, p, folder) }
+            }
+        }
         guard s.id == "sftp" else { return connect(title, s, p, folder) }
         guard let host = p["host"] as? String, let port = Int(p["port"] as? String ?? ""), (1 ... 65535).contains(port) else { return again("The port is not valid", "It is a number, usually 22.") }
         if p["pass"] == nil, p["key_file"] == nil { p["key_use_agent"] = "true" }
@@ -265,6 +270,11 @@ final class ConnectSheet: NSObject {
                            buttons: ["Trust and Connect", "Cancel"], symbol: "key") { if $0 == 0 { self.connect(title, s, p, folder) } }
             }
         }
+    }
+    /// A password would cross the network as it is. This computer itself is fine.
+    static func readable(_ p: JSON) -> Bool {
+        guard let u = (p["url"] as? String).flatMap({ URLComponents(string: $0) }), u.scheme?.lowercased() != "https" else { return false }
+        return !["localhost", "127.0.0.1", "::1", "[::1]"].contains(u.host ?? "")
     }
     private func connect(_ name: String, _ s: Service, _ p: JSON, _ folder: String) {
         let title = s.browser ? "Waiting for you to sign in to \(s.title) in your browser" : "Connect to “\(name)”"

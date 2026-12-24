@@ -82,5 +82,10 @@ fn main() {
     // Other linkers add no manifest of their own.
     if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
         println!("cargo:rustc-link-arg-bins=/MANIFEST:NO");
+        println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
+    } else {
+        // Load libraries from System32 only, never from beside the program,
+        // which may well be the Downloads folder.
+        println!("cargo:rustc-link-arg-bins=-Wl,-Xlink=/dependentloadflag:0x800");
     }
 }

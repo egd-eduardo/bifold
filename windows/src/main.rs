@@ -29,11 +29,14 @@ mod win;
 #[cfg(windows)]
 fn main() {
     let mut args = std::env::args_os().skip(1);
-    let first = args.next();
+    let first = args.next().map(|a| if std::path::Path::new(&a).exists() { std::path::absolute(&a).map_or(a, Into::into) } else { a });
+    let pictures = args.next().and_then(|p| std::path::absolute(p).ok());
+    // Windows looks for programs and libraries in the current folder, which may be anyone's.
+    let _ = std::env::set_current_dir(app::system_dir());
     win::start();
     jobs::start();
     if first.as_deref() == Some("--self-test".as_ref()) {
-        std::process::exit(selftest::run(args.next().map(Into::into)));
+        std::process::exit(selftest::run(pictures));
     }
     settings::load();
     app::start();

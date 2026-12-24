@@ -30,6 +30,8 @@ const BOMB_BYTES: u64 = 1 << 30;
 const BOMB_RATIO: u64 = 200;
 const MAX_ENTRIES: usize = 5_000_000;
 const XZ_MEMORY_KB: u32 = 1 << 20;
+/// The largest dictionary 7-Zip offers in its own window is 1.5 GB.
+const SEVENZ_MEMORY_KB: usize = 2 << 20;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -218,6 +220,7 @@ fn sz_err(e: sevenz_rust2::Error, had_password: bool) -> Error {
         S::MaybeBadPassword(_) if had_password => wrong(),
         S::MaybeBadPassword(_) => need_password(),
         S::ChecksumVerificationFailed | S::NextHeaderCrcMismatch if had_password => wrong(),
+        S::MaxMemLimited { .. } => Error::new(Kind::Unsafe, "This archive asks for more than 2 GB of memory, which is typical of a malicious file"),
         S::UnsupportedCompressionMethod(m) => Error::new(Kind::Unsupported, format!("Compression method {m} is not supported")),
         S::Unsupported(m) => Error::new(Kind::Unsupported, m),
         e => Error::new(Kind::Corrupt, format!("The archive is damaged: {e}")),
@@ -341,7 +344,7 @@ fn visit_as(format: Format, path: &Path, password: Option<&str>, f: &mut Visitor
         SevenZ => {
             let had = password.is_some();
             let pw = password.map(sevenz_rust2::Password::new).unwrap_or_default();
-            let mut r = sevenz_rust2::ArchiveReader::new(open_input(path)?, pw).map_err(|e| sz_err(e, had))?;
+            let mut r = sevenz_rust2::ArchiveReader::new_with_memory_limit(open_input(path)?, pw, SEVENZ_MEMORY_KB).map_err(|e| sz_err(e, had))?;
             let a = r.archive().clone();
             let index: HashMap<&str, usize> = a.files.iter().enumerate().map(|(i, e)| (e.name.as_str(), i)).collect();
             r.for_each_entries_with_decision(|e, data| {
@@ -441,7 +444,7 @@ pub fn entries(path: &Path, password: Option<&str>) -> Result<Arc<Vec<Item>>> {
         }
         SevenZ => {
             let pw = password.map(sevenz_rust2::Password::new).unwrap_or_default();
-            let a = sevenz_rust2::Archive::read(&mut open_input(path)?, &pw).map_err(|e| sz_err(e, password.is_some())).at(path)?;
+            let a = sevenz_rust2::Archive::read_with_memory_limit(&mut open_input(path)?, &pw, SEVENZ_MEMORY_KB).map_err(|e| sz_err(e, password.is_some())).at(path)?;
             a.files.iter().enumerate().map(|(i, e)| sz_item(&a, Some(i), e)).collect()
         }
         _ => {
@@ -559,8 +562,9 @@ fn unpack(ctl: &JobCtl, x: &Extract) -> Result<Unpacked> {
     }
     ctl.phase("Extracting");
 
-    let packed = fs::metadata(&x.archive).at(&x.archive)?.len();
-    let limit = if x.allow_huge || is_split(&x.archive) { u64::MAX } else { BOMB_BYTES.max(packed.saturating_mul(BOMB_RATIO)) };
+    // All volumes together, if there are several.
+    let packed = open_input(&x.archive)?.seek(SeekFrom::End(0)).at(&x.archive)?;
+    let limit = if x.allow_huge { u64::MAX } else { BOMB_BYTES.max(packed.saturating_mul(BOMB_RATIO)) };
     let quarantine = platform::quarantine(&x.archive);
     let dir = tempfile::Builder::new().prefix(".bifold-extract-").tempdir_in(&x.dest).at(&x.dest)?;
     let mut out = Unpacked { dir, files: 0, errors: vec![] };
@@ -570,6 +574,7 @@ fn unpack(ctl: &JobCtl, x: &Extract) -> Result<Unpacked> {
     let mut seen: HashSet<PathBuf> = HashSet::new();
     let (mut total, mut count) = (0u64, 0usize);
     let mut buf = vec![0u8; 1 << 18];
+    let too_big = || Error::new(Kind::Unsafe, format!("This archive expands to more than {BOMB_RATIO} times its size, which is typical of a malicious file"));
 
     visit(&x.archive, password, &mut |i, data| {
         ctl.checkpoint()?;
@@ -611,7 +616,12 @@ fn unpack(ctl: &JobCtl, x: &Extract) -> Result<Unpacked> {
                 let from = clean(to).filter(|p| p.starts_with(&base)).map(|p| p[base.len()..].iter().fold(root.clone(), |a, c| a.join(c)));
                 match from {
                     Some(f) if seen.contains(&f) => {
-                        total += fs::copy(&f, &path).at(&i.name)?;
+                        // Each of these is a full copy, from an entry of a few bytes.
+                        total = total.saturating_add(fs::metadata(&f).at(&i.name)?.len());
+                        if total > limit {
+                            return Err(too_big());
+                        }
+                        fs::copy(&f, &path).at(&i.name)?;
                         seen.insert(path);
                         out.files += 1;
                     }
@@ -638,10 +648,7 @@ fn unpack(ctl: &JobCtl, x: &Extract) -> Result<Unpacked> {
                     }
                     total += n as u64;
                     if total > limit {
-                        return Err(Error::new(
-                            Kind::Unsafe,
-                            format!("This archive expands to more than {BOMB_RATIO} times its size, which is typical of a malicious file"),
-                        ));
+                        return Err(too_big());
                     }
                     f.write_all(&buf[..n]).at(&i.name)?;
                     ctl.tick(0, n as u64);
@@ -667,6 +674,10 @@ fn unpack(ctl: &JobCtl, x: &Extract) -> Result<Unpacked> {
         }
     }
     for (p, t, m) in dirs.into_iter().rev() {
+        // An app is a folder, and the system looks at the marker on that too.
+        if let (true, Some(q)) = (cfg!(target_os = "macos"), &quarantine) {
+            platform::set_quarantine(&p, q);
+        }
         finish_entry(&p, t, m, true);
     }
     Ok(out)

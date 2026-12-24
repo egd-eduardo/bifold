@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 const CHUNK: usize = 1 << 20;
 
@@ -123,7 +123,16 @@ pub fn verify(ctl: &JobCtl, list: &Path) -> Result<Vec<Sum>> {
             _ => Algorithm::Sha512,
         };
         ctl.current(name);
-        out.push(match checksum(ctl, &dir.join(name), a) {
+        // A list may come from anywhere. On Windows, even opening a network path
+        // from it would send the user's sign-in there.
+        let inside = Path::new(name).components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir));
+        let file = dir.join(name);
+        let sum_of = || match fs::metadata(&file) {
+            _ if !inside => Err(Error::new(Kind::Unsafe, "Not checked: this is outside the folder of the list")),
+            Ok(m) if !m.is_file() => Err(Error::invalid("This is not a file")),
+            _ => checksum(ctl, &file, a),
+        };
+        out.push(match sum_of() {
             Ok(s) => Sum { path: name.into(), ok: Some(s.eq_ignore_ascii_case(sum)), sum: Some(s), error: None },
             Err(e) if e.is_cancelled() => return Err(e),
             Err(e) => Sum { path: name.into(), sum: None, ok: Some(false), error: Some(e.message) },

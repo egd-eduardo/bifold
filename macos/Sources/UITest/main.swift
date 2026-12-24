@@ -147,6 +147,10 @@ final class Test {
         pump(1)
         func fill(_ pass: String) { for (k, v) in [("name", "Office"), ("host", "127.0.0.1"), ("port", "\(port)"), ("user", "tester"), ("pass", pass)] { ConnectSheet.current?.set(k, v) } }
         for id in Service.all.map(\.id) { press(1); ConnectSheet.show(main, id); check("\(id) form", wait { ConnectSheet.current != nil }); shot("connect-\(id)", Sheet.current!.window) }
+        press(1); ConnectSheet.show(main, "webdav", values: ["url": "http://192.0.2.1/dav", "user": "u", "pass": "test only"]); wait { ConnectSheet.current != nil }
+        press(); check("an unprotected password needs consent", Sheet.current?.window.accessibilityLabel() == "Send the password unprotected?"); shot("unprotected", Sheet.current!.window)
+        press(); check("and the form comes back", ConnectSheet.current != nil)
+        check("only then", !ConnectSheet.readable(["url": "https://a.example"]) && !ConnectSheet.readable(["url": "http://localhost:80/"]) && ConnectSheet.readable(["url": "HTTP://a.example"]) && ConnectSheet.readable(["url": "a.example/dav"]))
         press(1); ConnectSheet.show(main); wait { ConnectSheet.current != nil }
         press(); check("missing details are named", Sheet.current?.window.accessibilityLabel() == "Server is missing"); press(); check("the form comes back", ConnectSheet.current != nil)
         fill("wrong"); press(); check("the server's key is shown", wait(15) { Sheet.current?.window.accessibilityLabel() == "Is this the right server?" }); shot("hostkey", Sheet.current!.window); press()
@@ -158,6 +162,7 @@ final class Test {
 
         cursor("docs"); key("return"); check("folders open", wait { p.location.path == "remote://Office/docs" && p.listing?.find("readme.txt") != nil })
         cursor("readme.txt"); key("f5"); sheet("copy down"); press(); idle(); check("F5 copies to this Mac", read(r + "/readme.txt") == "from the server\n")
+        check("a file from a server is marked as downloaded", getxattr(r + "/readme.txt", "com.apple.quarantine", nil, 0, 0, 0) > 0)
         cursor("readme.txt"); key("f3"); check("F3 shows a file on a server", wait { NSApp.windows.contains { $0.isVisible && $0.title.contains("readme.txt") } }); newest().close(); idle()
         p.focus(); cursor("readme.txt"); key("f4"); sheet("editing explains itself"); press()
         key("f7"); sheet("new folder"); field().stringValue = "new"; press(); idle(); check("F7 makes a folder", has(root + "/docs/new") && wait { p.listing?.find("new") != nil })

@@ -144,12 +144,24 @@ fn recycle(p: &Path) -> Result<()> {
     }
     Ok(())
 }
+pub fn windows_dir() -> PathBuf {
+    std::env::var_os("SystemRoot").map_or_else(|| r"C:\Windows".into(), PathBuf::from)
+}
+pub fn system_dir() -> PathBuf {
+    windows_dir().join("System32")
+}
+pub fn system_program(name: &str) -> String {
+    system_dir().join(name).display().to_string()
+}
 /// True when the program or document opened.
 pub fn shell(verb: &str, file: &str, args: &str, dir: &Path) -> bool {
     // The self-test starts nothing.
     if form::SCRIPT.with_borrow(|s| s.is_some()) {
         return true;
     }
+    // Windows also looks for a bare name in `dir`, where a stranger's file may have it.
+    let safe = system_dir();
+    let dir = if Path::new(file).is_absolute() { dir } else { &safe };
     let (v, f, a, d) = (w(verb), w(file), w(args), wide_path(dir));
     unsafe { ShellExecuteW(null_mut(), v.as_ptr(), f.as_ptr(), if args.is_empty() { null() } else { a.as_ptr() }, d.as_ptr(), SW_SHOWNORMAL) as isize > 32 }
 }
@@ -424,12 +436,13 @@ impl App {
             Rename => self.rename(p),
             MultiRename => self.with_files(|v| tools::batch_rename(v, tools::rule(&["[N]", "[E]", "", "", "0", "0", "1", "1", "1"].map(String::from)))),
             Properties => self.with_files(|v| self.properties(&v[0])),
-            Reveal => self.with_files(|v| { shell("open", "explorer.exe", &format!("/select,\"{}\"", v[0].display()), &at.path); }),
+            Reveal => self.with_files(|v| { shell("open", &windows_dir().join("explorer.exe").display().to_string(), &format!("/select,\"{}\"", v[0].display()), &at.path); }),
             Terminal => {
                 let d = if packed { at.path.parent().unwrap_or(&at.path).to_path_buf() } else { at.path };
-                let dir = d.display().to_string();
-                if !shell("open", "wt.exe", &format!("-d \"{}\"", dir.trim_end_matches('\\').to_string() + if dir.ends_with(":\\") { "\\." } else { "" }), &d) {
-                    shell("open", "cmd.exe", "", &d);
+                // The folder's name is not an argument: Windows Terminal takes what follows a ";" for a command.
+                let wt = std::env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join(r"Microsoft\WindowsApps\wt.exe"));
+                if !wt.is_some_and(|wt| std::fs::symlink_metadata(&wt).is_ok() && shell("open", &wt.display().to_string(), "-d .", &d)) {
+                    shell("open", &system_program("cmd.exe"), "", &d);
                 }
             }
             CopyPath => {
@@ -629,7 +642,7 @@ impl App {
         if !edit && program.trim().is_empty() {
             return viewer::show(&f);
         }
-        let program = if program.trim().is_empty() { "notepad.exe".into() } else { program };
+        let program = if program.trim().is_empty() { system_program("notepad.exe") } else { program };
         if !shell("open", program.trim().trim_matches('"'), &format!("\"{}\"", f.display()), &l.path) {
             tell(self.window.get(), "The program did not start", &format!("{program}\r\n\r\nChoose another one in Settings (F9)."));
         }

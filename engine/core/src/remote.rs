@@ -906,6 +906,7 @@ fn one(t: &Task, moving: bool, group: &str) -> Result<()> {
             if t.item.size >= 0 && f.metadata().at(to)?.len() != t.item.size as u64 {
                 return Err(changed());
             }
+            platform::mark_downloaded(part.path());
             platform::sync_file(&f, moving).at(to)?;
             part.persist(to, t.replace).at(to)?;
         }

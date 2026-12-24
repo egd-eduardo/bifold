@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.1 – 2026-12-24
+
+Security fixes, found in a review of the whole program. Please update, above all on Windows.
+
+- Windows: opening a terminal in a folder whose name contains a `;` could run a command hidden in that name
+- Windows: Notepad, Explorer and the terminal are started from the system folder only, never from the folder being shown; the same goes for the libraries that Bifold loads
+- A list of checksums can no longer make Bifold open files outside its own folder. On Windows, a network address in such a list could have revealed your sign-in to a stranger
+- The protection against archives that expand enormously also covers split archives and hard links
+- A small 7z file can no longer claim more than 2 GB of memory
+- Mac: apps from a downloaded archive, and files from servers, carry the system's “downloaded” mark, so macOS checks them before they first open
+- Mac: Bifold asks before it sends a password to a WebDAV address without encryption
+
 ## 0.2.0 – 2026-12-24
 
 - A toolbar of small multi-colour icons across the top of the window; right-click it to add or remove buttons

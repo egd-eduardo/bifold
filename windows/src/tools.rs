@@ -553,7 +553,7 @@ pub fn shortcuts() {
         // The file exists once something has been saved.
         app().save();
         let f = settings::file();
-        shell("open", "notepad.exe", &format!("\"{}\"", f.display()), f.parent().unwrap_or(&home()));
+        shell("open", &crate::app::system_program("notepad.exe"), &format!("\"{}\"", f.display()), f.parent().unwrap_or(&home()));
     });
     let x = ListWindow::new("Keyboard Shortcuts", &[("Command", 230, false), ("Keys", 200, false), ("What it does", 420, false), ("Name in the settings file", 150, false)], vec![("Open Settings File", change)], nothing());
     x.set(ALL.iter().map(|c| vec![c.title().trim_end_matches('…').into(), c.keys(&own).iter().map(|k| k.display()).collect::<Vec<_>>().join(",  "), c.explanation().into(), c.name().into()]).collect());

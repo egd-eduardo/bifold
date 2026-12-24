@@ -194,6 +194,13 @@ fn checksums_match_known_values() {
     assert_eq!(ok, [true, false, false]);
     let sfv = put(t.path(), "l.sfv", "; comment\nabc 352441C2\n");
     assert_eq!(verify(&JobCtl::silent(), &sfv).unwrap()[0].ok, Some(true));
+    // A list cannot make Bifold open anything outside its own folder.
+    put(t.path(), "in/abc", "abc");
+    let abs = f.display();
+    let l = put(t.path(), "in/l.md5", format!("900150983cd24fb0d6963f7d28e17f72  ../abc\n900150983cd24fb0d6963f7d28e17f72  {abs}\n900150983cd24fb0d6963f7d28e17f72  ./abc\n"));
+    let r = verify(&JobCtl::silent(), &l).unwrap();
+    assert_eq!(r.iter().map(|s| s.ok.unwrap()).collect::<Vec<_>>(), [false, false, true]);
+    assert!(r[0].sum.is_none() && r[1].sum.is_none());
 }
 
 #[test]
