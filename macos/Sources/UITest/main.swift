@@ -220,6 +220,10 @@ final class Test {
         cursor("Projects"); key("f5"); sheet("copy"); press(); idle(); check("copy a folder", has(r + "/Projects/deep/two.swift"))
         cursor("appeared.txt"); key("f6"); sheet("move"); press(); idle(); check("F6 moves", has(r + "/appeared.txt") && !has(l + "/appeared.txt"))
 
+        var said = ""
+        OperationManager.warnOfSpace(needed: 64_000_000_000, free: 12_000_000_000, on: main.window) { said = $0 }
+        sheet("space warning"); shot("space", Sheet.current!.window); press(2); check("space warning can cancel", said == "cancel")
+
         // Deleting (never the Trash here: it belongs to the user)
         key("tab"); cursor("appeared.txt"); main.run(.deletePermanently); sheet("delete"); shot("delete", Sheet.current!.window); press(1); check("cancel keeps the file", has(r + "/appeared.txt"))
         main.run(.deletePermanently); sheet("delete"); press(0); idle(); check("permanent delete", !has(r + "/appeared.txt"))

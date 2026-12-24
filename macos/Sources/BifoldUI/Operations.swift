@@ -84,6 +84,11 @@ final class OperationManager {
         }
     }
 
+    static func warnOfSpace(needed: Int64, free: Int64, on window: NSWindow, _ answer: @escaping (String) -> Void) {
+        Sheet.show(on: window, "There may not be enough space", "This needs \(bytes(needed)), but only \(bytes(free)) is free at the destination. Free up \(bytes(needed - free)) or more and check again. If you continue, items that do not fit are not copied, and their originals stay where they are.",
+                   buttons: ["Check Again", "Continue Anyway", "Cancel"], symbol: "externaldrive.badge.exclamationmark") { answer(["retry", "replace", "cancel"][$0]) }
+    }
+
     private func askNext(_ window: NSWindow) {
         guard !asking, let (o, q) = questions.first else { return }
         questions.removeFirst()
@@ -94,7 +99,9 @@ final class OperationManager {
             self.asking = false
             self.askNext(window)
         }
-        if q.isConflict {
+        if q.isSpace {
+            Self.warnOfSpace(needed: q.sourceSize, free: q.targetSize, on: window, answer)
+        } else if q.isConflict {
             let name = (q.target as NSString).lastPathComponent
             func card(_ t: String, _ path: String, _ size: Int64, _ time: Int64, newer: Bool) -> NSView {
                 let img = NSImageView(image: NSWorkspace.shared.icon(forFile: path))

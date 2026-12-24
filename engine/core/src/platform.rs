@@ -121,18 +121,106 @@ pub fn copy_metadata(from: &Path, to: &Path, meta: &Metadata) {
 /// `._x` and maintains that file itself. It must not be copied as a file of its own.
 #[cfg(target_os = "macos")]
 pub fn has_companion_files(dir: &Path) -> bool {
-    let Ok(c) = cpath(dir) else { return false };
-    // SAFETY: an all-zero statfs is valid, and the kernel fills it in.
-    let mut s: libc::statfs = unsafe { std::mem::zeroed() };
-    if unsafe { libc::statfs(c.as_ptr(), &mut s) } != 0 {
-        return false;
-    }
-    let name: Vec<u8> = s.f_fstypename.iter().take_while(|c| **c != 0).map(|c| *c as u8).collect();
-    matches!(name.as_slice(), b"exfat" | b"msdos")
+    volume(dir).is_some_and(|s| matches!(volume_type(&s).as_slice(), b"exfat" | b"msdos"))
 }
 #[cfg(not(target_os = "macos"))]
 pub fn has_companion_files(_: &Path) -> bool {
     false
+}
+
+/// What a file really takes up, which is less than its length if parts are empty.
+pub fn space_used(m: &Metadata) -> u64 {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        // Compressed files report less than a copy of them will take.
+        #[cfg(target_os = "macos")]
+        if std::os::macos::fs::MetadataExt::st_flags(m) & 0x20 != 0 {
+            return m.len();
+        }
+        (m.blocks() * 512).min(m.len())
+    }
+    #[cfg(not(unix))]
+    m.len()
+}
+
+/// The next part of a file, at or after `from`, that holds data.
+#[cfg(unix)]
+pub fn next_data(f: &File, from: u64) -> io::Result<Option<(u64, u64)>> {
+    use std::os::fd::AsRawFd;
+    let seek = |to: u64, how| match unsafe { libc::lseek(f.as_raw_fd(), to as libc::off_t, how) } {
+        // SAFETY (of the call above): the descriptor is open while `f` is borrowed.
+        -1 => Err(io::Error::last_os_error()),
+        n => Ok(n as u64),
+    };
+    let r = match seek(from, libc::SEEK_DATA) {
+        Err(e) if e.raw_os_error() == Some(libc::ENXIO) => Ok(None),
+        // Not every file system can tell; then all of it counts as data.
+        Err(_) => Ok(Some((from, u64::MAX))),
+        Ok(start) => Ok(Some((start, seek(start, libc::SEEK_HOLE).unwrap_or(u64::MAX)))),
+    };
+    // Looking moved the position the caller reads from.
+    seek(from, libc::SEEK_SET)?;
+    r
+}
+#[cfg(not(unix))]
+pub fn next_data(_: &File, from: u64) -> io::Result<Option<(u64, u64)>> {
+    Ok(Some((from, u64::MAX)))
+}
+
+/// Free space on the volume of `dir`, or of the nearest folder that exists.
+pub fn free_space(dir: &Path) -> Option<u64> {
+    let dir = dir.ancestors().find(|p| p.is_dir())?;
+    #[cfg(target_os = "macos")]
+    {
+        // Not statvfs, whose block counts overflow on very large volumes.
+        volume(dir).map(|s| s.f_bavail * s.f_bsize as u64)
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let c = cpath(dir).ok()?;
+        // SAFETY: an all-zero statvfs is valid, and the kernel fills it in.
+        let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
+        #[allow(clippy::unnecessary_cast)]
+        (unsafe { libc::statvfs(c.as_ptr(), &mut s) } == 0).then(|| s.f_bavail as u64 * s.f_frsize as u64)
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        let w: Vec<u16> = dir.as_os_str().encode_wide().chain([0]).collect();
+        let mut free = 0u64;
+        // SAFETY: a valid wide string and a live output; the other outputs are optional.
+        let ok = unsafe { windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(w.as_ptr(), &mut free, std::ptr::null_mut(), std::ptr::null_mut()) };
+        (ok != 0).then_some(free)
+    }
+}
+
+/// Whether a copy within this volume takes no space until one of the two changes.
+pub fn shares_copies(dir: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    return volume(dir).is_some_and(|s| volume_type(&s) == b"apfs");
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = dir;
+        false
+    }
+}
+
+/// Whether files on this volume can have parts that take no space.
+pub fn keeps_gaps(dir: &Path) -> bool {
+    if cfg!(target_os = "macos") { shares_copies(dir) } else { cfg!(unix) }
+}
+
+#[cfg(target_os = "macos")]
+fn volume(dir: &Path) -> Option<libc::statfs> {
+    let c = cpath(dir).ok()?;
+    // SAFETY: an all-zero statfs is valid, and the kernel fills it in.
+    let mut s: libc::statfs = unsafe { std::mem::zeroed() };
+    (unsafe { libc::statfs(c.as_ptr(), &mut s) } == 0).then_some(s)
+}
+#[cfg(target_os = "macos")]
+fn volume_type(s: &libc::statfs) -> Vec<u8> {
+    s.f_fstypename.iter().take_while(|c| **c != 0).map(|c| *c as u8).collect()
 }
 
 /// Push a file to the drive. `durable` also flushes the drive's own cache,

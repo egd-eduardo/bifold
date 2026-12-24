@@ -87,13 +87,13 @@ public final class Job {
         }
     }
     struct Question {
-        let isConflict: Bool, canReplace: Bool
+        let isConflict: Bool, isSpace: Bool, canReplace: Bool
         let source: String, target: String, message: String
         let sourceSize: Int64, targetSize: Int64, sourceTime: Int64, targetTime: Int64
         init(_ d: JSON) {
             func n(_ k: String) -> Int64 { (d[k] as? NSNumber)?.int64Value ?? 0 }
             func s(_ k: String) -> String { d[k] as? String ?? "" }
-            (isConflict, canReplace) = (s("kind") == "conflict", d["can_replace"] as? Bool ?? false)
+            (isConflict, isSpace, canReplace) = (s("kind") == "conflict", s("kind") == "space", d["can_replace"] as? Bool ?? false)
             (source, target, message) = (s("source"), s("target"), s("message"))
             (sourceSize, targetSize, sourceTime, targetTime) = (n("source_size"), n("target_size"), n("source_mtime"), n("target_mtime"))
         }

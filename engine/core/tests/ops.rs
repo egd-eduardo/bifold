@@ -304,9 +304,43 @@ fn across_volumes() {
     assert_eq!(tree(&back.join("s")), want);
     // Running out of space must report the error and keep the original.
     let huge = t.path().join("huge");
-    fs::File::create(&huge).unwrap().set_len(400 << 20).unwrap();
+    fs::write(&huge, vec![7; 120 << 20]).unwrap();
+    let (ctl, asked) = answering(|q| (if q.kind == "space" { Action::Cancel } else { Action::Skip }, false));
+    assert!(copy(&ctl, std::slice::from_ref(&huge), vol.path(), &Options::default()).unwrap_err().is_cancelled());
+    let asked = asked.lock().unwrap();
+    assert!(asked.len() == 1 && asked[0].source_size >= 120 << 20 && asked[0].target_size < 120 << 20, "{asked:?}");
     let r = move_items(&JobCtl::silent(), std::slice::from_ref(&huge), vol.path(), &Options::default()).unwrap();
     assert_eq!(r.errors[0].kind, Kind::NoSpace, "{:?}", r.errors);
     assert!(huge.exists());
     assert_eq!(tree(vol.path()).iter().filter(|p| p.contains("huge") || p.contains(".bifold")).count(), 0);
+    // A disk image larger than the volume fits if most of it is empty.
+    if platform::keeps_gaps(vol.path()) {
+        let disk = gappy(t.path());
+        move_items(&JobCtl::silent(), std::slice::from_ref(&disk), vol.path(), &Options { verify: true, ..Options::default() }).unwrap();
+        assert!(!disk.exists());
+        check_gappy(&vol.path().join("disk"));
+    }
+}
+
+/// 400 MB long, with data in the middle and at odd offsets, and an empty end.
+fn gappy(dir: &Path) -> PathBuf {
+    use std::io::{Seek, SeekFrom, Write};
+    let p = dir.join("disk");
+    let mut f = fs::File::create(&p).unwrap();
+    for at in [0, (50 << 20) + 123, 200 << 20] {
+        f.seek(SeekFrom::Start(at)).unwrap();
+        f.write_all(&vec![b'd'; 2_500_001]).unwrap();
+    }
+    f.set_len(400 << 20).unwrap();
+    f.sync_all().unwrap();
+    p
+}
+fn check_gappy(p: &Path) {
+    let (m, data) = (fs::metadata(p).unwrap(), fs::read(p).unwrap());
+    assert_eq!(data.len(), 400 << 20);
+    for at in [0, (50 << 20) + 123, 200 << 20] {
+        assert!(data[at..at + 2_500_001].iter().all(|b| *b == b'd'), "{at}");
+    }
+    assert_eq!(data.iter().filter(|b| **b != 0).count(), 3 * 2_500_001);
+    assert!(platform::space_used(&m) < 20 << 20, "{}", platform::space_used(&m));
 }

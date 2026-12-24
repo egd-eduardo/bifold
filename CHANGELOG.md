@@ -3,6 +3,8 @@
 ## Unreleased
 
 - A toolbar of small multi-colour icons across the top of the window; right-click it to add, move or remove buttons
+- A copy or move that will not fit says so before it starts
+- Files with empty parts, such as virtual machine disks, stay as small as they were when copied to another APFS drive
 
 ## 0.1.1 – 2026-12-24
 

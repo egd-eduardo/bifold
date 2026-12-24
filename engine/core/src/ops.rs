@@ -16,7 +16,7 @@ use crate::platform::{self, rename_noreplace, same_file};
 use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
 use std::fs::{self, File, Metadata, OpenOptions};
-use std::io::{self, Read, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -154,11 +154,15 @@ pub fn windows_safe(name: &str) -> bool {
 
 /// Count what is below `path` without following links.
 pub fn measure(ctl: &JobCtl, path: &Path) -> Result<(u64, u64)> {
+    survey(ctl, path).map(|(items, bytes, _)| (items, bytes))
+}
+/// Items, bytes, and the space those bytes really take up on the drive.
+fn survey(ctl: &JobCtl, path: &Path) -> Result<(u64, u64, u64)> {
     let m = fs::symlink_metadata(path).at(path)?;
     if !m.is_dir() {
-        return Ok((1, m.len()));
+        return Ok((1, m.len(), platform::space_used(&m)));
     }
-    let (mut items, mut bytes, mut stack) = (1, 0, vec![path.to_path_buf()]);
+    let (mut items, mut bytes, mut used, mut stack) = (1, 0, 0, vec![path.to_path_buf()]);
     while let Some(dir) = stack.pop() {
         ctl.checkpoint()?;
         // Unreadable folders are reported when they are actually processed.
@@ -167,11 +171,16 @@ pub fn measure(ctl: &JobCtl, path: &Path) -> Result<(u64, u64)> {
             items += 1;
             match e.file_type() {
                 Ok(t) if t.is_dir() => stack.push(e.path()),
-                _ => bytes += e.metadata().map(|m| m.len()).unwrap_or(0),
+                _ => {
+                    if let Ok(m) = e.metadata() {
+                        bytes += m.len();
+                        used += platform::space_used(&m);
+                    }
+                }
             }
         }
     }
-    Ok((items, bytes))
+    Ok((items, bytes, used))
 }
 
 enum Decision {
@@ -470,10 +479,25 @@ impl<'a> Run<'a> {
         let mut out = create.open(tmp).at(dst)?;
         self.buf.resize(CHUNK, 0);
         let mut copied = 0u64;
+        let sparse = platform::space_used(meta) < meta.len();
         let r = (|| -> Result<()> {
             loop {
                 self.ctl.checkpoint()?;
-                let n = match input.read(&mut self.buf) {
+                // Step over parts that take no space, as in virtual machine disks.
+                let mut limit = CHUNK as u64;
+                if sparse {
+                    let part = platform::next_data(&input, copied).at(src)?;
+                    let (start, end) = part.unwrap_or((meta.len().max(copied), u64::MAX));
+                    if start > copied {
+                        input.seek(SeekFrom::Start(start)).at(src)?;
+                        out.set_len(start).at(dst)?;
+                        out.seek(SeekFrom::Start(start)).at(dst)?;
+                        self.ctl.tick(0, start - copied);
+                        copied = start;
+                    }
+                    limit = limit.min(end - start);
+                }
+                let n = match input.read(&mut self.buf[..limit as usize]) {
                     Ok(0) => break,
                     Ok(n) => n,
                     Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
@@ -562,15 +586,60 @@ pub(crate) fn read_full(r: &mut impl Read, buf: &mut [u8]) -> io::Result<usize> 
     Ok(n)
 }
 
+/// Space that a copy will take up on one volume.
+struct Need {
+    dir: PathBuf,
+    bytes: u64,
+}
+impl Need {
+    /// Say so before starting if it will not fit. Only a warning, because the
+    /// system may free more, and files that are replaced give theirs back.
+    fn check(&self, ctl: &JobCtl, free: impl Fn(&Path) -> Option<u64>) -> Result<()> {
+        while let Some(free) = free(&self.dir).filter(|f| *f < self.bytes) {
+            let a = ctl.ask(Question {
+                kind: "space",
+                source: String::new(),
+                target: lossy(&self.dir),
+                source_size: self.bytes,
+                target_size: free,
+                source_mtime: 0,
+                target_mtime: 0,
+                message: "There may not be enough free space".into(),
+                can_replace: false,
+            })?;
+            match a.action {
+                Action::Retry => {}
+                Action::Cancel => return Err(Error::cancelled()),
+                _ => break,
+            }
+        }
+        Ok(())
+    }
+}
+
 pub(crate) fn run_transfer(ctl: &JobCtl, pairs: &[(PathBuf, PathBuf)], opts: &Options, moving: bool) -> Result<Report> {
     ctl.phase("Preparing");
     let (mut items, mut bytes) = (0, 0);
+    let mut needs: Vec<Need> = Vec::new();
     for (s, d) in pairs {
         // A rename within a volume needs no byte count, and counting could take longer than the move.
-        let (i, b) = if moving && same_volume(s, d) { (1, 0) } else { measure(ctl, s).unwrap_or((1, 0)) };
+        let near = same_volume(s, d);
+        let (i, b, used) = if moving && near { (1, 0, 0) } else { survey(ctl, s).unwrap_or((1, 0, 0)) };
         ctl.checkpoint()?;
         items += i;
         bytes += b;
+        let dir = d.parent().unwrap_or(d);
+        // Copies within such a volume share their content with the original.
+        let space = if platform::keeps_gaps(dir) { used } else { b };
+        if space > 0 && !(near && platform::shares_copies(dir)) {
+            match needs.iter_mut().find(|n| n.dir == dir || same_volume(&n.dir, d)) {
+                Some(n) => n.bytes += space,
+                None => needs.push(Need { dir: dir.into(), bytes: space }),
+            }
+        }
+    }
+    if !opts.skip_errors {
+        needs.iter().try_for_each(|n| n.check(ctl, platform::free_space))?;
     }
     ctl.totals(items, bytes);
     ctl.phase(if moving { "Moving" } else { "Copying" });
@@ -739,4 +808,44 @@ pub fn set_attributes(path: &Path, c: &AttrChange) -> Result<()> {
         platform::set_mode(path, m).at(path)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::job::{Answer, Event};
+    use std::sync::{Arc, Mutex, Weak};
+
+    /// Ask with the given answers and report how often the question came.
+    fn check(free: &[u64], answers: &'static [Action]) -> (Result<()>, usize) {
+        let asked = Arc::new(Mutex::new(0));
+        let n = asked.clone();
+        let ctl = Arc::new_cyclic(|w: &Weak<JobCtl>| {
+            let w = w.clone();
+            JobCtl::new(move |e| {
+                if let Event::Ask(q) = e {
+                    assert_eq!((q.kind, q.source_size), ("space", 100));
+                    let mut n = n.lock().unwrap();
+                    w.upgrade().unwrap().answer(Answer { action: answers[*n], all: false });
+                    *n += 1;
+                }
+            })
+        });
+        let left = Mutex::new(free.iter().copied());
+        let r = Need { dir: "/x".into(), bytes: 100 }.check(&ctl, |_| left.lock().unwrap().next());
+        let n = *asked.lock().unwrap();
+        (r, n)
+    }
+
+    #[test]
+    fn warns_when_a_copy_will_not_fit() {
+        assert!(matches!(check(&[100], &[]), (Ok(()), 0)));
+        // An unknown amount is no reason to ask.
+        assert!(matches!(check(&[], &[]), (Ok(()), 0)));
+        assert!(matches!(check(&[99], &[Action::Replace]), (Ok(()), 1)));
+        // Room was made before trying again.
+        assert!(matches!(check(&[10, 100], &[Action::Retry]), (Ok(()), 1)));
+        let (r, n) = check(&[10, 20], &[Action::Retry, Action::Cancel]);
+        assert!(r.unwrap_err().is_cancelled() && n == 2);
+    }
 }
