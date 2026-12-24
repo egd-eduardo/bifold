@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A toolbar of small icons across the top of the window; right-click it to add, move or remove buttons
+
 ## 0.1.1 – 2026-12-24
 
 - ⌘A, ⌘W and ⌘F work in text fields, the viewer and other windows

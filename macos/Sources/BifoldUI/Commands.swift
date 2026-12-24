@@ -65,7 +65,7 @@ enum Command: String, CaseIterable {
     case newTab, closeTab, nextTab, previousTab, switchPanel, swapPanels, samePath, openInOther
     case back, forward, up, home, goTo, places, addFavourite, refresh
     case mark, markAll, unmarkAll, invert, selectGroup, unselectGroup, filter, folderSizes
-    case toggleHidden, find, compareFolders, compareFiles, duplicates, operations, shortcuts
+    case toggleHidden, toggleToolbar, find, compareFolders, compareFiles, duplicates, operations, shortcuts
 
     var title: String {
         switch self {
@@ -122,6 +122,7 @@ enum Command: String, CaseIterable {
         case .filter: "Filter"
         case .folderSizes: "Calculate Folder Sizes"
         case .toggleHidden: "Show Hidden Files"
+        case .toggleToolbar: "Show Toolbar"
         case .find: "Find Files…"
         case .compareFolders: "Compare and Synchronise Folders…"
         case .compareFiles: "Compare Files by Content"
@@ -179,6 +180,7 @@ enum Command: String, CaseIterable {
         case .filter: ["cmd+alt+f", "ctrl+s"]
         case .folderSizes: ["ctrl+l"]
         case .toggleHidden: ["cmd+shift+.", "ctrl+h"]
+        case .toggleToolbar: ["cmd+alt+t"]
         case .find: ["cmd+f", "alt+f7"]
         case .compareFolders: ["cmd+shift+s"]
         case .shortcuts: ["cmd+/", "f1"]
@@ -212,6 +214,30 @@ enum Command: String, CaseIterable {
         case .move: "arrow.right.doc.on.clipboard"
         case .view: "doc.text.magnifyingglass"
         case .edit: "pencil"
+        case .settings: "gearshape"
+        case .rename: "pencil.line"
+        case .deletePermanently: "trash.slash"
+        case .reveal: "arrow.up.forward.app"
+        case .copyPath: "link"
+        case .testArchive: "checkmark.seal"
+        case .checksums: "number"
+        case .verifyChecksums: "checkmark.shield"
+        case .split: "scissors"
+        case .join: "arrow.triangle.merge"
+        case .newTab: "plus.rectangle.on.rectangle"
+        case .samePath: "equal.square"
+        case .openInOther: "arrow.right.square"
+        case .goTo: "arrow.turn.down.right"
+        case .places: "externaldrive"
+        case .addFavourite: "star"
+        case .markAll: "checkmark.circle"
+        case .unmarkAll: "circle.dashed"
+        case .invert: "circle.lefthalf.filled"
+        case .selectGroup: "checklist"
+        case .filter: "line.3.horizontal.decrease"
+        case .folderSizes: "chart.bar"
+        case .compareFiles: "doc.on.doc.fill"
+        case .duplicates: "square.on.square"
         default: nil
         }
     }
@@ -221,7 +247,7 @@ enum Command: String, CaseIterable {
                   nil, .trash, .deletePermanently, nil, .properties, .reveal, .copyPath, .terminal, nil, .closeTab]),
         ("Select", [.mark, .markAll, .unmarkAll, .invert, nil, .selectGroup, .unselectGroup, nil, .filter, .folderSizes]),
         ("Go", [.back, .forward, .up, .home, .goTo, nil, .places, .addFavourite, nil, .switchPanel, .swapPanels, .samePath, .openInOther, nil, .nextTab, .previousTab]),
-        ("View", [.toggleHidden, .refresh, nil, .operations]),
+        ("View", [.toggleToolbar, .toggleHidden, .refresh, nil, .operations]),
         ("Tools", [.find, .duplicates, nil, .compareFolders, .compareFiles, nil, .pack, .unpack, .testArchive, nil, .checksums, .verifyChecksums, nil, .split, .join]),
     ]
 

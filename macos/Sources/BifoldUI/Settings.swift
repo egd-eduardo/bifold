@@ -25,6 +25,8 @@ struct Settings: Codable, Equatable {
     var fontSize = 13.0
     var showHidden = false
     var showFunctionBar = true
+    var showToolbar = true
+    var toolbar = ButtonBar.standard
     var spaceOpensQuickLook = false
     var columns = [
         Column(id: "name", width: 300, visible: true), Column(id: "ext", width: 60, visible: false),

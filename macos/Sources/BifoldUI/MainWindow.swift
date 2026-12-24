@@ -2,7 +2,7 @@ import AppKit
 import Quartz
 
 @MainActor
-public final class MainWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSSplitViewDelegate, NSMenuItemValidation {
+public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, NSMenuItemValidation {
     public let window: NSWindow
     private(set) var left: Panel!
     private(set) var right: Panel!
@@ -12,6 +12,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NS
     var passwords: [String: String] = [:]
     private let split = NSSplitView()
     private let bottom = stack([], .vertical, spacing: 0)
+    private(set) lazy var toolbar = ButtonBar { [weak self] in _ = self?.run($0) }
     private var splitReady = false
 
     public override init() {
@@ -36,19 +37,12 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NS
         split.addArrangedSubview(right.view)
         let line = NSBox()
         line.boxType = .separator
-        let all = stack([split, line, OperationManager.shared.strip, bottom], .vertical, spacing: 0)
+        let all = stack([toolbar, split, line, OperationManager.shared.strip, bottom], .vertical, spacing: 0)
         for v in all.arrangedSubviews { v.widthAnchor.constraint(equalTo: all.widthAnchor).isActive = true }
         split.setContentHuggingPriority(.init(1), for: .vertical)
         let c = NSView()
         c.fill(all)
         window.contentView = c
-        let bar = NSToolbar(identifier: "BifoldMain")
-        bar.delegate = self
-        bar.allowsUserCustomization = true
-        bar.autosavesConfiguration = true
-        bar.displayMode = .iconOnly
-        window.toolbar = bar
-        window.toolbarStyle = .unified
         applySettings()
         NotificationCenter.default.addObserver(self, selector: #selector(applySettings), name: Store.changed, object: nil)
     }
@@ -61,6 +55,9 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NS
     }
     @objc private func applySettings() {
         NSApp.appearance = ["light": NSAppearance(named: .aqua), "dark": NSAppearance(named: .darkAqua)][settings.theme] ?? nil
+        toolbar.isHidden = !settings.showToolbar
+        toolbar.set(settings.toolbar)
+        updateToolbar()
         bottom.arrangedSubviews.forEach { $0.removeFromSuperview() }
         if settings.showFunctionBar {
             let f = FunctionBar { [weak self] in _ = self?.run($0) }
@@ -85,7 +82,9 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NS
         panelChanged(p)
     }
     func panelChanged(_ p: Panel) {
-        if p === active { window.title = p.location.name }
+        guard p === active else { return }
+        window.title = p.location.name
+        updateToolbar()
     }
     public func windowDidBecomeKey(_: Notification) {
         if window.firstResponder === window { active.focus() }
@@ -103,25 +102,16 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NS
 
     // MARK: Toolbar and menus
 
-    private static let tools: [Command] = [.back, .forward, .up, .home, .refresh, .makeDir, .newFile, .find, .compareFolders, .swapPanels, .pack, .unpack, .multiRename, .toggleHidden, .quickLook, .properties, .terminal, .copy, .move, .view, .edit, .trash, .operations]
-    public func toolbarAllowedItemIdentifiers(_: NSToolbar) -> [NSToolbarItem.Identifier] { Self.tools.map { .init($0.rawValue) } + [.space, .flexibleSpace] }
-    public func toolbarDefaultItemIdentifiers(_: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Command.back, .forward, .up].map { .init($0.rawValue) } + [.flexibleSpace] + [Command.makeDir, .pack, .compareFolders, .toggleHidden, .quickLook, .terminal, .find].map { .init($0.rawValue) }
+    private func updateToolbar() {
+        toolbar.update(enabled: { [unowned self] c in
+            switch c {
+            case .back: !active.tab.back.isEmpty
+            case .forward: !active.tab.forward.isEmpty
+            case .up: active.location.parent != nil
+            default: true
+            }
+        }, on: { $0 == .toggleHidden && settings.showHidden })
     }
-    public func toolbar(_: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar _: Bool) -> NSToolbarItem? {
-        guard let c = Command(rawValue: id.rawValue) else { return nil }
-        let i = NSToolbarItem(itemIdentifier: id)
-        let name = c.title.replacingOccurrences(of: "…", with: "")
-        (i.label, i.paletteLabel) = (name, name)
-        i.toolTip = name + (c.shortcuts.first.map { " (\($0.display))" } ?? "")
-        i.image = c.symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: name) }
-        i.isBordered = true
-        i.isNavigational = [.back, .forward, .up].contains(c)
-        i.target = self
-        i.action = #selector(toolbarClicked)
-        return i
-    }
-    @objc private func toolbarClicked(_ i: NSToolbarItem) { Command(rawValue: i.itemIdentifier.rawValue).map { _ = run($0) } }
     func menuItem(_ c: Command) -> NSMenuItem {
         let i = NSMenuItem(title: c.title, action: #selector(menuClicked), keyEquivalent: "")
         i.target = self
@@ -158,6 +148,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NS
         // A shortcut meant for a panel must not act behind another window.
         guard window.isKeyWindow, Sheet.current == nil else { return false }
         if c == .toggleHidden { i.state = settings.showHidden ? .on : .off }
+        if c == .toggleToolbar { i.state = settings.showToolbar ? .on : .off }
         switch c {
         case .back: return !active.tab.back.isEmpty
         case .forward: return !active.tab.forward.isEmpty
@@ -209,6 +200,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NS
         case .filter: p.beginFilter()
         case .folderSizes: folderSizes(p, p.targets)
         case .toggleHidden: Store.shared.update { $0.showHidden.toggle() }
+        case .toggleToolbar: Store.shared.update { $0.showToolbar.toggle() }
         case .openItem: open(p)
         case .openAsArchive: openAsFolder(p)
         case .openWith: openWith(p)

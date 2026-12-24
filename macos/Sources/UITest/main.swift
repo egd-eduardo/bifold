@@ -134,6 +134,22 @@ final class Test {
 
         for c in p.table.tableColumns { check("column \(c.title) is wide enough", c.width >= (settings.columns.first { $0.id == c.identifier.rawValue }?.width ?? 0), "\(c.width)") }
 
+        // Toolbar
+        let bar = main.toolbar
+        check("every toolbar symbol exists", ButtonBar.available.allSatisfy { NSImage(systemSymbolName: $0.symbol!, accessibilityDescription: nil) != nil })
+        check("standard buttons all show", bar.buttons.count == ButtonBar.standard.filter { $0 != "|" }.count && bar.hiddenCommands.isEmpty, "\(bar.buttons.count), hidden \(bar.hiddenCommands)")
+        check("Back is off before moving", bar.buttons[.back]?.isEnabled == false && bar.buttons[.up]?.isEnabled == true)
+        bar.buttons[.toggleHidden]?.performClick(nil); check("a button runs its command", wait(3) { p.listing?.find(".hidden") != nil } && bar.buttons[.toggleHidden]?.isOn == true)
+        bar.buttons[.toggleHidden]?.performClick(nil); check("and switches it off", wait(3) { p.listing?.find(".hidden") == nil } && bar.buttons[.toggleHidden]?.isOn == false)
+        let full = main.window.frame; main.window.setFrame(.init(x: 60, y: 60, width: 720, height: 500), display: true); pump(0.2)
+        check("a narrow window moves buttons to a menu", bar.hiddenCommands.last == .settings && bar.buttons[.refresh]?.isHidden == false, "\(bar.hiddenCommands)"); shot("narrow", main.window)
+        main.window.setFrame(full, display: true); pump(0.2); check("and brings them back", bar.hiddenCommands.isEmpty)
+        func pick(_ m: NSMenu, _ t: String) { m.items.firstIndex { $0.title == t }.map { m.performActionForItem(at: $0) }; pump(0.1) }
+        pick(bar.menu(at: 0), "Remove “Refresh”"); check("remove a button", bar.buttons[.refresh] == nil)
+        pick(bar.menu(at: nil).items.first { $0.title == "Add Button" }!.submenu!, "Refresh"); check("add a button", settings.toolbar.last == "refresh" && bar.buttons[.refresh] != nil)
+        pick(bar.menu(at: nil), "Use Standard Buttons"); check("standard buttons return", settings.toolbar == ButtonBar.standard)
+        pick(bar.menu(at: nil), "Hide Toolbar"); check("hide the toolbar", bar.isHidden); main.run(.toggleToolbar); check("show it again", !bar.isHidden)
+
         // Moving around
         key("tab"); check("Tab switches panel", main.active === q)
         key("tab"); check("Tab switches back", main.active === p)

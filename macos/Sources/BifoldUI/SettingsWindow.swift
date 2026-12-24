@@ -88,8 +88,8 @@ final class SettingsWindow: ToolWindow, NSTableViewDelegate {
         size.changed = { v in Store.shared.update { $0.fontSize = Double(v) ?? 13 } }
         return form([
             ("Theme:", choice([("system", "Match system"), ("light", "Light"), ("dark", "Dark")], \.theme)), ("Rows:", choice([("compact", "Compact"), ("regular", "Regular"), ("comfortable", "Comfortable")], \.density)),
-            ("Text size:", size), ("Show:", toggle("Function key bar", \.showFunctionBar)), ("", toggle("Hidden files", \.showHidden)),
-            ("Columns:", label("Right-click a column header to choose columns.", color: .secondaryLabelColor)), ("Toolbar:", label("Choose View › Customise Toolbar.", color: .secondaryLabelColor)),
+            ("Text size:", size), ("Show:", toggle("Toolbar", \.showToolbar)), ("", toggle("Function key bar", \.showFunctionBar)), ("", toggle("Hidden files", \.showHidden)),
+            ("Columns:", label("Right-click a column header to choose columns.", color: .secondaryLabelColor)), ("Toolbar:", label("Right-click the toolbar to add, move or remove buttons.", color: .secondaryLabelColor)),
         ])
     }
     private func files() -> NSView {

@@ -83,7 +83,6 @@ enum AppMenu {
             }
             if t == "View" {
                 s.addItem(.separator())
-                s.addItem(std("Customise Toolbar…", #selector(NSWindow.runToolbarCustomizationPalette(_:))))
                 s.addItem(std("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]))
             }
         }

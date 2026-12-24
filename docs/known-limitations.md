@@ -8,7 +8,7 @@
 
 ## Files
 
-- Drag and drop, Quick Look and the toolbar have no automated tests.
+- Drag and drop and Quick Look have no automated tests.
 - Names that are not valid UTF-8 are shown with replacement characters.
 - No undo. The Trash is the way back.
 - No directory tree, FTP, SFTP or custom commands in the toolbar yet.
