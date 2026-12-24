@@ -45,6 +45,8 @@ struct Settings: Codable, Equatable {
     var right = PanelState()
     var split = 0.5
     var favourites: [String] = []
+    /// Names only, for the menu; how to connect is kept elsewhere, encrypted.
+    var servers: [String] = []
     var confirmTrash = true
     var conflict = "ask"
     var verifyCopies = false

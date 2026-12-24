@@ -1,5 +1,12 @@
 # Building and testing
 
+```sh
+scripts/build-all.sh            # everything this computer can build, into dist/
+scripts/build-all.sh --test     # the same, after the tests
+```
+
+It ends with a list of what was built, what was skipped and why.
+
 ## macOS
 
 You need Apple's Command Line Tools (`xcode-select --install`) and a current stable [Rust](https://rustup.rs). Xcode is not needed.

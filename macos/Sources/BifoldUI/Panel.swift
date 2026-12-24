@@ -185,7 +185,12 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
     }
     func goUp() { if let (l, name) = location.parent { go(l, select: name) } }
     func goTyped(_ s: String) {
-        var p = (s.trimmingCharacters(in: .whitespaces) as NSString).expandingTildeInPath
+        let typed = s.trimmingCharacters(in: .whitespaces)
+        if typed.hasPrefix(Location.servers) || location.isRemote && !typed.hasPrefix("/") && !typed.hasPrefix("~") {
+            let parts = typed.hasPrefix(Location.servers) ? String(typed.dropFirst(Location.servers.count)) : location.child(typed).path.dropFirst(Location.servers.count).description
+            return go(Location(Location.servers + parts.split(separator: "/").joined(separator: "/")))
+        }
+        var p = (typed as NSString).expandingTildeInPath
         if !p.hasPrefix("/") { p = (location.path as NSString).appendingPathComponent(p) }
         p = (p as NSString).standardizingPath
         // The path may lead into an archive: find the part that is a real file.
@@ -215,6 +220,7 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { MainActor.assumeIsolated { if self.token == t { self.spinner.startAnimation(nil) } } }
         DispatchQueue.global(qos: .userInitiated).async {
             let r = Result { () throws -> Listing in
+                if l.isRemote { try Servers.prepare() }
                 let n = try Listing(l, password: password)
                 try n.call("sort", args.sort)
                 try n.call("filter", args.filter)
@@ -282,11 +288,11 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
         }
         // The folder went away underneath us: move to the nearest one left.
         if reload || tab.listing == nil {
-            if e.kind == "not_found", !tab.locked, let (p, _) = l.parent { return load(p) }
+            if e.kind == "not_found", !tab.locked, !l.isRemote, let (p, _) = l.parent { return load(p) }
             tab.location = l
             pathBar.set(l)
             message.stringValue = e.kind == "permission_denied"
-                ? "Bifold is not allowed to read this folder.\nYou can allow it in System Settings › Privacy & Security › Files and Folders or Full Disk Access." : e.message
+                && !l.isRemote ? "Bifold is not allowed to read this folder.\nYou can allow it in System Settings › Privacy & Security › Files and Folders or Full Disk Access." : e.message
             tab.listing = nil
             table.reloadData()
             return
@@ -298,7 +304,7 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
     /// The kernel tells us about changes; nothing is polled. Watching starts
     /// before a folder is read, so nothing that changes meanwhile is missed.
     private func watcher(for l: Location) -> DispatchSourceFileSystemObject? {
-        guard !l.isArchive else { return nil }
+        guard l.isLocal else { return nil }
         let fd = open(l.path, O_EVTONLY)
         guard fd >= 0 else { return nil }
         let w = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename, .delete, .attrib], queue: .main)
@@ -335,11 +341,12 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
         }
         if !tab.filter.isEmpty { t += " · filtered" }
         status.stringValue = t
-        let url = URL(fileURLWithPath: location.path)
+        guard !location.isRemote else { return space.stringValue = "" }
+        let here = location, url = URL(fileURLWithPath: location.path)
         DispatchQueue.global(qos: .utility).async {
             let v = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
             let free = v?.volumeAvailableCapacityForImportantUsage.flatMap { $0 > 0 ? $0 : nil } ?? v?.volumeAvailableCapacity.map(Int64.init)
-            DispatchQueue.main.async { MainActor.assumeIsolated { self.space.stringValue = free.map { "\(bytes($0)) free" } ?? "" } }
+            DispatchQueue.main.async { MainActor.assumeIsolated { if self.location == here { self.space.stringValue = free.map { "\(bytes($0)) free" } ?? "" } } }
         }
     }
 
@@ -410,7 +417,7 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
         if !marked.isEmpty { return marked }
         return cursorRow.flatMap { $0.isParent ? nil : [$0.name] } ?? []
     }
-    var targetPaths: [String] { location.isArchive ? [] : targets.map { location.child($0).path } }
+    var targetPaths: [String] { !location.isLocal ? [] : targets.map { location.child($0).path } }
     func targetURLs() -> [URL] { targetPaths.map { URL(fileURLWithPath: $0) } }
 
     // MARK: FileTableOwner
@@ -447,7 +454,7 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
     // MARK: Drag and drop
 
     func dropFolder(_ row: Int?) -> String? {
-        guard !location.isArchive else { return nil }
+        guard !location.isArchive, !location.isServerList else { return nil }
         if let row, let r = listing?[row], r.isDir { return r.isParent ? location.parent?.0.path : location.child(r.name).path }
         return location.path
     }
@@ -497,7 +504,7 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
             i.keyEquivalentModifierMask = []
             i.target = self
             i.representedObject = path
-            let icon = NSWorkspace.shared.icon(forFile: path)
+            let icon = path.hasPrefix(Location.servers) ? Command.connect.icon(16) ?? NSImage() : NSWorkspace.shared.icon(forFile: path)
             icon.size = .init(width: 16, height: 16)
             i.image = icon
             m.addItem(i)
@@ -509,6 +516,10 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
         m.addItem(.sectionHeader(title: "Folders", fallback: true))
         for (t, d) in [("Home", ""), ("Desktop", "/Desktop"), ("Documents", "/Documents"), ("Downloads", "/Downloads")] { add(t, NSHomeDirectory() + d) }
         add("Applications", "/Applications")
+        m.addItem(.sectionHeader(title: "Servers and Cloud", fallback: true))
+        for (t, d) in Servers.localClouds() { add(t, d) }
+        for s in settings.servers { add(s, Location.servers + s) }
+        m.addItem(ActionItem(Command.connect.title) { [weak self] in _ = self?.main.run(.connect) })
         m.addItem(.sectionHeader(title: "Favourites", fallback: true))
         for (i, f) in settings.favourites.enumerated() { add((f as NSString).lastPathComponent, f, key: i < 9 ? "\(i + 1)" : "") }
         let here = settings.favourites.contains(location.path)

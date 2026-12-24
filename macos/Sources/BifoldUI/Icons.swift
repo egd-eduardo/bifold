@@ -347,6 +347,18 @@ private enum Pen {
             fill(rect(1, 3, 16, 5.6, 1), .steel)
             fill(oval(12.8, 4.6, 2.4, 2.4), .green, edge: 0.4)
             line([(3, 5.8), (8.4, 5.8)], Paint.steel.edge, 1)
+        case .connect:
+            fill(oval(1.2, 3.6, 13, 13), .blue)
+            for w in [5.4, 0.01] as [CGFloat] { 
+                let b = oval(7.7 - w / 2, 3.6, w, 13)
+                NSColor.white.withAlphaComponent(0.75).setStroke()
+                b.lineWidth = 0.9
+                b.stroke()
+            }
+            for (y, d) in [(10.1, 6.4), (13.4, 5.2), (6.8, 5.2)] as [(CGFloat, CGFloat)] { line([(7.7 - d, y), (7.7 + d, y)], .white.withAlphaComponent(0.75), 0.9) }
+            fill(rect(8.4, 1, 8.6, 3.6, 0.8), .steel, edge: 0.7)
+            fill(rect(8.4, 5, 8.6, 3.6, 0.8), .steel, edge: 0.7)
+            for y in [2, 6] as [CGFloat] { fill(oval(14.2, y, 1.6, 1.6), .green, edge: 0.3) }
         case .addFavourite:
             let p = (0..<10).map { i -> (CGFloat, CGFloat) in
                 let a = (90 + CGFloat(i) * 36) * .pi / 180, r: CGFloat = i % 2 == 0 ? 8.4 : 3.7

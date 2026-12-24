@@ -135,8 +135,15 @@ public struct Location: Sendable, Codable, Equatable {
     public var inner: String?
     public init(_ path: String, inner: String? = nil) { (self.path, self.inner) = (path, inner) }
 
+    static let servers = "remote://"
     var isArchive: Bool { inner != nil }
+    /// On a server, or the list of servers itself.
+    var isRemote: Bool { path.hasPrefix(Self.servers) }
+    var isServerList: Bool { path == Self.servers }
+    /// An ordinary folder on this Mac.
+    var isLocal: Bool { !isArchive && !isRemote }
     var name: String {
+        if isServerList { return "Servers" }
         if let inner, !inner.isEmpty { return (inner as NSString).lastPathComponent }
         return path == "/" ? FileManager.default.displayName(atPath: "/") : (path as NSString).lastPathComponent
     }
@@ -146,11 +153,16 @@ public struct Location: Sendable, Codable, Equatable {
             if inner.isEmpty { return (Location((path as NSString).deletingLastPathComponent), (path as NSString).lastPathComponent) }
             return (Location(path, inner: (inner as NSString).deletingLastPathComponent), (inner as NSString).lastPathComponent)
         }
+        if isRemote {
+            guard !isServerList, let cut = path.lastIndex(of: "/") else { return nil }
+            let up = String(path[..<cut])
+            return (Location(up.hasPrefix(Self.servers) ? up : Self.servers), String(path[path.index(after: cut)...]))
+        }
         return path == "/" ? nil : (Location((path as NSString).deletingLastPathComponent), (path as NSString).lastPathComponent)
     }
     func child(_ name: String) -> Location {
         if let inner { return Location(path, inner: inner.isEmpty ? name : "\(inner)/\(name)") }
-        return Location(path == "/" ? "/\(name)" : "\(path)/\(name)")
+        return Location(path == "/" || isServerList ? "\(path)\(name)" : "\(path)/\(name)")
     }
     var display: String { inner.map { $0.isEmpty ? path : "\(path)/\($0)" } ?? path }
 }

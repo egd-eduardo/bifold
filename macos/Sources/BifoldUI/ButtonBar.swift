@@ -9,7 +9,7 @@ final class ButtonBar: NSView {
     nonisolated static let standard = [
         "refresh", "|", "back", "forward", "up", "home", "|", "view", "edit", "copy", "move", "makeDir", "newFile", "trash", "|",
         "pack", "unpack", "|", "find", "multiRename", "compareFolders", "compareFiles", "|", "swapPanels", "samePath", "|",
-        "toggleHidden", "folderSizes", "|", "quickLook", "properties", "terminal", "|", "operations", "settings",
+        "toggleHidden", "folderSizes", "|", "connect", "quickLook", "properties", "terminal", "|", "operations", "settings",
     ]
     nonisolated static let centre = ["markAll", "unmarkAll", "invert", "selectGroup", "|", "copy", "move", "|", "openInOther", "samePath", "swapPanels", "|", "compareFolders"]
     static let available = Command.allCases.filter { $0.symbol != nil }

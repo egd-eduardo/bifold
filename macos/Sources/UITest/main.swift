@@ -116,9 +116,68 @@ final class Test {
         check("F8 moves to the Trash", !has(l + "/bifold-ui-test-trash.txt") && OperationManager.shared.history.first?.outcome == "Completed", OperationManager.shared.history.first?.errors.first?.message ?? "")
     }
 
+    /// Asked for separately: needs rclone, and runs an SFTP server on this Mac for as long as it takes.
+    func servers(_ rclone: String) {
+        let p = main.left!, root = base + "/server"
+        write(root + "/docs/readme.txt", "from the server\n"); write(root + "/top.txt", "top")
+        Servers.secret = { "only for these tests, not secret" }
+        Servers.installed = []
+
+        // First use: nothing is there yet, and a wrong download is refused.
+        main.run(.connect); sheet("setup is offered"); shot("setup", Sheet.current!.window)
+        write(base + "/fake.zip", "not rclone"); Servers.source = URL(fileURLWithPath: base + "/fake.zip")
+        press(); check("a wrong download is refused", wait { Sheet.current?.window.accessibilityLabel() == "Connections could not be set up" }); press()
+        check("nothing was installed", !has(Servers.folder + "/rclone-\(Servers.version)"))
+        if let zip = ProcessInfo.processInfo.environment["BIFOLD_RCLONE_ZIP"] {
+            // Packed for this test, so with a checksum of its own.
+            (Servers.source, Servers.sha256) = (URL(fileURLWithPath: zip), ProcessInfo.processInfo.environment["BIFOLD_RCLONE_SHA256"] ?? "")
+            main.run(.connect); sheet("setup is offered again"); press()
+            check("the right download is installed", wait(20) { ConnectSheet.current != nil } && has(Servers.folder + "/rclone-\(Servers.version)/rclone"))
+        } else {
+            Servers.installed = [rclone]
+            main.run(.connect); check("connect sheet", wait(20) { ConnectSheet.current != nil })
+        }
+
+        let s = Process(), port = 20000 + Int(getpid()) % 20000
+        s.executableURL = URL(fileURLWithPath: rclone)
+        s.arguments = ["serve", "sftp", "--config", "/dev/null", "--addr", "127.0.0.1:\(port)", "--user", "tester", "--pass", "test only", root]
+        (s.standardOutput, s.standardError) = (FileHandle.nullDevice, FileHandle.nullDevice)
+        try! s.run()
+        defer { s.terminate() }
+        pump(1)
+        func fill(_ pass: String) { for (k, v) in [("name", "Office"), ("host", "127.0.0.1"), ("port", "\(port)"), ("user", "tester"), ("pass", pass)] { ConnectSheet.current?.set(k, v) } }
+        for id in Service.all.map(\.id) { press(1); ConnectSheet.show(main, id); check("\(id) form", wait { ConnectSheet.current != nil }); shot("connect-\(id)", Sheet.current!.window) }
+        press(1); ConnectSheet.show(main); wait { ConnectSheet.current != nil }
+        press(); check("missing details are named", Sheet.current?.window.accessibilityLabel() == "Server is missing"); press(); check("the form comes back", ConnectSheet.current != nil)
+        fill("wrong"); press(); check("the server's key is shown", wait(15) { Sheet.current?.window.accessibilityLabel() == "Is this the right server?" }); shot("hostkey", Sheet.current!.window); press()
+        check("a wrong password is refused", wait(20) { Sheet.current?.window.accessibilityLabel() == "“Office” could not be connected" }); press()
+        fill("test only"); press(); wait(15) { Sheet.current?.window.accessibilityLabel() == "Is this the right server?" }; press()
+        check("connected", wait(20) { p.location.path == "remote://Office" && p.listing?.find("docs") != nil }, p.location.path); idle()
+        check("the connection is remembered", settings.servers == ["Office"]); shot("server", main.window)
+        let conf = read(Servers.folder + "/connections.conf") ?? ""; check("sign-in details are encrypted", conf.contains("RCLONE_ENCRYPT") && !conf.contains("tester"))
+
+        cursor("docs"); key("return"); check("folders open", wait { p.location.path == "remote://Office/docs" && p.listing?.find("readme.txt") != nil })
+        cursor("readme.txt"); key("f5"); sheet("copy down"); press(); idle(); check("F5 copies to this Mac", read(r + "/readme.txt") == "from the server\n")
+        cursor("readme.txt"); key("f3"); check("F3 shows a file on a server", wait { NSApp.windows.contains { $0.isVisible && $0.title.contains("readme.txt") } }); newest().close(); idle()
+        p.focus(); cursor("readme.txt"); key("f4"); sheet("editing explains itself"); press()
+        key("f7"); sheet("new folder"); field().stringValue = "new"; press(); idle(); check("F7 makes a folder", has(root + "/docs/new") && wait { p.listing?.find("new") != nil })
+        main.rename("new", to: "newer", in: p); idle(); check("rename", has(root + "/docs/newer") && !has(root + "/docs/new"))
+        main.right.focus(); go(main.right, l); main.right.focus(); cursor("Projects"); key("f5"); sheet("copy up"); press(); idle(); check("F5 copies a folder to the server", read(root + "/docs/Projects/deep/two.swift") == "needle\n")
+        cursor("old.log"); key("f6"); sheet("move up"); press(); idle(); check("F6 moves to the server", has(root + "/docs/old.log") && !has(l + "/old.log"))
+        p.focus(); wait { p.listing?.find("old.log") != nil }; cursor("old.log"); key("f8"); sheet("delete on a server"); shot("server-delete", Sheet.current!.window)
+        check("says that it is permanent", Sheet.current!.window.accessibilityLabel()!.contains("Permanently")); press(1); check("cancel keeps it", has(root + "/docs/old.log"))
+        key("f8"); sheet("delete again"); press(); idle(); check("delete on the server", !has(root + "/docs/old.log"))
+        for c in [Command.find, .terminal, .properties, .pack, .checksums] { main.run(c); check("\(c) says no on a server", wait(2) { Sheet.current?.window.accessibilityLabel() == "Copy the items to this Mac first" }); press() }
+        main.run(.up); wait { p.location.path == "remote://Office" }; main.run(.up); check("the list of servers", wait { p.location.isServerList && p.listing?.find("Office") != nil }); shot("servers", main.window)
+        cursor("Office"); key("f8"); sheet("remove a connection"); press(); idle(); check("removed", settings.servers.isEmpty && wait { p.listing?.find("Office") == nil })
+        check("nothing on the server was touched", has(root + "/top.txt") && has(root + "/docs/readme.txt"))
+        key("home")
+    }
+
     func run() {
         setUp()
         if ProcessInfo.processInfo.environment["BIFOLD_TEST_TRASH"] != nil { return trash() }
+        if let r = ProcessInfo.processInfo.environment["BIFOLD_RCLONE"] { return servers(r) }
         if ProcessInfo.processInfo.environment["BIFOLD_TIMING"] != nil {
             var k = kinfo_proc(), n = MemoryLayout<kinfo_proc>.stride, mib = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
             sysctl(&mib, 4, &k, &n, nil, 0)
