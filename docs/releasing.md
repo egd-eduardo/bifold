@@ -1,0 +1,19 @@
+# Releasing
+
+1. Update `version` in `Cargo.toml` and `CHANGELOG.md`.
+2. Run all tests in [building.md](building.md) and `python3 scripts/notices.py`.
+3. `scripts/package-macos.sh`
+4. Open the app from the disk image and try a copy, an archive and a delete.
+5. Tag `vX.Y.Z`, push, and attach the `.dmg` and `.sha256` to a GitHub release.
+
+## Signing and notarisation
+
+The default build has an ad-hoc signature, so macOS asks people to approve it once. To remove that step, join the Apple Developer Program, create a *Developer ID Application* certificate, store credentials once with `xcrun notarytool store-credentials bifold`, then:
+
+```sh
+SIGN_ID="Developer ID Application: NAME (TEAM)" scripts/package-macos.sh
+xcrun notarytool submit dist/Bifold-*.dmg --keychain-profile bifold --wait
+xcrun stapler staple dist/Bifold-*.dmg
+```
+
+`notarytool` comes with Xcode. The scripts have been run only without a certificate.

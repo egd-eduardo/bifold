@@ -1,0 +1,264 @@
+// Drives the real windows with real key events, inside temporary folders only.
+// Run with scripts/test-ui.sh. Pass a folder to also save pictures there.
+import AppKit
+@testable import BifoldUI
+
+let fm = FileManager.default
+let base = (NSTemporaryDirectory() as NSString).appendingPathComponent("bifold-ui-\(getpid())")
+let shots = CommandLine.arguments.dropFirst().first
+setenv("BIFOLD_SETTINGS", base + "/settings.json", 1)
+
+@MainActor
+final class Test {
+    var main: MainWindow!
+    var failures = 0, passed = 0
+    let l = base + "/left", r = base + "/right"
+
+    func check(_ what: String, _ ok: Bool, _ detail: @autoclosure () -> String = "") {
+        if ok { passed += 1 } else {
+            failures += 1
+            print("FAIL  \(what) \(detail())")
+        }
+    }
+    func pump(_ s: Double) { wait(s) { false } }
+    @discardableResult func wait(_ limit: Double = 8, _ f: () -> Bool) -> Bool {
+        let end = Date().addingTimeInterval(limit)
+        while !f() {
+            if Date() > end { return false }
+            autoreleasepool {
+                if let e = NSApp.nextEvent(matching: .any, until: Date().addingTimeInterval(0.01), inMode: .default, dequeue: true) { NSApp.sendEvent(e) }
+            }
+        }
+        return true
+    }
+    func idle() { wait { OperationManager.shared.active.isEmpty } ; pump(0.25) }
+    func write(_ p: String, _ s: String) {
+        try! fm.createDirectory(atPath: (p as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try! s.write(toFile: p, atomically: true, encoding: .utf8)
+    }
+    func read(_ p: String) -> String? { try? String(contentsOfFile: p, encoding: .utf8) }
+    func has(_ p: String) -> Bool { fm.fileExists(atPath: p) }
+
+    func key(_ s: String, _ chars: String = "") {
+        let k = Shortcut(s)!
+        let codes: [String: UInt16] = ["return": 36, "tab": 48, "space": 49, "backspace": 51, "escape": 53, "left": 123, "right": 124, "down": 125, "up": 126, "home": 115, "end": 119, "insert": 114,
+                                       "num+": 69, "num-": 78, "num*": 67, "f1": 122, "f2": 120, "f3": 99, "f4": 118, "f5": 96, "f6": 97, "f7": 98, "f8": 100, "f9": 101, "f10": 109]
+        let c = chars.isEmpty ? (k.key.count == 1 ? k.key : "\u{f704}") : chars
+        let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: k.flags, timestamp: 0, windowNumber: main.window.windowNumber, context: nil,
+                                 characters: c, charactersIgnoringModifiers: c, isARepeat: false, keyCode: codes[k.key] ?? 200)!
+        (main.window.firstResponder as? NSView)?.keyDown(with: e)
+        pump(0.03)
+    }
+    func all<T: NSView>(_ t: T.Type, _ v: NSView?) -> [T] { (v?.subviews ?? []).flatMap { ($0 as? T).map { [$0] } ?? [] + all(t, $0) } }
+    func field(_ i: Int = 0) -> NSTextField { all(NSTextField.self, Sheet.current?.window.contentView).filter(\.isEditable)[i] }
+    func sheet(_ what: String) { check(what + ": sheet appears", wait(3) { Sheet.current != nil }) }
+    func press(_ i: Int = 0) { Sheet.current?.end(i); pump(0.1) }
+    func cursor(_ n: String) {
+        let p = main.active!
+        wait(3) { p.listing?.find(n) != nil }
+        guard let i = p.listing?.find(n) else { return check("find \(n)", false, "in \(p.location.display)") }
+        p.table.moveCursor(to: i)
+    }
+    func go(_ p: Panel, _ path: String) {
+        p.go(Location(path))
+        check("open \(path)", wait { p.location.path == path && p.listing != nil })
+        pump(0.05)
+    }
+    func shot(_ name: String, _ w: NSWindow) {
+        guard let shots else { return }
+        pump(0.35)
+        let v = w.contentView!.superview!
+        for (mode, look) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            w.appearance = NSAppearance(named: look)
+            pump(0.1)
+            v.display()
+            let b = v.bitmapImageRepForCachingDisplay(in: v.bounds)!
+            v.cacheDisplay(in: v.bounds, to: b)
+            try? b.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(shots)/\(name)-\(mode).png"))
+        }
+        w.appearance = nil
+    }
+
+    func setUp() {
+        for (p, s) in [("Notes.txt", "hello\nworld\n"), ("Report.md", "# Report\n\nText with words.\n"), ("photo.jpg", "not a picture"), ("data.json", "{\"a\": 1}\n"), ("old.log", "x\n"), (".hidden", "h"),
+                       ("Projects/one.swift", "print(1)\n"), ("Projects/deep/two.swift", "needle\n"), ("Music/song.mp3", "la")] { write(l + "/" + p, s) }
+        write(r + "/Notes.txt", "a different note\n")
+        write(r + "/only-right.txt", "r")
+        Engine.start()
+        Store.shared.update { ($0.left, $0.right) = (PanelState(tabs: [Location(l)]), PanelState(tabs: [Location(r)])) }
+        main = MainWindow()
+        main.window.setFrameAutosaveName("")
+        main.window.setFrame(.init(x: 60, y: 60, width: 1240, height: 760), display: true)
+        main.show()
+        check("both panels load", wait { self.main.left.listing != nil && self.main.right.listing != nil })
+    }
+
+    /// Pictures for the README, taken in a folder prepared by the caller.
+    func demo(_ dir: String) {
+        Engine.start()
+        Store.shared.update { ($0.left, $0.right) = (PanelState(tabs: [Location(dir + "/Projects"), Location(dir + "/Photos")]), PanelState(tabs: [Location(dir + "/Backup")])) }
+        main = MainWindow()
+        main.window.setFrameAutosaveName("")
+        main.window.setFrame(.init(x: 60, y: 60, width: 1240, height: 720), display: true)
+        main.show()
+        wait { self.main.left.listing != nil && self.main.right.listing != nil }
+        for n in ["Budget 2027.numbers", "Contract.pdf"] { if let i = main.left.listing?.find(n) { main.left.listing?.select(i, true) } }
+        main.left.marksChanged()
+        cursor("Notes.md")
+        shot("panels", main.window)
+        let c = SyncWindow(dir + "/Projects", dir + "/Backup", main); c.present(); wait { !c.changes.isEmpty }; shot("synchronise", c.window)
+    }
+    /// Asked for separately, because it leaves one small file in the Trash.
+    func trash() {
+        cursor("photo.jpg"); try! fm.moveItem(atPath: l + "/photo.jpg", toPath: l + "/bifold-ui-test-trash.txt")
+        wait { self.main.left.listing?.find("bifold-ui-test-trash.txt") != nil }
+        cursor("bifold-ui-test-trash.txt"); key("f8"); sheet("trash"); press(); idle()
+        check("F8 moves to the Trash", !has(l + "/bifold-ui-test-trash.txt") && OperationManager.shared.history.first?.outcome == "Completed", OperationManager.shared.history.first?.errors.first?.message ?? "")
+    }
+
+    func run() {
+        setUp()
+        if ProcessInfo.processInfo.environment["BIFOLD_TEST_TRASH"] != nil { return trash() }
+        if ProcessInfo.processInfo.environment["BIFOLD_TIMING"] != nil {
+            var k = kinfo_proc(), n = MemoryLayout<kinfo_proc>.stride, mib = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+            sysctl(&mib, 4, &k, &n, nil, 0)
+            let t = k.kp_proc.p_starttime
+            return print("both panels ready after \(Int((Date().timeIntervalSince1970 - Double(t.tv_sec) - Double(t.tv_usec) / 1e6) * 1000)) ms")
+        }
+        pump(0.3)
+        shot("main", main.window)
+        let p = main.left!, q = main.right!
+        check("left panel has the focus", main.window.firstResponder === p.table)
+        check("hidden files are not shown", p.listing?.find(".hidden") == nil)
+        check("rows are there", (p.listing?.count ?? 0) == 8, "\(p.listing?.count ?? -1)")
+
+        for c in p.table.tableColumns { check("column \(c.title) is wide enough", c.width >= (settings.columns.first { $0.id == c.identifier.rawValue }?.width ?? 0), "\(c.width)") }
+
+        // Moving around
+        key("tab"); check("Tab switches panel", main.active === q)
+        key("tab"); check("Tab switches back", main.active === p)
+        cursor("Projects"); key("return")
+        check("Return opens a folder", wait { p.location.path == self.l + "/Projects" })
+        key("backspace"); check("Backspace goes up", wait { p.location.path == self.l })
+        pump(0.1); check("cursor returns to the folder left", p.cursorRow?.name == "Projects")
+        main.run(.back); check("Back", wait { p.location.path.hasSuffix("/Projects") })
+        main.run(.forward); wait { p.location.path == self.l }; pump(0.1)
+        key("n", "n"); check("typing jumps to a name", p.cursorRow?.name == "Notes.txt")
+        main.run(.toggleHidden); check("hidden files can be shown", wait { p.listing?.find(".hidden") != nil })
+        main.run(.toggleHidden); wait { p.listing?.find(".hidden") == nil }
+        p.goTyped(l + "/Music"); check("typed path", wait { p.location.path.hasSuffix("/Music") })
+        go(p, l)
+
+        // Selecting
+        cursor("data.json"); key("insert"); key("insert"); check("Insert marks and moves on", p.listing?.selected.count == 2, "\(p.listing?.selected ?? [])")
+        main.run(.unmarkAll); check("unmark all", p.listing?.selected.isEmpty == true)
+        key("num+"); sheet("select group"); field().stringValue = "*.txt;*.md"; press(); check("select by pattern", Set(p.listing?.selected ?? []) == ["Notes.txt", "Report.md"])
+        main.run(.invert); check("invert", p.listing?.selected.contains("Notes.txt") == false && p.listing?.selected.contains("old.log") == true)
+        main.run(.unmarkAll)
+        p.setFilter("json"); check("quick filter", wait(2) { p.listing?.find("Notes.txt") == nil && p.listing?.find("data.json") != nil })
+        p.setFilter(""); wait(2) { p.listing?.find("Notes.txt") != nil }
+
+        // Creating and renaming
+        key("f7"); sheet("new folder"); field().stringValue = "Made/Inside"; press(); idle(); check("F7 creates folders", has(l + "/Made/Inside"))
+        cursor("old.log"); main.run(.rename); check("inline rename starts", p.renaming)
+        (main.window.firstResponder as? NSTextView)?.string = "new.log"
+        main.window.makeFirstResponder(p.table); idle()
+        check("inline rename", has(l + "/new.log") && !has(l + "/old.log"))
+        write(l + "/appeared.txt", "x"); check("changes from outside show up", wait(4) { p.listing?.find("appeared.txt") != nil })
+
+        for i in 0..<40 { write(l + "/burst\(i)", "x"); pump(0.013) }
+        check("a burst of changes is not lost", wait(4) { (0..<40).allSatisfy { p.listing?.find("burst\($0)") != nil } })
+        for i in 0..<40 { try! fm.removeItem(atPath: l + "/burst\(i)") }
+        check("nor are deletions", wait(4) { (0..<40).allSatisfy { p.listing?.find("burst\($0)") == nil } })
+
+        // Copying
+        cursor("photo.jpg"); key("f5"); sheet("copy"); shot("copy", Sheet.current!.window); press(); idle(); check("F5 copies", read(r + "/photo.jpg") == "not a picture")
+        check("the other panel shows the copy", wait(3) { q.listing?.find("photo.jpg") != nil })
+        cursor("Notes.txt"); key("f5"); sheet("copy"); press()
+        check("conflict is asked", wait(4) { Sheet.current != nil && !OperationManager.shared.active.isEmpty }); shot("conflict", Sheet.current?.window ?? main.window)
+        check("nothing replaced while asking", read(r + "/Notes.txt") == "a different note\n")
+        press(1); idle(); check("keep both", read(r + "/Notes.txt") == "a different note\n" && (try! fm.contentsOfDirectory(atPath: r)).filter { $0.hasPrefix("Notes") }.count == 2)
+        cursor("Notes.txt"); key("f5"); sheet("copy"); press(); wait(4) { Sheet.current != nil }; press(0); idle(); check("replace", read(r + "/Notes.txt") == "hello\nworld\n")
+        cursor("data.json"); key("f5"); sheet("copy"); field().stringValue = r + "/renamed.json"; press(); idle(); check("copy under a new name", has(r + "/renamed.json"))
+        cursor("Projects"); key("f5"); sheet("copy"); press(); idle(); check("copy a folder", has(r + "/Projects/deep/two.swift"))
+        cursor("appeared.txt"); key("f6"); sheet("move"); press(); idle(); check("F6 moves", has(r + "/appeared.txt") && !has(l + "/appeared.txt"))
+
+        // Deleting (never the Trash here: it belongs to the user)
+        key("tab"); cursor("appeared.txt"); main.run(.deletePermanently); sheet("delete"); shot("delete", Sheet.current!.window); press(1); check("cancel keeps the file", has(r + "/appeared.txt"))
+        main.run(.deletePermanently); sheet("delete"); press(0); idle(); check("permanent delete", !has(r + "/appeared.txt"))
+        cursor("photo.jpg"); key("f8"); sheet("trash asks first"); press(1); check("trash cancelled", has(r + "/photo.jpg")); key("tab")
+
+        // Archives
+        for n in ["Notes.txt", "Projects"] { p.listing.map { $0.select($0.find(n)!, true) } }
+        p.marksChanged(); main.run(.pack); sheet("pack"); shot("pack", Sheet.current!.window)
+        field().stringValue = "bundle"; press(); idle(); check("create ZIP", has(r + "/bundle.zip")); main.run(.unmarkAll)
+        key("tab"); cursor("bundle.zip"); key("return"); check("archives open like folders", wait { q.location.isArchive && q.listing?.find("Projects") != nil })
+        cursor("Projects"); key("return"); check("folder in archive", wait { q.location.inner == "Projects" && q.listing?.find("deep") != nil }); shot("archive", main.window)
+        go(p, l + "/Made"); main.right.focus(); cursor("one.swift"); key("f5"); sheet("extract"); press(); idle(); check("extract from archive", read(l + "/Made/one.swift") == "print(1)\n")
+        cursor("one.swift"); key("f8"); sheet("delete in archive"); press(); idle(); check("delete inside archive", wait(4) { q.listing?.find("one.swift") == nil })
+        write(l + "/Made/added.txt", "added"); main.left.focus(); cursor("added.txt"); key("f5"); sheet("add"); press(); idle(); check("add to archive", wait(4) { q.listing?.find("added.txt") != nil })
+        q.goUp(); wait { q.location.inner == "" }; q.goUp(); check("leave the archive", wait { !q.location.isArchive }); pump(0.1); check("cursor on the archive", q.cursorRow?.name == "bundle.zip")
+        // Password
+        go(p, l); cursor("Report.md"); main.run(.pack); sheet("pack"); field(0).stringValue = "secret"
+        for f in all(NSSecureTextField.self, Sheet.current?.window.contentView) { f.stringValue = "pw" }
+        press(); idle(); main.right.focus(); cursor("secret.zip"); key("return"); wait { q.location.isArchive && q.listing?.find("Report.md") != nil }
+        go(p, l + "/Made/Inside"); main.right.focus(); cursor("Report.md"); key("f5"); sheet("extract"); press()
+        check("password asked", wait(4) { Sheet.current != nil && OperationManager.shared.active.isEmpty }); field().stringValue = "bad"; press()
+        check("wrong password asked again", wait(4) { Sheet.current != nil }); field().stringValue = "pw"; press(); idle(); check("extract with password", read(l + "/Made/Inside/Report.md")?.hasPrefix("# Report") == true)
+        q.goUp(); wait { !q.location.isArchive }; go(p, l); main.left.focus()
+
+        // Tabs
+        main.run(.newTab); check("new tab", p.tabs.count == 2); go(p, l + "/Music"); shot("tabs", main.window)
+        main.run(.nextTab); check("tabs keep their folder", wait { p.location.path == self.l }); main.run(.nextTab); main.run(.closeTab); check("close tab", p.tabs.count == 1 && wait { p.location.path == self.l })
+        main.run(.swapPanels); check("swap", wait { p.location.path == self.r && q.location.path == self.l }); main.run(.swapPanels); wait { p.location.path == self.l }; pump(0.2)
+        main.left.focus()
+
+        windows(p, q)
+        settingsChecks()
+        // Session
+        main.saveSession(); let saved = read(base + "/settings.json") ?? ""; check("session is saved", saved.contains("bifold-ui"))
+    }
+
+    func newest() -> NSWindow { NSApp.windows.filter { $0.isVisible && $0 !== main.window }.last! }
+    func windows(_ p: Panel, _ q: Panel) {
+        let s = SearchWindow(l, main); s.present(); s.fill(name: "*.swift", text: "needle"); s.toggle(); check("search in content", wait(4) { s.resultCount == 1 }); pump(0.2); shot("search", s.window); s.window.close()
+        write(r + "/Projects/deep/two.swift", "needle changed\n")
+        let c = SyncWindow(l, r, main); c.present(); check("compare", wait(4) { !c.changes.isEmpty }); shot("sync", c.window)
+        check("no deletions proposed by default", !c.changes.contains { $0.hasPrefix("delete") })
+        c.apply(); idle(); check("synchronise copies both ways", has(l + "/only-right.txt") && read(l + "/Projects/deep/two.swift") == "needle changed\n"); c.window.close()
+        for i in 1...3 { write(l + "/batch/pic\(i).jpeg", "\(i)") }
+        let n = RenameWindow((1...3).map { l + "/batch/pic\($0).jpeg" }, main); n.present(); n.set(pattern: "Trip [C]"); check("rename preview", n.newNames == ["Trip 1.jpeg", "Trip 2.jpeg", "Trip 3.jpeg"], "\(n.newNames)"); shot("rename", n.window)
+        all(NSButton.self, n.window.contentView).first { $0.title == "Rename" }?.performClick(nil); pump(0.2); check("batch rename", has(l + "/batch/Trip 2.jpeg") && !has(l + "/batch/pic2.jpeg"))
+        let k = ChecksumWindow(paths: [l + "/Notes.txt", l + "/Report.md"]); k.present(); pump(0.4); shot("checksums", k.window); k.window.close()
+        write(l + "/batch/copy.txt", "hello\nworld\n")
+        let d = DuplicatesWindow(l, main); d.present(); pump(0.6); shot("duplicates", d.window); d.window.close()
+        let i = InfoWindow([l + "/Notes.txt"], main); i.present(); pump(0.3); shot("info", i.window); i.window.close()
+        Viewer.show(l + "/Report.md"); pump(0.3); let v = newest(); check("viewer shows text", all(NSTextView.self, v.contentView).contains { $0.string.contains("Text with words") }); shot("viewer", v); v.close()
+        write(l + "/big.txt", String(repeating: "A line of a large file.\n", count: 200_000)); let t0 = Date(); Viewer.show(l + "/big.txt"); pump(0.05); check("large files open quickly", Date().timeIntervalSince(t0) < 1.5, "\(Date().timeIntervalSince(t0))"); newest().close()
+        HistoryWindow.show(); pump(0.2); shot("history", newest()); newest().close()
+        let x = External.arguments("-g \"%1\" --dir=%P %N 100%%", path: "/a b/c;rm.txt", panel: "/p q"); check("program arguments", x == ["-g", "/a b/c;rm.txt", "--dir=/p q", "c;rm.txt", "100%"], "\(x)")
+        write(base + "/tool.sh", "#!/bin/sh\nprintf '%s|%s' \"$1\" \"$2\" > \"$2/out.txt\"\n"); try! fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: base + "/tool.sh")
+        try? External.run(Association(program: base + "/tool.sh", arguments: "%N %P"), l + "/Notes.txt", panel: r); check("external program runs", wait(3) { (self.read(self.r + "/out.txt") ?? "") == "Notes.txt|" + self.r })
+    }
+    func settingsChecks() {
+        for t in ["General", "Appearance", "Files", "Programs", "Shortcuts"] { SettingsWindow.show(tab: t); pump(0.2); shot("settings-\(t.lowercased())", newest()) }
+        Store.shared.update { $0.shortcuts["makeDir"] = ["ctrl+m"] }; check("shortcuts can be changed", Command.lookup(Shortcut("ctrl+m")!) == .makeDir && Command.lookup(Shortcut("f7")!) == nil)
+        let out = base + "/export.json"; try? Store.shared.write(to: out); Store.shared.update { $0.shortcuts = [:]; $0.density = "compact" }
+        try? Store.shared.load(from: out); check("export and import", settings.shortcuts["makeDir"] == ["ctrl+m"] && settings.density == "regular")
+        write(base + "/bad.json", "{\"x\": "); var threw = false; do { try Store.shared.load(from: base + "/bad.json") } catch { threw = true }; check("a damaged file is refused", threw && settings.shortcuts["makeDir"] == ["ctrl+m"])
+        var seen: [Shortcut: Command] = [:]
+        Store.shared.update { $0.shortcuts = [:] }
+        for c in Command.allCases { for s in c.shortcuts { if let o = seen[s] { check("\(s.text) is used once", false, "\(o) and \(c)") }; seen[s] = c } }
+        newest().close()
+    }
+}
+
+MainActor.assumeIsolated {
+    NSApplication.shared.setActivationPolicy(.accessory)
+    NSApp.finishLaunching()
+    let t = Test()
+    if let d = ProcessInfo.processInfo.environment["BIFOLD_DEMO"] { t.demo(d) } else { t.run() }
+    try? fm.removeItem(atPath: base)
+    print("\(t.passed) passed, \(t.failures) failed")
+    exit(t.failures == 0 ? 0 : 1)
+}

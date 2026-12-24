@@ -1,0 +1,36 @@
+# Technology decisions
+
+## Rust engine, native front ends
+
+| Option | Verdict |
+| --- | --- |
+| **Rust core with AppKit, later WinUI or Win32** | Chosen. Small, truly native on each system, memory-safe where files are handled. Costs one front end per system. |
+| Qt (C++) | One code base, but looks foreign on macOS, adds tens of megabytes and LGPL duties. |
+| Tauri | Light, but a web view cannot match a native table for large folders, drag and drop, and accessibility. |
+| Electron | Ruled out: memory and size. |
+| Flutter, Avalonia | Draw their own controls; weak on native menus, Quick Look and file promises. |
+| Swift everywhere | Little reach on Windows. |
+
+The app uses AppKit alone. It needs precise keyboard handling in a large table, which AppKit is built for, and it builds without the full Xcode.
+
+## Licence: Apache 2.0
+
+| Licence | Consideration |
+| --- | --- |
+| MIT | Simple, but silent on patents. |
+| **Apache 2.0** | Chosen. As permissive as MIT, with an explicit patent grant and clear terms for contributions. |
+| GPLv3 | Would keep forks open, but limits reuse of the engine and complicates app stores. |
+
+Every dependency is permissive. `scripts/notices.py` fails the build if one is not.
+
+## RAR
+
+The free UnRAR source forbids recreating the RAR compressor, which is not compatible with an open source licence. Bifold reads RAR through `bsdtar` (libarchive), which macOS and Windows already include. It never writes RAR.
+
+## No cross-platform Trash library
+
+The library in common use was unmaintained. Each front end hands the engine a function that uses the system's own Trash.
+
+## Donations
+
+None now. If the project ever accepts them, they will be voluntary, live in `FUNDING.yml` and one line in About, and unlock nothing. Candidates to compare then: GitHub Sponsors (no fee, fits the repository), Open Collective (public accounts, takes a share), Liberapay (small, recurring). The maintainer must open the account and check the tax side.

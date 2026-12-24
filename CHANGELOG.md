@@ -1,0 +1,11 @@
+# Changelog
+
+## 0.1.0 – 2026-12-24
+
+First test release, for macOS on Apple silicon.
+
+- Two panels with tabs, keyboard control, filter, favourites and configurable columns
+- Copy, move, rename, delete with pause, cancel, retry and conflict handling
+- ZIP, 7z and TAR archives as folders; RAR, CAB, ISO, CPIO and XAR for reading
+- Viewer, search, compare and synchronise, batch rename, checksums, duplicates, split and join
+- Settings with export and import, own shortcuts, own viewers and editors

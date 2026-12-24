@@ -1,0 +1,12 @@
+name: Bug
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: textarea
+    attributes: { label: What happened?, description: What you did, what you expected, and what you got }
+    validations: { required: true }
+  - type: checkboxes
+    attributes: { label: Impact, options: [{ label: Files were lost or damaged }] }
+  - type: input
+    attributes: { label: Bifold and system version, placeholder: Bifold 0.1.0 on macOS 15.2 }
+    validations: { required: true }

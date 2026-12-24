@@ -56,7 +56,7 @@ void bf_listing_close(BfListing *l);
 size_t bf_listing_count(const BfListing *l);
 bool bf_listing_row(const BfListing *l, size_t row, BfRow *out);
 void bf_listing_select(BfListing *l, size_t row, bool on);
-/* {"op": "reload"|"sort"|"filter"|"select_all"|"invert"|"select"|"selected"|
+/* {"op": "reload"|"sort"|"filter"|"select_all"|"invert"|"select"|"select_names"|"selected"|
  *        "find"|"find_prefix"|"set_size"|"stats", ...}, replies as bf_call. */
 char *bf_listing_call(BfListing *l, const char *request);
 

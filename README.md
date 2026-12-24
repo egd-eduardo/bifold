@@ -1,0 +1,58 @@
+<p align="center"><img src="docs/images/icon.png" width="128" alt=""></p>
+<h1 align="center">Bifold</h1>
+<p align="center">A fast, native, two-panel file manager. Free and open source.</p>
+
+![Two panels side by side](docs/images/panels-light.png)
+
+Bifold puts two folders next to each other and lets you do everything from the keyboard: F5 copies to the other side, F6 moves, F3 looks inside. If you know orthodox file managers, your fingers already know Bifold. If you don't, it still behaves like a Mac app.
+
+**Status: 0.1, a first test release for macOS 13 or later on Apple silicon.** The file engine also type-checks for Windows on x64 and ARM64, but there is no Windows app yet. See [known limitations](docs/known-limitations.md).
+
+## Install
+
+1. Download the `.dmg` from [Releases](https://github.com/egd-eduardo/bifold/releases) and drag Bifold to Applications.
+2. This build is not notarised by Apple, so macOS blocks it the first time. Open it once, then choose **System Settings › Privacy & Security › Open Anyway**.
+
+Or [build it yourself](docs/building.md); it needs only Rust and Apple's Command Line Tools.
+
+## What it does
+
+- **Two panels with tabs**, breadcrumbs, type-to-jump, quick filter, favourites, and columns you choose
+- **Copy and move safely**: files are written under a temporary name and swapped in when complete. Pause, cancel, retry, keep both, replace if newer, verify after copying
+- **Archives as folders**: browse, create and edit ZIP, 7z and TAR (GZ, BZ2, XZ). Passwords for ZIP and 7z. Read RAR, CAB, ISO and more
+- **Viewer** for text in many encodings, hexadecimal, and everything Quick Look can show
+- **Find files** by name, content, size, date and type, also inside archives by name
+- **Compare and synchronise** folders, with every change shown before anything happens
+- **Batch rename** with live preview, checksums, duplicate finder, split and join
+- **Your own programs** for viewing and editing by file type, your own shortcuts, light and dark
+
+![Compare and synchronise](docs/images/synchronise-dark.png)
+
+## Keys
+
+| Key | Action | Key | Action |
+| --- | --- | --- | --- |
+| F3 | View | Tab | Other panel |
+| F4 | Edit | Return | Open |
+| F5 | Copy | Backspace | Enclosing folder |
+| F6 | Move | Space, Insert | Select |
+| F7 | New folder | Num + / Num − | Select / deselect group |
+| F8 | Move to Trash | ⇧F6, F2 | Rename |
+| F9 | Settings | ⌘F | Find files |
+| F10 | Quit | ⌘L | Type a path |
+
+If your top row controls brightness and sound, hold **fn** or use **⌘3 to ⌘8** for F3 to F8. All keys can be changed in Settings › Shortcuts.
+
+## Promises
+
+No telemetry, no network access, no background service, no administrator password. Previewing a file never runs it. No paid version.
+
+## Documentation
+
+[Architecture](docs/architecture.md) · [Technology decisions](docs/decisions.md) · [Building and testing](docs/building.md) · [Performance](docs/performance.md) · [Known limitations](docs/known-limitations.md) · [Roadmap](docs/roadmap.md) · [Releasing](docs/releasing.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
+
+## Licence
+
+[Apache License 2.0](LICENSE). Components by others are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+Bifold is an independent project. It is not affiliated with or derived from any other file manager.

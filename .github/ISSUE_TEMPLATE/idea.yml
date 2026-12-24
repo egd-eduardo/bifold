@@ -1,0 +1,7 @@
+name: Idea
+description: Something Bifold could do
+labels: [enhancement]
+body:
+  - type: textarea
+    attributes: { label: What are you trying to do?, description: The task matters more than the solution }
+    validations: { required: true }

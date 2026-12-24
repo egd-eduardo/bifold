@@ -298,6 +298,7 @@ enum ListCall {
     Filter { criteria: Criteria, show_hidden: bool },
     SelectAll { on: bool },
     Invert,
+    SelectNames { names: std::collections::HashSet<String> },
     Select { criteria: Criteria, on: bool },
     Selected,
     Find { name: String },
@@ -320,6 +321,10 @@ pub unsafe extern "C" fn bf_listing_call(l: *mut Listing, req: *const c_char) ->
             },
             Invert => {
                 let _: () = l.invert();
+                out(())
+            },
+            SelectNames { names } => {
+                let _: () = l.select_names(&names);
                 out(())
             },
             Select { criteria, on } => out(l.select_matching(&criteria, on)?),

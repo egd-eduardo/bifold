@@ -339,6 +339,13 @@ impl Listing {
         }
         Ok(())
     }
+    pub fn select_names(&mut self, names: &HashSet<String>) {
+        for r in 0..self.view.len() {
+            if names.contains(&self.entries[self.view[r] as usize].name) {
+                self.select_row(r, true);
+            }
+        }
+    }
     fn selected_entries(&self) -> impl Iterator<Item = &Entry> {
         self.view.iter().map(|&i| i as usize).filter(|&i| self.selected[i]).map(|i| &self.entries[i])
     }
