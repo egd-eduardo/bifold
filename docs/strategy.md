@@ -82,14 +82,14 @@ This can be defended because it needs an engine that owns each step of an operat
 
 **Priority 1, essential**
 
-1. Undo and a lasting history in all three apps (built; still to be tested on real Linux)
+1. Undo and a lasting history in all three apps (built)
 2. Windows: servers, dark mode, dragging out
 3. Automatic builds and tests on GitHub for all three systems
 4. Replace `chrono`
 
 **Priority 2, different**
 
-5. Workspaces (built; still to be tested on real Linux)
+5. Workspaces (built)
 6. Saved rules: “move PDFs older than a month to Archive”, always with a preview, always undoable
 7. Continue an interrupted copy from the history
 8. Tree, indexed search, custom commands

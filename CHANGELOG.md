@@ -8,6 +8,7 @@
 - **Workspaces** (⌥⌘O, Ctrl+Shift+O): save both panels with all their tabs and locks under a name, and open them again with one choice. The tabs open before can be brought back. A workspace changes only when you save it. The button can be added to the toolbar
 - French, German, Lithuanian, Portuguese, Spanish and Ukrainian on macOS, Windows and Linux. Bifold follows the language of the computer; choose another one in Settings
 - Mac: dates, sizes and numbers follow the language too
+- Linux: Return answers a question that has a checkbox; it used to tick the box, such as “Do this for all that follow”
 
 ## 0.3.0 – 2026-12-24
 

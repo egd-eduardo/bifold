@@ -71,7 +71,9 @@ scripts/package-linux.sh                       # .deb and .tar.gz in dist/
 bifold --self-test pictures                    # drives the real windows, in a temporary folder
 ```
 
-The self-test leaves small files in the Trash. With `BIFOLD_RCLONE=/path/to/rclone` it also connects to a server that runs only for the test. Without a screen, put `dbus-run-session -- xvfb-run -a` in front.
+The self-test leaves small files in the Trash. With `BIFOLD_RCLONE=/path/to/rclone` it also connects to a server that runs only for the test. Without a screen, put `dbus-run-session -- xvfb-run -a` in front. The server part needs an unlocked password store.
+
+`scripts/test-linux-keys.sh` drives the finished program with a real keyboard, on a screen of its own (needs `xvfb`, `openbox` and `xdotool`).
 
 For the other processor, for example Intel/AMD on ARM:
 

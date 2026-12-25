@@ -561,7 +561,7 @@ pub fn history() {
         v.extend(e.problems.iter().take(8).cloned());
         tell(&x.window, &e.title, &v.join("\n"));
     });
-    let x = ListWindow::new("History", &[("Time", 130, false), ("Operation", 420, false), ("Result", 240, false)], vec![("Clear History…", clear), ("Undo…", undo)], more);
+    let x = ListWindow::new("History", &[("Time", 160, false), ("Operation", 420, false), ("Result", 240, false)], vec![("Clear History…", clear), ("Undo…", undo)], more);
     fill(&x);
 }
 pub fn shortcuts() {

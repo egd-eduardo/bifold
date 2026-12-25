@@ -121,6 +121,20 @@ pub fn ask(owner: &gtk::Window, title: &str, message: &str, fields: Vec<Field>, 
             }
             Field::Check { label, on } => {
                 let c = gtk::CheckButton::builder().label(label).active(on).build();
+                // Return answers the question; the space bar ticks the box.
+                let keys = gtk::EventControllerKey::new();
+                keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+                let w = window.downgrade();
+                keys.connect_key_pressed(move |_, k, _, _| {
+                    if ![gdk::Key::Return, gdk::Key::KP_Enter, gdk::Key::ISO_Enter].contains(&k) {
+                        return glib::Propagation::Proceed;
+                    }
+                    if let Some(b) = w.upgrade().and_then(|w| w.default_widget()) {
+                        b.activate();
+                    }
+                    glib::Propagation::Stop
+                });
+                c.add_controller(keys);
                 grid.attach(&c, 0, i, 2, 1);
                 Input::Check(c)
             }
