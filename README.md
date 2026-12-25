@@ -25,9 +25,9 @@ Or [build it yourself](docs/building.md).
 
 ## Learn it in 4 minutes
 
-[![Watch the tutorial](docs/images/tutorial/video.jpg)](docs/video/bifold-tutorial.mp4)
+[![Watch the tutorial](docs/images/tutorial/video.jpg)](https://github.com/egd-eduardo/bifold/raw/main/docs/video/bifold-tutorial.mp4)
 
-[Watch the video](docs/video/bifold-tutorial.mp4) or [read the illustrated tutorial](docs/tutorial.md), for Mac, Windows and Linux.
+[Download the video](https://github.com/egd-eduardo/bifold/raw/main/docs/video/bifold-tutorial.mp4) (8 MB) or [read the illustrated tutorial](docs/tutorial.md), for Mac, Windows and Linux.
 
 ## What it does
 
