@@ -71,6 +71,32 @@ fn key(s: &str) {
     unsafe { SetKeyboardState([0u8; 256].as_ptr()) };
     settle();
 }
+/// Choose from the menu that opens next, with keys. A menu holds up its own
+/// thread, so this comes from another one. Tells whether the menu came and went.
+fn in_menu(keys: &'static [u16], shot: Option<PathBuf>) -> std::thread::JoinHandle<bool> {
+    std::thread::spawn(move || {
+        let nap = |ms| std::thread::sleep(Duration::from_millis(ms));
+        let menu = || {
+            let (h, mut owner) = (unsafe { FindWindowW(w("#32768").as_ptr(), std::ptr::null()) }, 0);
+            unsafe { GetWindowThreadProcessId(h, &mut owner) };
+            (owner == std::process::id() && unsafe { IsWindowVisible(h) } != 0).then_some(h)
+        };
+        let Some(h) = (0..100).find_map(|_| menu().or_else(|| { nap(40); None })) else { return false };
+        nap(300);
+        if let Some(p) = shot {
+            picture(&p, h);
+        }
+        for k in keys {
+            post(h, WM_KEYDOWN, *k as usize, 1);
+            nap(80);
+        }
+        let gone = (0..50).any(|_| menu().is_none() || { nap(40); false });
+        if !gone {
+            post(h, WM_CLOSE, 0, 0);
+        }
+        gone
+    })
+}
 fn cursor_on(p: &Panel, n: &str) -> bool {
     let ok = wait(|| p.listing.borrow().as_ref().is_some_and(|l| l.find(n).is_some()));
     let i = p.listing.borrow().as_ref().and_then(|l| l.find(n));
@@ -259,7 +285,9 @@ impl Test {
             f.press(0);
         });
         a.workspace(&Work::SaveAs);
-        a.workspace(&Work::Open("Plain".into()));
+        let menu = in_menu(&[VK_DOWN, VK_RETURN], self.shots.as_ref().map(|d| d.join("workspaces.png")));
+        key("ctrl+shift+o");
+        self.check("Ctrl+Shift+O opens the menu", menu.join().is_ok_and(|x| x));
         self.check("opening one brings its tabs", shows(p, &l) && a.now().shows(&before));
         a.workspace(&Work::Open("Second".into()));
         self.check("and the other, with its lock", shows(p, &l.join("Music")) && a.now().shows(&second) && p.tab().locked);

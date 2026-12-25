@@ -20,7 +20,8 @@ The reasons for this order are in [strategy](strategy.md).
 ## Next
 
 - [x] Undo and a history that last, also for replaced files
-- [ ] Try undo on real Windows and Linux
+- [x] Test undo and workspaces on real Windows
+- [ ] Test undo and workspaces on real Linux
 - [ ] Automatic builds and tests on GitHub
 - [x] French, German, Lithuanian, Portuguese, Spanish and Ukrainian
 - [ ] Windows: servers, dark mode, dragging out

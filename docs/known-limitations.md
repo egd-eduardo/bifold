@@ -37,8 +37,8 @@ The Linux app was tested on Debian 13 in a virtual machine on ARM, with X11 and 
 - A replaced file comes back only if it was kept: for 30 days, up to 5 GB in all, and not on network drives. On other drives, kept files are in a hidden folder `.bifold-kept`.
 - Undoing a copy moves the copies to the Trash. On a drive without a Trash they stay, and Bifold says so.
 - After an edit that keeps both size and time of a file, Bifold cannot see that the file changed.
-- Undo has run on macOS only. The Windows app compiles, the Linux app has only been type-checked on a Mac, and their look-up in the Recycle Bin and Trash is tested with sample folders, not yet on the real systems.
-- Workspaces have run on macOS only; the Windows app compiles and the Linux app has been type-checked. A workspace remembers folders, tabs, locks and the divider, not selections or filters. A folder that is gone opens the nearest one left.
+- Undo was tested on macOS and on Windows 11 for ARM. The Linux app has only been type-checked with it, and its look-up in the Trash is tested with sample folders.
+- Workspaces were tested on macOS and on Windows 11 for ARM; the Linux app has only been type-checked with them. A workspace remembers folders, tabs, locks and the divider, not selections or filters. A folder that is gone opens the nearest one left.
 - No directory tree or custom commands in the toolbar yet.
 
 ## Servers and cloud storage
