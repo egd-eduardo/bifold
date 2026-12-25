@@ -23,7 +23,7 @@ Or [build it yourself](docs/building.md).
 
 ![Bifold on Linux](docs/images/linux.png)
 
-## Learn it in 4 minutes
+## Learn it in 5 minutes
 
 [![Watch the tutorial](docs/images/tutorial/video.jpg)](https://youtu.be/AgUvlx-deho)
 

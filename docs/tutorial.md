@@ -2,9 +2,9 @@
 
 [![Watch the tutorial](images/tutorial/video.jpg)](https://youtu.be/AgUvlx-deho)
 
-**[Watch the video on YouTube](https://youtu.be/AgUvlx-deho)** (4 minutes, with captions), [download it](https://github.com/egd-eduardo/bifold/raw/main/docs/video/bifold-tutorial.mp4) (8 MB), or follow the same steps below. Mac, Windows and Linux work the same way; where a key differs, both are given. The narration is a synthetic voice.
+**[Watch the video on YouTube](https://youtu.be/AgUvlx-deho)** (5 minutes, with captions), [download it](https://github.com/egd-eduardo/bifold/raw/main/docs/video/bifold-tutorial.mp4) (10 MB), or follow the same steps below. Mac, Windows and Linux work the same way; where a key differs, both are given. The narration is a synthetic voice.
 
-[Install](#install) · [The window](#the-window) · [Move around](#move-around) · [Copy and move](#copy-and-move) · [View and edit](#view-and-edit) · [Tabs](#tabs) · [Archives](#archives) · [Find](#find-files) · [Synchronise](#compare-and-synchronise) · [Rename](#rename-many-files) · [Servers](#servers) · [Disk space](#what-fills-the-disk) · [Buttons](#arrange-the-buttons) · [All keys](#keys)
+[Install](#install) · [The window](#the-window) · [Move around](#move-around) · [Copy and move](#copy-and-move) · [Undo](#undo) · [View and edit](#view-and-edit) · [Tabs](#tabs) · [Workspaces](#workspaces) · [Archives](#archives) · [Find](#find-files) · [Synchronise](#compare-and-synchronise) · [Rename](#rename-many-files) · [Servers](#servers) · [Disk space](#what-fills-the-disk) · [Buttons](#arrange-the-buttons) · [Languages](#languages) · [All keys](#keys)
 
 ## Install
 
@@ -42,6 +42,16 @@ If a file with the same name is already there, Bifold asks. Tick the box to give
 
 ![The question before replacing a file](images/tutorial/conflict.jpg)
 
+## Undo
+
+Press **⌘Z** or **Ctrl+Z** to take back the last operation, also after closing Bifold and opening it again. It works for copying, moving, renaming, the Trash, new folders and files, extracting, creating archives, splitting and synchronising. **⇧⌘Z** or **Ctrl+Y** does it again.
+
+Bifold first says what it will do. A file you replaced comes back, nothing is overwritten, and what you changed since stays as it is. The history lists what you did, so you can undo something from earlier, too.
+
+Some things cannot be undone, such as a permanent delete, or changes on a server or inside an archive. Replaced files are kept for 30 days, 5 GB at most.
+
+![The question before undoing, and the history](images/tutorial/undo.jpg)
+
 ## View and edit
 
 **F3** shows what is in a file without opening another program, and never runs it. **F4** opens it in your editor.
@@ -53,6 +63,12 @@ If a file with the same name is already there, Bifold asks. Tick the box to give
 Each side can have several tabs: **⌘T** on a Mac, **Ctrl+T** on Windows and Linux. Lock one with **⌥⌘L** or **Ctrl+Shift+L**, and it keeps its folder and cannot be closed by accident. Other folders then open in a tab beside it.
 
 ![Tabs on Mac and Windows](images/tutorial/tabs.jpg)
+
+## Workspaces
+
+A workspace keeps both panels, with all their tabs, under one name, so you can make one for each project. Press **⌥⌘O** or **Ctrl+Shift+O** and choose **Save as Workspace…**. The same menu opens the others, and **Back to the Tabs Before** returns to what was open. A workspace changes only when you save it.
+
+![Choosing a workspace, and its folders](images/tutorial/workspaces.jpg)
 
 ## Archives
 
@@ -98,6 +114,12 @@ Right-click a bar and untick **Lock Buttons**. Drag buttons to a new place, or f
 
 ![The toolbar on Mac and Windows](images/tutorial/buttons.jpg)
 
+## Languages
+
+Bifold speaks English, French, German, Lithuanian, Portuguese, Spanish and Ukrainian. It follows the language of your computer; choose another in **Settings**, and it applies the next time Bifold opens. The translations were made with AI, so please [report](https://github.com/egd-eduardo/bifold/issues) anything that sounds wrong.
+
+![Bifold in German, French and Ukrainian](images/tutorial/languages.jpg)
+
 ## Keys
 
 **F1** shows all keys in the app.
@@ -117,6 +139,8 @@ Right-click a bar and untick **Lock Buttons**. Drag buttons to a new place, or f
 | Select an item, select all | Space, ⌘A | Space, Ctrl+A |
 | Select by pattern, deselect | Num +, Num − | Num +, Num − |
 | New, close, lock tab | ⌘T, ⌘W, ⌥⌘L | Ctrl+T, Ctrl+W, Ctrl+Shift+L |
+| Undo, redo | ⌘Z, ⇧⌘Z | Ctrl+Z, Ctrl+Y |
+| History | ⌥⌘Z | Ctrl+Shift+H |
 | Workspaces | ⌥⌘O | Ctrl+Shift+O |
 | Create, extract archive | ⌥F5, ⌥F9 | Alt+F5, Alt+F9 |
 | Find files | ⌘F | Ctrl+F |
