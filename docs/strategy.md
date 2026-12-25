@@ -25,7 +25,7 @@ Read in December 2026: product pages, manuals, public issue trackers and forums.
 
 | | Systems | Price | Undo | Brings back replaced files | History after closing | Servers |
 | --- | --- | --- | --- | --- | --- | --- |
-| **Bifold, next version** | macOS, Windows, Linux | Free, open source | **Yes, also after a restart** | **Yes** | **Yes** | macOS, Linux |
+| **Bifold 0.4** | macOS, Windows, Linux | Free, open source | **Yes, also after a restart** | **Yes** | **Yes** | macOS, Linux |
 | [Total Commander](https://www.ghisler.com/) 11.58 | Windows | €42 | Only in the rename tool ([forum](https://ghisler.ch/board/viewtopic.php?p=281192)) | – | Log file | FTP |
 | [Double Commander](https://github.com/doublecmd/doublecmd) | Windows, Linux, macOS | Free, open source | – | – | Log file | FTP, SFTP |
 | [Directory Opus](https://www.gpsoft.com.au/help/opus12/Documents/Logs.htm) | Windows | Paid | Yes, for the current session | Manual does not say | Log of 1,000 operations, not for undoing | |

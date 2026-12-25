@@ -6,7 +6,7 @@
 
 Bifold puts two folders next to each other and lets you do everything from the keyboard: F5 copies to the other side, F6 moves, F3 looks inside. If you know orthodox file managers, your fingers already know Bifold. If you don't, it still behaves like a Mac app.
 
-**Version 0.3** for macOS 13 or later on Apple silicon, and for Windows 10 (1809) or later and Linux with GTK 4.12 or newer, both on Intel/AMD and ARM. The Windows and Linux apps are new and do not have everything the Mac app has. See [known limitations](docs/known-limitations.md).
+**Version 0.4** for macOS 13 or later on Apple silicon, and for Windows 10 (1809) or later and Linux with GTK 4.12 or newer, both on Intel/AMD and ARM. The Windows and Linux apps are new and do not have everything the Mac app has. See [known limitations](docs/known-limitations.md).
 
 ## Install
 
@@ -31,9 +31,9 @@ Or [build it yourself](docs/building.md).
 
 ## What it does
 
-- **Undo that lasts** (next version): copies, moves, renames, extracted archives and synchronised folders can be undone, also after a restart. A file you replaced comes back. Bifold says first what will happen, never overwrites anything, and leaves alone what you changed since
+- **Undo that lasts**: copies, moves, renames, extracted archives and synchronised folders can be undone, also after a restart. A file you replaced comes back. Bifold says first what will happen, never overwrites anything, and leaves alone what you changed since
 - **Buttons you arrange**: right-click a bar, untick Lock Buttons, and drag
-- **Workspaces** (next version): keep both panels with all their tabs under a name, one for each project, and go back to what was open before
+- **Workspaces**: keep both panels with all their tabs under a name, one for each project, and go back to what was open before
 - **Two panels with tabs** that can be locked, breadcrumbs, type-to-jump, quick filter, favourites, and columns you choose
 - **Copy and move safely**: files are written under a temporary name and swapped in when complete. Pause, cancel, retry, keep both, replace if newer, verify after copying
 - **Archives as folders**: browse, create and edit ZIP, 7z and TAR (GZ, BZ2, XZ). Passwords for ZIP and 7z. Read RAR, CAB, ISO and more
