@@ -42,6 +42,10 @@ pub struct Settings {
     pub viewer: String,
     pub verify: bool,
     pub confirm_trash: bool,
+    /// For undoing what replaced them.
+    pub keep_replaced: bool,
+    /// How far these settings have followed the program.
+    pub revision: u32,
     pub columns: [i32; 3],
 }
 impl Default for Settings {
@@ -51,12 +55,19 @@ impl Default for Settings {
             left: PanelState::default(), right: PanelState::default(), split: 0.5, window: None, maximised: false,
             show_hidden: false, show_toolbar: true, show_centre: true, toolbar: own(command::TOOLBAR), centre: own(command::CENTRE), lock_bars: true,
             favourites: vec![], shortcuts: HashMap::new(), language: String::new(), editor: "notepad.exe".into(), viewer: String::new(),
-            verify: false, confirm_trash: true, columns: [260, 90, 130],
+            verify: false, confirm_trash: true, keep_replaced: true, revision: 0, columns: [260, 90, 130],
         }
     }
 }
 thread_local! { static NOW: RefCell<Settings> = RefCell::default(); }
 
+/// What was done is remembered beside the settings.
+pub fn start_history() {
+    let dir = file().with_file_name("history");
+    if let Err(e) = bifold_core::history::configure(&dir, with(|s| s.keep_replaced)) {
+        eprintln!("history: {e}");
+    }
+}
 pub fn file() -> PathBuf {
     if let Some(p) = std::env::var_os("BIFOLD_SETTINGS") {
         return p.into();
@@ -70,6 +81,13 @@ pub fn file() -> PathBuf {
 pub fn load() {
     // A damaged value falls back to the standard; the store keeps the old file.
     NOW.set(serde_json::from_value(store::load(&file())).unwrap_or_default());
+    NOW.with_borrow_mut(|s| {
+        // The button for undoing came later than some people's toolbar.
+        if s.revision < 1 && !s.toolbar.iter().any(|b| b == "undo") && let Some(i) = s.toolbar.iter().position(|b| b == "operations") {
+            s.toolbar.insert(i, "undo".into());
+        }
+        s.revision = 1;
+    });
     let own = std::env::var("BIFOLD_LANGUAGE").unwrap_or_else(|_| with(|s| s.language.clone()));
     if own.is_empty() { i18n::choose(system_languages()) } else { i18n::choose([own]) }
 }

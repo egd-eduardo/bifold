@@ -46,8 +46,9 @@ void bf_job_resume(uint64_t job);
 void bf_job_cancel(uint64_t job);
 void bf_job_answer(uint64_t job, const char *answer);
 
-/* Moves one item to the Trash; returns NULL or a malloc'ed error message. */
-typedef char *(*BfTrash)(const char *path);
+/* Moves one item to the Trash; returns NULL or a malloc'ed error message.
+ * If known, *place becomes the malloc'ed path of the item in the Trash. */
+typedef char *(*BfTrash)(const char *path, char **place);
 void bf_set_trash(BfTrash trash);
 
 /* Not thread-safe: use each handle from one thread at a time. */

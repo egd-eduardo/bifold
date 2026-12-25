@@ -262,6 +262,12 @@ impl Test {
         next(|f| f.press(1));
         key("f5");
         self.check("Replace replaces", read(r.join("Notes.txt")) == "hello\n");
+        self.next_shot("undo", |f| f.press(0));
+        key("ctrl+z");
+        self.check("Undo brings the replaced file back", read(r.join("Notes.txt")) == "a different note");
+        next(|f| f.press(0));
+        key("ctrl+y");
+        self.check("and Redo the new one", read(r.join("Notes.txt")) == "hello\n");
         let to = r.join("under another name.txt").display().to_string();
         next(move |f| {
             f.set(0, &to);
@@ -304,6 +310,16 @@ impl Test {
         next(|f| f.press(0));
         key("f8");
         self.check("F8 moves to the Trash", !l.join("bifold-self-test.txt").exists());
+        next(|f| f.press(0));
+        key("ctrl+z");
+        self.check("Undo takes it out of the Trash", read(l.join("bifold-self-test.txt")) == "for the Trash");
+        tools::history();
+        let x = tools::OPEN.with_borrow(|o| o.last().cloned()).expect("the history");
+        self.check("the history lists what was done", x.rows().len() > 8 && x.rows()[1][2] == "Undone");
+        x.select(0);
+        next(|f| f.press(1));
+        x.press(1);
+        x.close();
         let held = l.join("held.txt");
         write(&held, "nobody may read this");
         let _ = fs::set_permissions(&held, fs::Permissions::from_mode(0o000));

@@ -101,7 +101,8 @@ final class SettingsWindow: ToolWindow, NSTableViewDelegate {
     private func files() -> NSView {
         form([
             (tr("When an item exists:"), choice([("ask", tr("Ask")), ("replace", tr("Replace")), ("replace_older", tr("Replace if newer")), ("keep_both", tr("Keep both")), ("skip", tr("Skip"))], \.conflict)),
-            (tr("Copying:"), toggle(tr("Verify every copy by reading it back"), \.verifyCopies)), (tr("Deleting:"), toggle(tr("Ask before moving items to the Trash"), \.confirmTrash)),
+            (tr("Copying:"), toggle(tr("Verify every copy by reading it back"), \.verifyCopies)), (tr("Undoing:"), toggle(tr("Keep replaced files for 30 days, 5 GB at most"), \.keepReplaced)),
+            (tr("Deleting:"), toggle(tr("Ask before moving items to the Trash"), \.confirmTrash)),
             ("", label(tr("Permanent deletion always asks."), size: 11, color: .secondaryLabelColor)),
             (tr("New archives:"), choice(PackSheet.formats.map { ($0.0, $0.1) }, \.archiveFormat)), (tr("Compression:"), number([(0, tr("None (store)")), (1, tr("Fastest")), (6, tr("Normal")), (9, tr("Smallest"))], \.archiveLevel)),
         ])

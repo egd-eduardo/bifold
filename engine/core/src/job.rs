@@ -2,6 +2,7 @@
 
 use crate::error::{Error, Result};
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -84,6 +85,11 @@ pub struct JobCtl {
     meter: Mutex<Meter>,
     sink: Arc<Sink>,
     interactive: bool,
+    /// Not for the history, such as filling a temporary folder.
+    pub(crate) unrecorded: bool,
+    pub(crate) journal: Mutex<Option<crate::history::Journal>>,
+    /// The history has this work already.
+    pub(crate) recorded: AtomicBool,
 }
 
 impl JobCtl {
@@ -95,11 +101,19 @@ impl JobCtl {
             meter: Mutex::new(Meter { p: Progress::default(), last_emit: now, mark: now, mark_bytes: 0, rate: 0.0 }),
             sink: Arc::new(sink),
             interactive: true,
+            unrecorded: false,
+            journal: Mutex::new(None),
+            recorded: AtomicBool::new(false),
         }
     }
     /// A controller nobody listens to; every question is answered with "skip".
     pub fn silent() -> Self {
         Self { interactive: false, ..Self::new(|_| {}) }
+    }
+
+    pub(crate) fn unrecorded(mut self) -> Self {
+        self.unrecorded = true;
+        self
     }
 
     pub fn pause(&self) {

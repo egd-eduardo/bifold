@@ -1,6 +1,6 @@
 //! The main window, and what every command does.
 
-use bifold_core::{i18n, t};
+use bifold_core::{history, i18n, t};
 use crate::bar::{Bar, DRAG_DIVIDER};
 use crate::command::{ALL, Command, Key, MENUS};
 use crate::form::{self, Answer, Field, check, choice, confirm, tell, text};
@@ -83,6 +83,7 @@ impl Handler for Root {
 
 pub fn start() {
     platform::set_trasher(Box::new(recycle));
+    settings::start_history();
     let s = settings::get();
     let h = open(Rc::new(Root), "Bifold", WS_OVERLAPPEDWINDOW, WS_EX_ACCEPTFILES, null_mut(), (1180, 720));
     let run = |c| app().run(c);
@@ -120,7 +121,7 @@ fn position(c: Command) -> usize {
     ALL.iter().position(|x| *x == c).unwrap_or(0)
 }
 /// Move something to the Recycle Bin, and never delete it for good instead.
-fn recycle(p: &Path) -> Result<()> {
+fn recycle(p: &Path) -> Result<Option<PathBuf>> {
     let root = p.ancestors().last().unwrap_or(p);
     if unsafe { GetDriveTypeW(wide_path(root).as_ptr()) } != 3 {
         return Err(Error::new(Kind::Unsupported, "This drive has no Recycle Bin. Use Shift+Delete to delete permanently").at(p));
@@ -143,7 +144,8 @@ fn recycle(p: &Path) -> Result<()> {
             return Err(Error::new(Kind::Io, "It could not be moved to the Recycle Bin. It may be in use").at(p));
         }
     }
-    Ok(())
+    // Where it went is looked up when it is needed.
+    Ok(None)
 }
 pub fn windows_dir() -> PathBuf {
     std::env::var_os("SystemRoot").map_or_else(|| r"C:\Windows".into(), PathBuf::from)
@@ -545,6 +547,10 @@ impl App {
             Duplicates => if packed { self.on_disk() } else { tools::duplicates(at.path) },
             Usage => if packed { self.on_disk() } else { tools::usage(at.path) },
             Operations => tools::history(),
+            Undo | Redo => match history::next(c == Redo) {
+                Some(e) => self.undo(h, &e, || {}),
+                None => tell(h, if c == Undo { "There is nothing to undo" } else { "There is nothing to redo" }, ""),
+            },
             Settings => self.settings(),
             Shortcuts => tools::shortcuts(),
             Website => { shell("open", "https://github.com/egd-eduardo/bifold", "", &home()); },
@@ -586,6 +592,23 @@ impl App {
         });
     }
 
+    /// Say what will happen, and do it if the person agrees.
+    pub fn undo(&self, owner: HWND, e: &history::Shown, done: impl FnOnce() + 'static) {
+        let id = e.id;
+        let lines = match history::preview(id) {
+            Ok(v) => v,
+            Err(e) => return tell(owner, "This cannot be undone", &e.to_string()),
+        };
+        let what = [crate::format::date(e.time)].into_iter().chain(lines.iter().map(|l| format!("•  {l}"))).collect::<Vec<_>>().join("\n");
+        let what = format!("{what}\n\n{}", i18n::tr("Nothing is overwritten or deleted for good. What has changed since stays as it is."));
+        if confirm(owner, &e.undo_title, &what, if e.is_undo { "Redo" } else { "Undo" }) {
+            self.job(&e.undo_title, move |c| history::undo(c, id), move |r| {
+                finished("Not everything could be undone", r);
+                done();
+            });
+        }
+    }
+
     pub fn open_item(&self, p: &Panel) {
         let l = p.at();
         let Some(r) = p.row() else { return p.up() };
@@ -613,7 +636,7 @@ impl App {
         let x = Extract { archive: l.path.clone(), items: vec![child(l, name).inner.unwrap_or_default()], base, dest: dir.path().into(), password: password(&l.path), allow_huge: false };
         let file = dir.path().join(name);
         self.temp.borrow_mut().push(dir);
-        self.job(&t!("Open “{}”", name), move |c| archive::extract(c, &x, &Options::default()), move |r| match r {
+        self.job(&t!("Open “{}”", name), move |c| archive::extract(c, &x, &Options { private: true, ..Options::default() }), move |r| match r {
             Ok(_) if file.exists() => {
                 // Changes to this copy would be lost, so it cannot be changed.
                 if let Ok(m) = file.metadata() {
@@ -916,6 +939,7 @@ impl App {
         let f = vec![
             text("Editor (F4):", &s.editor), text("Viewer (F3):", &s.viewer), check("Show hidden files", s.show_hidden), check("Show the toolbar", s.show_toolbar), check("Show the buttons between the panels", s.show_centre),
             check("Ask before moving items to the Recycle Bin", s.confirm_trash), check("Verify copies by reading them again", s.verify),
+            check("Keep replaced files for 30 days, 5 GB at most", s.keep_replaced),
             Field::Choice { label: i18n::tr("Language:"), items: [i18n::tr("The computer’s")].into_iter().chain(i18n::LANGUAGES.iter().map(|l| l.name)).map(String::from).collect(), at: i18n::LANGUAGES.iter().position(|l| l.code == s.language).map_or(0, |i| i + 1) },
         ];
         let note = t!("Leave the viewer empty to use Bifold’s own. Keys can be changed in the file\n{}", settings::file().display());
@@ -923,9 +947,10 @@ impl App {
         let Some(a) = form::ask(self.window.get(), "Settings", &note, f, &["Save", "Cancel"]) else { return };
         settings::update(|s| {
             (s.editor, s.viewer) = (a.text(0).into(), a.text(1).into());
-            (s.show_hidden, s.show_toolbar, s.show_centre, s.confirm_trash, s.verify) = (a.on(2), a.on(3), a.on(4), a.on(5), a.on(6));
-            s.language = a.at(7).checked_sub(1).map_or("", |i| i18n::LANGUAGES[i].code).into();
+            (s.show_hidden, s.show_toolbar, s.show_centre, s.confirm_trash, s.verify, s.keep_replaced) = (a.on(2), a.on(3), a.on(4), a.on(5), a.on(6), a.on(7));
+            s.language = a.at(8).checked_sub(1).map_or("", |i| i18n::LANGUAGES[i].code).into();
         });
+        settings::start_history();
         self.layout();
         self.refresh();
         if settings::with(|s| s.language != was) {

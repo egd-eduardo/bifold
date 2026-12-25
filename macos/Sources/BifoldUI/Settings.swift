@@ -54,6 +54,10 @@ struct Settings: Codable, Equatable {
     var confirmTrash = true
     var conflict = "ask"
     var verifyCopies = false
+    /// For undoing what replaced them.
+    var keepReplaced = true
+    /// How far these settings have followed the program.
+    var revision = 0
     var openArchives = true
     var archiveFormat = "zip"
     var archiveLevel = 6
@@ -97,13 +101,22 @@ public final class Store {
         var s = fromJSON(Settings.self, all) ?? Settings()
         for c in Settings().columns where !s.columns.contains(where: { $0.id == c.id }) { s.columns.append(c) }
         s.columns.removeAll { Column.titles[$0.id] == nil }
+        // The button for undoing came later than some people's toolbar.
+        if s.revision < 1, !s.toolbar.contains("undo"), let i = s.toolbar.firstIndex(of: "operations") { s.toolbar.insert("undo", at: i) }
+        s.revision = 1
         return s
     }
 
+    /// What was done is remembered beside the settings.
+    func startHistory() {
+        let dir = (Self.file as NSString).deletingLastPathComponent + "/history"
+        do { try Engine.call("configure_history", ["dir": dir, "keep": value.keepReplaced]) } catch { NSLog("Bifold: there is no history: \(error.localizedDescription)") }
+    }
     func update(notify: Bool = true, _ f: (inout Settings) -> Void) {
         let old = value
         f(&value)
         guard value != old else { return }
+        if value.keepReplaced != old.keepReplaced { startHistory() }
         if notify { NotificationCenter.default.post(name: Self.changed, object: nil) }
         guard !saving else { return }
         saving = true

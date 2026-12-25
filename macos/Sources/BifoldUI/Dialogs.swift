@@ -194,6 +194,7 @@ final class TextTable: NSScrollView, NSTableViewDataSource, NSTableViewDelegate 
     var color: (Int, Int) -> NSColor = { _, _ in .labelColor }
     var custom: (Int, Int) -> NSView? = { _, _ in nil }
     var open: (Int) -> Void = { _ in }
+    var selected: () -> Void = {}
 
     convenience init(_ columns: [TextColumn]) {
         self.init(frame: .zero)
@@ -220,6 +221,7 @@ final class TextTable: NSScrollView, NSTableViewDataSource, NSTableViewDelegate 
     private var right: Set<Int> = []
     @objc private func opened() { if table.clickedRow >= 0 { open(table.clickedRow) } }
     func numberOfRows(in _: NSTableView) -> Int { rows }
+    func tableViewSelectionDidChange(_: Notification) { selected() }
     func tableView(_ t: NSTableView, viewFor c: NSTableColumn?, row: Int) -> NSView? {
         guard let c, let i = Int(c.identifier.rawValue) else { return nil }
         if let v = custom(row, i) { return v }

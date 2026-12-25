@@ -12,12 +12,11 @@ final class Operation {
     init(_ t: String) { title = t }
 }
 
-/// Runs file operations, shows their progress and remembers how they ended.
+/// Runs file operations and shows their progress. The engine remembers how they ended.
 @MainActor
 final class OperationManager {
     static let shared = OperationManager()
     private(set) var active: [Operation] = []
-    private(set) var history: [Operation] = []
     let strip = stack([], .vertical, spacing: 1)
     var historyChanged: () -> Void = {}
     private var questions: [(Operation, Job.Question)] = []
@@ -34,7 +33,7 @@ final class OperationManager {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { MainActor.assumeIsolated {
             if o.outcome == nil { self.reveal(o) }
         } }
-        let job = Job(op, args) { [weak self] r in self?.finish(o, r, window, retry, then) }
+        let job = Job(op, args.merging(["title": title]) { a, _ in a }) { [weak self] r in self?.finish(o, r, window, retry, then) }
         o.job = job
         job.onProgress = { p in
             o.progress = p
@@ -71,8 +70,6 @@ final class OperationManager {
             o.errors = [e]
             if retry?(e) == true { return }
         }
-        history.insert(o, at: 0)
-        if history.count > 200 { history.removeLast() }
         historyChanged()
         then(value)
         if case .failure(let e) = r, e.kind != "cancelled" {
@@ -177,33 +174,105 @@ final class OperationRow: NSView {
     }()
 }
 
+/// Something that was done, as the engine remembers it.
+struct Past {
+    let id: UInt64, time: Int64, title: String, undoTitle: String, result: String, problems: [String], from: String, to: String
+    let kept: Int64, canUndo: Bool, undone: Bool, isUndo: Bool
+    init?(_ any: Any) {
+        guard let d = any as? JSON, let n = d["id"] as? NSNumber else { return nil }
+        func s(_ k: String) -> String { d[k] as? String ?? "" }
+        func b(_ k: String) -> Bool { d[k] as? Bool ?? false }
+        (id, time, kept) = (n.uint64Value, (d["time"] as? NSNumber)?.int64Value ?? 0, (d["kept"] as? NSNumber)?.int64Value ?? 0)
+        (title, undoTitle, result, from, to) = (s("title"), s("undo_title"), s("result"), s("from"), s("to"))
+        (canUndo, undone, isUndo, problems) = (b("can_undo"), b("undone"), b("is_undo"), d["problems"] as? [String] ?? [])
+    }
+    static func all() -> [Past] { ((try? Engine.call("history")) as? [Any] ?? []).compactMap(Past.init) }
+    static func next(redo: Bool) -> Past? { (try? Engine.call("next_undo", ["redo": redo])).flatMap(Past.init) }
+
+    /// Says what will happen, and does it if the person agrees.
+    @MainActor static func undo(_ e: Past, on window: NSWindow, _ main: MainWindow?) {
+        do {
+            let lines = (try Engine.call("preview_undo", ["id": e.id])) as? [String] ?? []
+            let text = ([date(e.time)] + lines.map { "• \($0)" }).joined(separator: "\n") + "\n\n" + tr("Nothing is overwritten or deleted for good. What has changed since stays as it is.")
+            Sheet.show(on: window, e.undoTitle, text, buttons: [e.isUndo ? tr("Redo") : tr("Undo"), tr("Cancel")], symbol: e.isUndo ? "arrow.uturn.forward" : "arrow.uturn.backward") {
+                guard $0 == 0 else { return }
+                OperationManager.shared.run(e.undoTitle, "undo", ["id": e.id], window: window, retry: nil) { _ in main?.refresh() }
+            }
+        } catch { Sheet.error(on: window, tr("This cannot be undone"), error) }
+    }
+}
+
 @MainActor
 final class HistoryWindow: ToolWindow {
     private static var shared: HistoryWindow?
-    private let table = TextTable([.init(title: tr("Started"), width: 150), .init(title: tr("Operation"), width: 300), .init(title: tr("Result"), width: 180)])
-    private let details = label(tr("Select an operation to see its problems."), size: 12, color: .secondaryLabelColor, wrap: true)
-    static func show() {
-        if shared == nil { shared = HistoryWindow() }
-        shared?.present()
+    private let table = TextTable([.init(title: tr("Started"), width: 150), .init(title: tr("Operation"), width: 330), .init(title: tr("Result"), width: 180)])
+    private let details = label("", size: 12, color: .secondaryLabelColor, wrap: true)
+    private(set) var list: [Past] = []
+    private weak var main: MainWindow?
+    private(set) lazy var undo = ActionButton(tr("Undo…")) { [weak self] in
+        guard let self, let e = chosen else { return }
+        Past.undo(e, on: window, main)
     }
-    private init() {
-        let v = stack([table, details], .vertical, spacing: 12)
-        super.init(tr("Operation History"), size: .init(width: 700, height: 380), content: v)
-        table.widthAnchor.constraint(equalTo: v.widthAnchor).isActive = true
-        let m = OperationManager.shared
-        table.text = { r, c in
-            let o = m.history[r]
-            return [date(Int64(o.started.timeIntervalSince1970)), o.title, o.outcome ?? ""][c]
+    private(set) lazy var clear = ActionButton(tr("Clear History…")) { [weak self] in
+        guard let self else { return }
+        Sheet.show(on: window, tr("Clear the history?"), tr("Your files stay as they are, but nothing done so far can be undone any more. Replaced files that were kept are deleted."), buttons: [tr("Clear"), tr("Cancel")]) {
+            guard $0 == 0 else { return }
+            _ = try? Engine.call("clear_history")
+            self.reload()
         }
-        table.color = { r, c in c == 2 && !m.history[r].errors.isEmpty ? .systemOrange : .labelColor }
-        table.table.target = self
-        table.table.action = #selector(picked)
-        m.historyChanged = { [weak self] in self?.table.rows = m.history.count }
-        m.historyChanged()
     }
-    @objc private func picked() {
-        guard let o = OperationManager.shared.history[safe: table.table.selectedRow] else { return }
-        details.stringValue = o.errors.isEmpty ? tr("No problems.") : o.errors.prefix(20).map { "\($0.path ?? ""): \($0.message)" }.joined(separator: "\n")
+    var chosen: Past? { list[safe: table.table.selectedRow] }
+    @discardableResult static func show(_ main: MainWindow? = nil) -> HistoryWindow {
+        let w = shared ?? HistoryWindow(main)
+        shared = w
+        w.present()
+        return w
+    }
+    private init(_ m: MainWindow?) {
+        main = m
+        let line = stack([details], spacing: 10, align: .top)
+        let v = stack([table, line], .vertical, spacing: 12)
+        super.init(tr("Operation History"), size: .init(width: 740, height: 420), content: v)
+        for x in [table, line] as [NSView] { x.widthAnchor.constraint(equalTo: v.widthAnchor).isActive = true }
+        for b in [clear, undo] { line.addArrangedSubview(b); b.setContentCompressionResistancePriority(.required, for: .horizontal) }
+        details.setContentHuggingPriority(.init(1), for: .horizontal)
+        table.text = { [weak self] r, c in
+            guard let e = self?.list[safe: r] else { return "" }
+            return [date(e.time), e.title, e.result][c]
+        }
+        table.color = { [weak self] r, c in
+            guard let e = self?.list[safe: r] else { return .labelColor }
+            return e.undone ? .secondaryLabelColor : c == 2 && !e.problems.isEmpty ? .systemOrange : .labelColor
+        }
+        table.open = { [weak self] _ in if self?.undo.isEnabled == true { self?.undo.run() } }
+        table.table.allowsMultipleSelection = false
+        table.selected = { [weak self] in self?.picked() }
+        OperationManager.shared.historyChanged = { [weak self] in self?.reload() }
+        reload()
+    }
+    func select(_ i: Int) { table.table.selectRowIndexes([i], byExtendingSelection: false) }
+    private func reload() {
+        let id = chosen?.id
+        list = Past.all()
+        table.rows = list.count
+        if let i = list.firstIndex(where: { $0.id == id }) { select(i) }
+        picked()
+    }
+    private func picked() {
+        clear.isEnabled = !list.isEmpty
+        undo.isEnabled = chosen?.canUndo ?? false
+        undo.title = chosen?.isUndo == true ? tr("Redo…") : tr("Undo…")
+        guard let e = chosen else {
+            let kept = list.reduce(0) { $0 + $1.kept }
+            details.stringValue = tr("Select an operation to see more about it.") + (kept > 0 ? "\n" + tr("Replaced files kept for undoing: {}", bytes(kept)) : "")
+            return
+        }
+        var s: [String] = []
+        if !e.from.isEmpty { s.append(tr("From: {}", e.from)) }
+        if !e.to.isEmpty { s.append(tr("To: {}", e.to)) }
+        if e.kept > 0 { s.append(tr("Replaced files kept for undoing: {}", bytes(e.kept))) }
+        if !e.canUndo, !e.undone { s.append(tr("This cannot be undone")) }
+        details.stringValue = (s + e.problems.prefix(8)).joined(separator: "\n")
     }
     override func closing() {
         OperationManager.shared.historyChanged = {}

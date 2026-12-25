@@ -12,6 +12,7 @@
 
 use crate::t;
 use crate::error::{At, Error, Kind, Result};
+use crate::history::{self, What};
 use crate::job::{Action, JobCtl, Question};
 use crate::remote::{self, is_remote};
 use crate::platform::{self, rename_noreplace, same_file};
@@ -46,9 +47,11 @@ pub struct Options {
     pub verify: bool,
     /// Skip items that fail instead of asking (for unattended work).
     pub skip_errors: bool,
+    /// Leave this out of the history, for example a copy made only to look at it.
+    pub private: bool,
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Report {
     pub done: u64,
     pub skipped: u64,
@@ -289,7 +292,7 @@ impl<'a> Run<'a> {
     }
 
     /// Returns true when everything below `src` was transferred.
-    fn transfer(&mut self, src: &Path, dst: &Path, moving: bool) -> Result<bool> {
+    pub(crate) fn transfer(&mut self, src: &Path, dst: &Path, moving: bool) -> Result<bool> {
         let complete = self.guarded(src, dst, |s| {
             let meta = fs::symlink_metadata(src).at(src)?;
             s.ctl.current(&lossy(src));
@@ -314,6 +317,7 @@ impl<'a> Run<'a> {
         }
         match rename_noreplace(src, dst) {
             Ok(()) => {
+                self.ctl.moved(src, dst);
                 self.report.done += 1;
                 self.ctl.tick(1, meta.len());
                 Ok(Some(true))
@@ -333,8 +337,9 @@ impl<'a> Run<'a> {
                         self.report.skipped += 1;
                         Ok(Some(false))
                     }
-                    Decision::Replace => match fs::rename(src, dst) {
+                    Decision::Replace => match self.replace(src, dst) {
                         Ok(()) => {
+                            self.ctl.moved(src, dst);
                             self.report.done += 1;
                             self.ctl.tick(1, meta.len());
                             Ok(Some(true))
@@ -347,6 +352,12 @@ impl<'a> Run<'a> {
             }
             Err(e) => Err(Error::from(e).at(src)),
         }
+    }
+
+    /// Put `new` in the place of `old`, which the history may keep.
+    fn replace(&self, new: &Path, old: &Path) -> io::Result<()> {
+        self.ctl.keep(old);
+        fs::rename(new, old).inspect_err(|_| self.ctl.not_replaced())
     }
 
     fn transfer_dir(&mut self, src: &Path, dst: &Path, moving: bool) -> Result<bool> {
@@ -376,7 +387,12 @@ impl<'a> Run<'a> {
             }
         }
         if moving && complete {
-            complete = self.guarded(src, &dst, |_| fs::remove_dir(src).at(src))?.is_some();
+            complete = self.guarded(src, &dst, |s| {
+                let mode = fs::symlink_metadata(src).map_or(0, |m| platform::mode(&m));
+                fs::remove_dir(src).at(src)?;
+                s.ctl.emptied(src, mode);
+                Ok(())
+            })?.is_some();
         }
         self.report.done += 1;
         self.ctl.tick(1, 0);
@@ -392,10 +408,14 @@ impl<'a> Run<'a> {
         if same_file(src, dst) {
             let p = free_name(dst, true);
             fs::create_dir(&p).at(&p)?;
+            self.ctl.made(&p);
             return Ok(Some((p, true)));
         }
         match fs::create_dir(dst) {
-            Ok(()) => Ok(Some((dst.into(), true))),
+            Ok(()) => {
+                self.ctl.made(dst);
+                Ok(Some((dst.into(), true)))
+            }
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
                 // Deliberately not following links: merging through one would
                 // write somewhere the user never saw.
@@ -406,6 +426,7 @@ impl<'a> Run<'a> {
                 match self.decide(src, &sm, dst)? {
                     Decision::Rename(p) => {
                         fs::create_dir(&p).at(&p)?;
+                        self.ctl.made(&p);
                         Ok(Some((p, true)))
                     }
                     _ => {
@@ -436,7 +457,12 @@ impl<'a> Run<'a> {
         } else {
             self.copy_data(src, meta, tmp.path(), &target)?;
         }
-        while let Err(e) = tmp.persist(&target, replace) {
+        loop {
+            if replace && exists(&target) {
+                self.ctl.keep(&target);
+            }
+            let Err(e) = tmp.persist(&target, replace) else { break };
+            self.ctl.not_replaced();
             if e.kind() != io::ErrorKind::AlreadyExists {
                 return Err(Error::from(e).at(&target));
             }
@@ -445,6 +471,7 @@ impl<'a> Run<'a> {
                 return Ok(false);
             }
         }
+        self.ctl.wrote(&target);
         self.report.done += 1;
         self.ctl.tick(1, 0);
         if moving {
@@ -531,7 +558,7 @@ impl<'a> Run<'a> {
     }
 
     /// Delete the originals of files copied to another volume.
-    fn release_sources(&mut self) -> Result<bool> {
+    pub(crate) fn release_sources(&mut self) -> Result<bool> {
         let batch = std::mem::take(&mut self.pending);
         // Flushing the drive cache once covers every write before it.
         if let Some(last) = batch.iter().rev().find(|m| m.meta.is_file()) {
@@ -541,12 +568,14 @@ impl<'a> Run<'a> {
         for m in batch {
             let (src, dst) = (m.src.clone(), m.dst.clone());
             all &= self
-                .guarded(&src, &dst, |_| {
+                .guarded(&src, &dst, |s| {
                     let now = fs::symlink_metadata(&m.src).at(&m.src)?;
                     if now.len() != m.meta.len() || now.modified().ok() != m.meta.modified().ok() {
                         return Err(Error::new(Kind::Unsafe, "The original changed while it was being moved, so it was kept").at(&m.src));
                     }
-                    fs::remove_file(&m.src).at(&m.src)
+                    fs::remove_file(&m.src).at(&m.src)?;
+                    s.ctl.released(&m.src, &m.dst);
+                    Ok(())
                 })?
                 .is_some();
         }
@@ -667,13 +696,13 @@ pub(crate) fn run_transfer(ctl: &JobCtl, pairs: &[(PathBuf, PathBuf)], opts: &Op
     Ok(run.report)
 }
 #[cfg(unix)]
-fn same_volume(src: &Path, dst: &Path) -> bool {
+pub(crate) fn same_volume(src: &Path, dst: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
     let dev = |p: &Path| fs::symlink_metadata(p).ok().map(|m| m.dev());
     dev(src).is_some() && dev(src) == dst.parent().and_then(dev)
 }
 #[cfg(not(unix))]
-fn same_volume(src: &Path, dst: &Path) -> bool {
+pub(crate) fn same_volume(src: &Path, dst: &Path) -> bool {
     let root = |p: &Path| p.components().next().map(|c| c.as_os_str().to_ascii_lowercase());
     root(src) == root(dst)
 }
@@ -686,23 +715,39 @@ fn pairs_into(sources: &[PathBuf], dest_dir: &Path) -> Result<Vec<(PathBuf, Path
 }
 
 pub fn copy(ctl: &JobCtl, sources: &[PathBuf], dest_dir: &Path, opts: &Options) -> Result<Report> {
-    run_transfer(ctl, &pairs_into(sources, dest_dir)?, opts, false)
+    recorded(ctl, &pairs_into(sources, dest_dir)?, opts, false)
 }
 pub fn move_items(ctl: &JobCtl, sources: &[PathBuf], dest_dir: &Path, opts: &Options) -> Result<Report> {
     sources.iter().try_for_each(|s| guard_destructive(s))?;
-    run_transfer(ctl, &pairs_into(sources, dest_dir)?, opts, true)
+    recorded(ctl, &pairs_into(sources, dest_dir)?, opts, true)
 }
 /// Copy or move each source to an exact new path (rename on the way, sync).
 pub fn transfer_to(ctl: &JobCtl, pairs: &[(PathBuf, PathBuf)], opts: &Options, moving: bool) -> Result<Report> {
     if moving {
         pairs.iter().try_for_each(|(s, _)| guard_destructive(s))?;
     }
-    for (_, d) in pairs {
-        if let Some(p) = d.parent().filter(|_| !is_remote(d)) {
-            fs::create_dir_all(p).at(p)?;
+    recorded(ctl, pairs, opts, moving)
+}
+/// A transfer that people asked for, as opposed to a part of something else.
+fn recorded(ctl: &JobCtl, pairs: &[(PathBuf, PathBuf)], opts: &Options, moving: bool) -> Result<Report> {
+    let work = || {
+        for (_, d) in pairs {
+            if let Some(p) = d.parent().filter(|_| !is_remote(d)) {
+                history::make_dirs(ctl, p)?;
+            }
         }
+        run_transfer(ctl, pairs, opts, moving)
+    };
+    if opts.private {
+        return work();
     }
-    run_transfer(ctl, pairs, opts, moving)
+    let entry = || {
+        let sources: Vec<&Path> = pairs.iter().map(|(s, _)| s.as_path()).collect();
+        let mut e = history::describe(if moving { What::Move } else { What::Copy }, &sources, pairs.first().and_then(|(_, d)| d.parent()));
+        e.far = pairs.iter().any(|(s, d)| is_remote(s) || is_remote(d));
+        e
+    };
+    history::record(ctl, entry, work, |r| Some(r))
 }
 
 /// Refuse to delete or move a volume, the home folder or a top-level system folder.
@@ -736,12 +781,23 @@ pub fn delete(ctl: &JobCtl, paths: &[PathBuf], permanent: bool, opts: &Options) 
         return if permanent && paths.iter().all(|p| is_remote(p)) { remote::delete(ctl, paths, opts) } else { Err(Error::invalid("Items on a server can only be deleted permanently")) };
     }
     paths.iter().try_for_each(|p| guard_destructive(p))?;
+    let entry = || history::describe(if permanent { What::Delete } else { What::Trash }, &paths.iter().map(PathBuf::as_path).collect::<Vec<_>>(), None);
+    history::record(ctl, entry, || delete_local(ctl, paths, permanent, opts), |r| Some(r))
+}
+fn delete_local(ctl: &JobCtl, paths: &[PathBuf], permanent: bool, opts: &Options) -> Result<Report> {
     ctl.totals(paths.len() as u64, 0);
     ctl.phase(if permanent { "Deleting" } else { "Moving to Trash" });
     let mut run = Run::new(ctl, opts);
     for p in paths {
         ctl.current(&lossy(p));
-        let ok = run.guarded(p, p, |s| if permanent { remove_tree(s.ctl, p) } else { platform::trash(p) })?;
+        let ok = run.guarded(p, p, |s| {
+            if permanent {
+                return remove_tree(s.ctl, p);
+            }
+            let at = platform::trash(p)?;
+            s.ctl.trashed(p, at);
+            Ok(())
+        })?;
         if ok.is_some() {
             run.report.done += 1;
         }
@@ -783,7 +839,12 @@ pub fn rename(path: &Path, new_name: &str) -> Result<PathBuf> {
     }
     // `readme` → `README` on a case-insensitive volume is the same file.
     let case_only = same_file(path, &target) && path.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase() == new_name.to_lowercase());
-    if case_only { fs::rename(path, &target) } else { rename_noreplace(path, &target) }.at(&target)?;
+    let ctl = JobCtl::silent();
+    history::record(&ctl, || history::describe(What::Rename, &[path], Some(&target)), || {
+        if case_only { fs::rename(path, &target) } else { rename_noreplace(path, &target) }.at(&target)?;
+        ctl.moved(path, &target);
+        Ok(())
+    }, |_| None)?;
     Ok(target)
 }
 
@@ -798,7 +859,8 @@ pub fn make_dir(parent: &Path, name: &str) -> Result<PathBuf> {
     if exists(&p) {
         return Err(Error::new(Kind::AlreadyExists, "An item with this name already exists").at(&p));
     }
-    fs::create_dir_all(&p).at(&p)?;
+    let ctl = JobCtl::silent();
+    history::record(&ctl, || history::describe(What::NewFolder, &[&p], Some(parent)), || history::make_dirs(&ctl, &p), |_| None)?;
     Ok(p)
 }
 pub fn make_file(parent: &Path, name: &str) -> Result<PathBuf> {
@@ -807,13 +869,23 @@ pub fn make_file(parent: &Path, name: &str) -> Result<PathBuf> {
     }
     validate_name(name)?;
     let p = parent.join(name);
-    File::create_new(&p).at(&p)?;
+    let ctl = JobCtl::silent();
+    history::record(&ctl, || history::describe(What::NewFile, &[&p], Some(parent)), || {
+        File::create_new(&p).at(&p)?;
+        ctl.wrote(&p);
+        Ok(())
+    }, |_| None)?;
     Ok(p)
 }
 pub fn make_link(parent: &Path, name: &str, target: &Path) -> Result<PathBuf> {
     validate_name(name)?;
     let p = parent.join(name);
-    platform::create_symlink(target, &p).at(&p)?;
+    let ctl = JobCtl::silent();
+    history::record(&ctl, || history::describe(What::NewFile, &[&p], Some(parent)), || {
+        platform::create_symlink(target, &p).at(&p)?;
+        ctl.wrote(&p);
+        Ok(())
+    }, |_| None)?;
     Ok(p)
 }
 

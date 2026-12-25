@@ -2,6 +2,7 @@
 
 use crate::error::{At, Error, Kind, Result};
 use crate::job::JobCtl;
+use crate::history;
 use crate::ops::{self, Conflict, Options, Report, mtime_secs};
 use crate::platform;
 use serde::{Deserialize, Serialize};
@@ -169,6 +170,15 @@ pub fn propose(state: State, d: Direction) -> Change {
 /// Apply approved steps. Each one is checked against what the preview showed,
 /// and skipped with an error if either side has changed since.
 pub fn synchronise(ctl: &JobCtl, left: &Path, right: &Path, steps: &[Step], permanent: bool) -> Result<Report> {
+    let entry = || {
+        let items = steps.iter().filter(|s| s.change != Change::None).count() as u64;
+        let mut e = history::describe(history::What::Synchronise, &[], Some(right));
+        (e.items, e.from) = (items, left.to_string_lossy().into());
+        e
+    };
+    history::record(ctl, entry, || apply(ctl, left, right, steps, permanent), |r| Some(r))
+}
+fn apply(ctl: &JobCtl, left: &Path, right: &Path, steps: &[Step], permanent: bool) -> Result<Report> {
     let mut report = Report::default();
     let (mut to_right, mut to_left, mut deletes): (Vec<_>, Vec<_>, Vec<_>) = Default::default();
     for s in steps.iter().filter(|s| s.change != Change::None) {

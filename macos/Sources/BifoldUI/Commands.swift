@@ -65,7 +65,7 @@ enum Command: String, CaseIterable {
     case newTab, closeTab, lockTab, nextTab, previousTab, switchPanel, swapPanels, samePath, openInOther
     case back, forward, up, home, goTo, places, connect, addFavourite, refresh
     case mark, markAll, unmarkAll, invert, selectGroup, unselectGroup, filter, folderSizes
-    case toggleHidden, toggleToolbar, toggleCentre, find, compareFolders, compareFiles, duplicates, usage, operations, shortcuts
+    case toggleHidden, toggleToolbar, toggleCentre, find, compareFolders, compareFiles, duplicates, usage, operations, shortcuts, undo, redo
 
     var title: String { tr(english) }
     private var english: String {
@@ -134,6 +134,8 @@ enum Command: String, CaseIterable {
         case .usage: "Show What Takes Up Space"
         case .operations: "Operation History"
         case .shortcuts: "Keyboard Shortcuts"
+        case .undo: "Undo"
+        case .redo: "Redo"
         }
     }
     /// ⌘3 to ⌘8 mirror F3 to F8 for keyboards whose top row controls media.
@@ -191,6 +193,9 @@ enum Command: String, CaseIterable {
         case .find: ["cmd+f", "alt+f7"]
         case .compareFolders: ["cmd+shift+s"]
         case .shortcuts: ["cmd+/", "f1"]
+        case .undo: ["cmd+z", "ctrl+z"]
+        case .redo: ["cmd+shift+z"]
+        case .operations: ["cmd+alt+z"]
         default: []
         }
     }
@@ -217,6 +222,8 @@ enum Command: String, CaseIterable {
         case .multiRename: "character.cursor.ibeam"
         case .trash: "trash"
         case .operations: "clock.arrow.circlepath"
+        case .undo: "arrow.uturn.backward"
+        case .redo: "arrow.uturn.forward"
         case .copy: "doc.on.doc"
         case .move: "arrow.right.doc.on.clipboard"
         case .view: "doc.text.magnifyingglass"
@@ -278,6 +285,8 @@ enum Command: String, CaseIterable {
         case .multiRename: "Rename many items at once by a pattern"
         case .trash: "Move the selected items to the Trash"
         case .operations: "Show what was copied, moved and deleted"
+        case .undo: "Take back the last copy, move, rename or deletion, also after a restart"
+        case .redo: "Do again what was undone"
         case .copy: "Copy the selected items to the other panel"
         case .move: "Move the selected items to the other panel"
         case .view: "Look at the file without changing it"
@@ -318,7 +327,7 @@ enum Command: String, CaseIterable {
                   nil, .trash, .deletePermanently, nil, .properties, .reveal, .copyPath, .terminal, nil, .closeTab]),
         ("Select", [.mark, .markAll, .unmarkAll, .invert, nil, .selectGroup, .unselectGroup, nil, .filter, .folderSizes]),
         ("Go", [.back, .forward, .up, .home, .goTo, nil, .places, .connect, .addFavourite, nil, .switchPanel, .swapPanels, .samePath, .openInOther, nil, .nextTab, .previousTab, .lockTab]),
-        ("View", [.toggleToolbar, .toggleCentre, .toggleHidden, .refresh, nil, .operations]),
+        ("View", [.toggleToolbar, .toggleCentre, .toggleHidden, .refresh]),
         ("Tools", [.find, .duplicates, .usage, nil, .compareFolders, .compareFiles, nil, .pack, .unpack, .testArchive, nil, .checksums, .verifyChecksums, nil, .split, .join]),
     ]
 

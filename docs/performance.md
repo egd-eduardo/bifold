@@ -23,3 +23,12 @@ Measured on an Apple M3 Pro with 18 GB of memory, macOS 27, release build, versi
 | Memory with a folder of 20,000 files open | 50 MB |
 | Processor time over 15 idle seconds | 0.01 s |
 | Size of the app / the download | 6.4 MB / 3.2 MB |
+
+## What the history costs
+
+5,000 files of 4 KB, middle of seven runs, `cargo run --release --example history_cost -p bifold-core`:
+
+| | Without history | With history |
+| --- | ---: | ---: |
+| Copy to a new place | 910 ms | 970 ms |
+| Copy over existing files, keeping the old ones | 1,068 ms | 1,653 ms |

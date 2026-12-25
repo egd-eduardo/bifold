@@ -48,10 +48,13 @@ public enum Engine {
     }
     /// Lets the engine use the system Trash without linking AppKit itself.
     public static func start() {
-        bf_set_trash { path in
+        bf_set_trash { path, place in
             guard let path else { return strdup(tr("Invalid path")) }
             do {
-                try FileManager.default.trashItem(at: URL(fileURLWithPath: String(cString: path)), resultingItemURL: nil)
+                var at: NSURL?
+                try FileManager.default.trashItem(at: URL(fileURLWithPath: String(cString: path)), resultingItemURL: &at)
+                // So that it can be brought back.
+                if let p = at?.path { place?.pointee = strdup(p) }
                 return nil
             } catch {
                 return strdup(error.localizedDescription)

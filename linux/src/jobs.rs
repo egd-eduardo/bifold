@@ -1,5 +1,6 @@
 //! Work in the background, with progress, pause, cancel and questions.
 
+use bifold_core::history;
 use bifold_core::i18n::tr;
 use bifold_core::t;
 use crate::form;
@@ -36,7 +37,6 @@ struct Running {
 }
 thread_local! {
     static JOBS: RefCell<HashMap<u64, Running>> = RefCell::default();
-    pub static HISTORY: RefCell<Vec<[String; 3]>> = RefCell::default();
 }
 /// Hand something to the main thread, in the order it happened.
 fn tell_ui(id: u64, n: News) {
@@ -110,15 +110,7 @@ fn receive(id: u64, n: News) {
         News::Done(r) => {
             let Some(j) = JOBS.with_borrow_mut(|j| j.remove(&id)) else { return };
             if j.shown.is_some() {
-                let outcome = match &r {
-                    Ok(v) => match v.downcast_ref::<Report>() {
-                        Some(r) if !r.errors.is_empty() => count(r.errors.len() as u64, "problem"),
-                        _ => t!("Completed"),
-                    },
-                    Err(e) if e.is_cancelled() => t!("Cancelled"),
-                    Err(e) => e.message.clone(),
-                };
-                HISTORY.with_borrow_mut(|h| h.insert(0, [date(chrono::Utc::now().timestamp()), j.title.clone(), outcome]));
+                history::finish(&j.ctl, &j.title, r.as_ref().err(), r.as_ref().ok().and_then(|v| v.downcast_ref()));
                 j.window.destroy();
             }
             (j.done)(r);

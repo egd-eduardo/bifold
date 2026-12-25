@@ -19,6 +19,7 @@ The Windows and Linux apps are written in the same language as the engine, so th
 | `archive` | Read, create, modify and extract archives |
 | `listing` | A folder or archive in memory: sorting, filtering, selection |
 | `search`, `compare`, `tools` | Find; compare and synchronise; batch rename, checksums, duplicates, split and join |
+| `history` | What was done, step by step, and taking it back |
 | `view` | Paged text and hexadecimal reading |
 | `job` | Progress, pause, cancel, questions to the user |
 | `i18n` | The words of all three apps in every language |
@@ -43,6 +44,16 @@ The English text in the code is the key, and `engine/core/languages/<code>.json`
 - Extraction goes to a private folder first. Entries that would leave the destination are refused, links are created last and only when they stay inside, and archives that expand suspiciously need consent.
 - The mark for downloaded files (quarantine, Mark of the Web) is passed on to extracted files.
 - Folders are never deleted through a symbolic link, and system folders and the home folder are refused.
+
+## How undo works
+
+Each operation has two files in the folder `history` beside the settings: `<id>.json` says what it was and how it ended, `<id>.steps` lists every change, one JSON object a line, in the order it happened. A front end switches this on with `configure`; without that nothing is recorded.
+
+- Before a file is replaced, it is kept as a clone or hard link (moved aside where a drive has neither), in `history/kept/<id>`, or in `.bifold-kept/<id>` on another drive.
+- Undoing walks the steps backwards. A step that is already undone is passed over, so an undo that was stopped can run again.
+- It only renames to free names and moves to the Trash. A file is touched only if its size and time are those that Bifold gave it.
+- An undo is an operation with steps of its own. Undoing it is redo.
+- While an operation runs, its steps file is locked. One without an end and without a lock was interrupted.
 
 ## The macOS app
 

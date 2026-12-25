@@ -8,6 +8,7 @@ pub mod archive;
 pub mod compare;
 pub mod criteria;
 pub mod error;
+pub mod history;
 pub mod i18n;
 pub mod job;
 pub mod listing;

@@ -300,6 +300,24 @@ private enum Pen {
             fill(rect(2.4, 3.4, 13.2, 11.2, 1), .night, edge: 0.6)
             line([(4.6, 11.6), (7.2, 9.2), (4.6, 6.8)], rgb(0x6BF08A), 1.5)
             line([(8.8, 6.6), (12.6, 6.6)], .white, 1.4)
+        case .undo, .redo:
+            at(9, 9, turn: 0) {
+                let flip = NSAffineTransform()
+                flip.scaleX(by: c == .undo ? 1 : -1, yBy: 1)
+                flip.concat()
+                let b = NSBezierPath()
+                b.move(to: .init(x: -3, y: 3.6))
+                b.line(to: .init(x: 2, y: 3.6))
+                b.appendArc(withCenter: .init(x: 2, y: -0.9), radius: 4.5, startAngle: 90, endAngle: -90, clockwise: true)
+                b.line(to: .init(x: -3.4, y: -5.4))
+                let p = c == .undo ? Paint.orange : Paint.green
+                for (k, w) in [(p.edge, 4.4), (p.dark, 2.8)] as [(NSColor, CGFloat)] {
+                    k.setStroke()
+                    b.lineWidth = w
+                    b.stroke()
+                }
+                fill(path([(-2.4, -1.4), (-2.4, 8.2), (-8, 3.4)]), p, edge: 0.9)
+            }
         case .operations:
             fill(oval(1.2, 1.2, 15.6, 15.6), .purple)
             fill(oval(3.4, 3.4, 11.2, 11.2), .paper, edge: 0.5)

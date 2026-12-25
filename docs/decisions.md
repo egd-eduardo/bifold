@@ -43,6 +43,10 @@ A message in the code stays readable, and a missing translation shows English in
 
 The library in common use was unmaintained. Each front end hands the engine a function that uses the system's own Trash.
 
+## Our own undo instead of the system's
+
+Finder and Explorer offer undo to programs that let them do the copying, but both forget it when they close and neither brings back a replaced file. Bifold's engine does each step itself, so it can write the steps down. The price is a small file for each operation, which contains the names of your files and never leaves the computer.
+
 ## Donations
 
 None now. If the project ever accepts them, they will be voluntary, live in `FUNDING.yml` and one line in About, and unlock nothing. Candidates to compare then: GitHub Sponsors (no fee, fits the repository), Open Collective (public accounts, takes a share), Liberapay (small, recurring). The maintainer must open the account and check the tax side.

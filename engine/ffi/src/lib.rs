@@ -8,7 +8,7 @@ use bifold_core::{
     archive, compare,
     criteria::Criteria,
     error::{Error, Kind, Result},
-    i18n,
+    history, i18n,
     job::{Answer, Event, JobCtl},
     listing::{Listing, Location, SortKey},
     ops, platform, remote, search, store, tools, view,
@@ -84,6 +84,12 @@ enum Call {
     SaveSettings { path: PathBuf, value: Value },
     ImportSettings { path: PathBuf },
     ConfigureRemotes { program: PathBuf, dir: PathBuf, secret: String },
+    ConfigureHistory { dir: PathBuf, keep: bool },
+    History,
+    /// What "Undo" or "Redo" would take back; null if nothing.
+    NextUndo { redo: bool },
+    PreviewUndo { id: u64 },
+    ClearHistory,
     Languages,
     /// The first of these that exists; answers with everything it says.
     UseLanguage { wanted: Vec<String> },
@@ -110,6 +116,14 @@ fn call(c: Call) -> Result<Value> {
         SaveSettings { path, value } => out(store::save(&path, &value)?),
         ImportSettings { path } => store::import(&path),
         ConfigureRemotes { program, dir, secret } => out(remote::configure(program, dir, secret)?),
+        ConfigureHistory { dir, keep } => out(history::configure(&dir, keep)?),
+        History => out(history::list()),
+        NextUndo { redo } => out(history::next(redo)),
+        PreviewUndo { id } => out(history::preview(id)?),
+        ClearHistory => {
+            history::clear();
+            out(())
+        }
         Languages => Ok(i18n::LANGUAGES.iter().map(|l| json!({ "code": l.code, "name": l.name })).collect()),
         UseLanguage { wanted } => {
             i18n::choose(wanted);
@@ -141,6 +155,7 @@ enum Work {
     Join { path: PathBuf, dest: PathBuf },
     Duplicates { roots: Vec<PathBuf>, min_size: u64, hidden: bool },
     Usage { path: PathBuf },
+    Undo { id: u64 },
     // The same as the calls of these names, for places that take their time.
     Rename { path: PathBuf, name: String },
     MakeDir { parent: PathBuf, name: String },
@@ -170,6 +185,7 @@ fn work(w: Work, c: &JobCtl) -> Result<Value> {
         VerifyChecksums { path } => out(tools::verify(c, &path)?),
         Split { path, dest, part } => out(tools::split(c, &path, &dest, part)?),
         Join { path, dest } => out(tools::join(c, &path, &dest)?),
+        Undo { id } => out(history::undo(c, id)?),
         Usage { path } => out(bifold_core::usage::usage(c, &path)?),
         Duplicates { roots, min_size, hidden } => out(tools::duplicates(c, &roots, min_size, hidden)?),
         Rename { path, name } => out(ops::rename(&path, &name)?),
@@ -193,6 +209,10 @@ pub unsafe extern "C" fn bf_free(s: *mut c_char) {
     }
 }
 
+#[derive(Deserialize)]
+struct Titled {
+    title: Option<String>,
+}
 type Callback = extern "C" fn(*mut c_void, u64, *const c_char);
 /// The context belongs to the caller, who promises it may cross threads.
 #[derive(Clone, Copy)]
@@ -221,10 +241,16 @@ pub unsafe extern "C" fn bf_job_start(req: *const c_char, cb: Callback, ctx: *mu
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     let target = Target(cb, ctx);
     let w = unsafe { request::<Work>(req) };
+    // Under this name the work goes into the history, if it does not by itself.
+    let title = unsafe { request::<Titled>(req) }.ok().and_then(|t| t.title);
     let ctl = Arc::new(JobCtl::new(move |e: Event| target.send(id, serde_json::to_value(e).unwrap_or_default())));
     JOBS.lock().unwrap().get_or_insert_default().insert(id, ctl.clone());
     std::thread::spawn(move || {
         let r = shielded(|| work(w?, &ctl));
+        if let Some(t) = title {
+            let report = r.as_ref().ok().and_then(|v| serde_json::from_value::<ops::Report>(v.clone()).ok());
+            history::finish(&ctl, &t, r.as_ref().err(), report.as_ref());
+        }
         JOBS.lock().unwrap().as_mut().map(|m| m.remove(&id));
         target.send(id, match r {
             Ok(v) => json!({ "event": "done", "data": v }),
@@ -253,7 +279,7 @@ pub unsafe extern "C" fn bf_job_answer(id: u64, a: *const c_char) {
     }
 }
 
-type TrashFn = extern "C" fn(*const c_char) -> *mut c_char;
+type TrashFn = extern "C" fn(*const c_char, *mut *mut c_char) -> *mut c_char;
 unsafe extern "C" {
     fn free(p: *mut c_void);
 }
@@ -261,9 +287,13 @@ unsafe extern "C" {
 pub extern "C" fn bf_set_trash(f: TrashFn) {
     platform::set_trasher(Box::new(move |p| {
         let c = CString::new(p.to_string_lossy().as_bytes()).map_err(|_| Error::invalid("Invalid path"))?;
-        let e = f(c.as_ptr());
+        let mut at = std::ptr::null_mut();
+        let e = f(c.as_ptr(), &mut at);
         if e.is_null() {
-            return Ok(());
+            // SAFETY: the header requires NULL or a malloc'ed, NUL-terminated path.
+            let place = unsafe { from_c(at) }.map(PathBuf::from);
+            unsafe { free(at.cast()) };
+            return Ok(place);
         }
         // SAFETY: the header requires a malloc'ed, NUL-terminated message.
         let m = unsafe { CStr::from_ptr(e) }.to_string_lossy().into_owned();

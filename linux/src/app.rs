@@ -8,7 +8,7 @@ use crate::jobs::{self, Show};
 use crate::panel::{PASSWORDS, Panel, child, display, folder, name_of};
 use crate::ui::{self, class, popup};
 use crate::{servers, settings, tools, viewer};
-use bifold_core::{i18n, t};
+use bifold_core::{history, i18n, t};
 use bifold_core::archive::{self, Edit, Extract, Format};
 use bifold_core::criteria::Criteria;
 use bifold_core::error::{Error, Kind, Result};
@@ -55,6 +55,7 @@ pub struct App {
 
 pub fn start() {
     platform::set_trasher(Box::new(trash));
+    settings::start_history();
     let s = settings::get();
     let window = gtk::Window::builder().title("Bifold").default_width(s.window.map_or(1180, |w| w[0].clamp(400, 8000))).default_height(s.window.map_or(720, |w| w[1].clamp(300, 8000))).build();
     let run = |c| {
@@ -148,8 +149,8 @@ fn menu_bar() -> gtk::PopoverMenuBar {
     gtk::PopoverMenuBar::from_model(Some(&bar))
 }
 /// Move something to the Trash, and never delete it for good instead.
-fn trash(p: &Path) -> Result<()> {
-    gio::File::for_path(p).trash(gio::Cancellable::NONE).map_err(|e| {
+fn trash(p: &Path) -> Result<Option<PathBuf>> {
+    gio::File::for_path(p).trash(gio::Cancellable::NONE).map(|()| None).map_err(|e| {
         if e.matches(gio::IOErrorEnum::NotSupported) {
             Error::new(Kind::Unsupported, "This drive has no Trash. Use Shift+Delete to delete permanently").at(p)
         } else {
@@ -513,6 +514,10 @@ impl App {
             Duplicates => if far { self.on_disk() } else { tools::duplicates(at.path) },
             Usage => if far { self.on_disk() } else { tools::usage(at.path) },
             Operations => tools::history(),
+            Undo | Redo => match history::next(c == Redo) {
+                Some(e) => self.undo(&self.window, &e, || {}),
+                None => tell(&self.window, if c == Undo { "There is nothing to undo" } else { "There is nothing to redo" }, ""),
+            },
             Settings => self.settings(),
             Shortcuts => tools::shortcuts(),
             Website if form::testing() => {}
@@ -561,6 +566,23 @@ impl App {
         });
     }
 
+    /// Say what will happen, and do it if the person agrees.
+    pub fn undo(&self, owner: &gtk::Window, e: &history::Shown, done: impl FnOnce() + 'static) {
+        let id = e.id;
+        let lines = match history::preview(id) {
+            Ok(v) => v,
+            Err(e) => return tell(owner, "This cannot be undone", &e.to_string()),
+        };
+        let what = [crate::format::date(e.time)].into_iter().chain(lines.iter().map(|l| format!("•  {l}"))).collect::<Vec<_>>().join("\n");
+        let what = format!("{what}\n\n{}", i18n::tr("Nothing is overwritten or deleted for good. What has changed since stays as it is."));
+        if confirm(owner, &e.undo_title, &what, if e.is_undo { "Redo" } else { "Undo" }) {
+            self.job(&e.undo_title, move |c| history::undo(c, id), move |r| {
+                finished("Not everything could be undone", r);
+                done();
+            });
+        }
+    }
+
     pub fn open_item(&self, p: &Panel) {
         let l = p.at();
         let Some(r) = p.row() else { return p.up() };
@@ -588,7 +610,7 @@ impl App {
         let (from, to) = (vec![p.to_path_buf()], dir.path().to_path_buf());
         let file = to.join(p.file_name().unwrap_or_default());
         self.temp.borrow_mut().push(dir);
-        self.job_quietly(&t!("Open “{}”", name_of(&folder(p))), move |c| ops::copy(c, &from, &to, &Options::default()), move |r| match r {
+        self.job_quietly(&t!("Open “{}”", name_of(&folder(p))), move |c| ops::copy(c, &from, &to, &Options { private: true, ..Options::default() }), move |r| match r {
             Ok(_) if file.exists() => {
                 read_only(&file);
                 then(file);
@@ -606,7 +628,7 @@ impl App {
         let x = Extract { archive: l.path.clone(), items: vec![child(l, name).inner.unwrap_or_default()], base, dest: dir.path().into(), password: password(&l.path), allow_huge: false };
         let file = dir.path().join(name);
         self.temp.borrow_mut().push(dir);
-        self.job(&t!("Open “{}”", name), move |c| archive::extract(c, &x, &Options::default()), move |r| match r {
+        self.job(&t!("Open “{}”", name), move |c| archive::extract(c, &x, &Options { private: true, ..Options::default() }), move |r| match r {
             Ok(_) if file.exists() => {
                 read_only(&file);
                 then(file);
@@ -971,6 +993,7 @@ impl App {
         let f = vec![
             text("Editor (F4):", &s.editor), text("Viewer (F3):", &s.viewer), check("Show hidden files", s.show_hidden), check("Show the toolbar", s.show_toolbar), check("Show the buttons between the panels", s.show_centre),
             check("Ask before moving items to the Trash", s.confirm_trash), check("Verify copies by reading them again", s.verify),
+            check("Keep replaced files for 30 days, 5 GB at most", s.keep_replaced),
             Field::Choice { label: i18n::tr("Language:"), items: [i18n::tr("The computer’s")].into_iter().chain(i18n::LANGUAGES.iter().map(|l| l.name)).map(String::from).collect(), at: i18n::LANGUAGES.iter().position(|l| l.code == s.language).map_or(0, |i| i + 1) },
         ];
         let note = t!("Leave the editor empty for the usual one, and the viewer empty to use Bifold’s own. Keys can be changed in the file\n{}", settings::file().display());
@@ -978,9 +1001,10 @@ impl App {
         let Some(a) = form::ask(&self.window, "Settings", &note, f, &["Save", "Cancel"]) else { return };
         settings::update(|s| {
             (s.editor, s.viewer) = (a.text(0).into(), a.text(1).into());
-            (s.show_hidden, s.show_toolbar, s.show_centre, s.confirm_trash, s.verify) = (a.on(2), a.on(3), a.on(4), a.on(5), a.on(6));
-            s.language = a.at(7).checked_sub(1).map_or("", |i| i18n::LANGUAGES[i].code).into();
+            (s.show_hidden, s.show_toolbar, s.show_centre, s.confirm_trash, s.verify, s.keep_replaced) = (a.on(2), a.on(3), a.on(4), a.on(5), a.on(6), a.on(7));
+            s.language = a.at(8).checked_sub(1).map_or("", |i| i18n::LANGUAGES[i].code).into();
         });
+        settings::start_history();
         self.layout();
         self.refresh();
         if settings::with(|s| s.language != was) {

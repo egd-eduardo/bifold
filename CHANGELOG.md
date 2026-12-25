@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Undo and redo** (⌘Z, Ctrl+Z) for copying, moving, renaming, the Trash, new folders and files, extracting, creating archives, splitting and synchronising. It still works after a restart, and it brings back files that were replaced
+- Before undoing, Bifold says what will happen. It never overwrites and never deletes for good; what changed since stays as it is and is named
+- The history stays when Bifold closes, shows operations that were interrupted, and can be cleared. Replaced files are kept for 30 days, 5 GB at most; this can be switched off in Settings
 - French, German, Lithuanian, Portuguese, Spanish and Ukrainian on macOS, Windows and Linux. Bifold follows the language of the computer; choose another one in Settings
 - Mac: dates, sizes and numbers follow the language too
 

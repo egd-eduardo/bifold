@@ -77,6 +77,8 @@ commands! {
     Duplicates "duplicates" "Find Duplicates" "Find files with the same content" "";
     Usage "usage" "Show What Takes Up Space" "See which folders and files fill the disk" "";
     Operations "operations" "History" "Show what was copied, moved and deleted" "ctrl+shift+h";
+    Undo "undo" "Undo" "Take back the last copy, move, rename or deletion, also after a restart" "ctrl+z";
+    Redo "redo" "Redo" "Do again what was undone" "ctrl+y ctrl+shift+z";
     Settings "settings" "Settings…" "Change how Bifold works" "f9 ctrl+comma";
     Shortcuts "shortcuts" "Keyboard Shortcuts" "List all keys" "f1";
     Website "website" "Bifold on GitHub" "Open the project's page" "";
@@ -86,17 +88,17 @@ commands! {
 use Command::*;
 
 pub const MENUS: &[(&str, &[Option<Command>])] = &[
-    ("_File", &[Some(OpenItem), Some(View), Some(Edit), None, Some(Copy), Some(Move), Some(Rename), Some(MultiRename), None, Some(MakeDir), Some(NewFile), None, Some(Trash), Some(DeletePermanently), None, Some(ClipCopy), Some(ClipPaste), Some(CopyPath), None, Some(Properties), Some(Reveal), Some(Terminal), None, Some(Quit)]),
+    ("_File", &[Some(OpenItem), Some(View), Some(Edit), None, Some(Copy), Some(Move), Some(Rename), Some(MultiRename), None, Some(MakeDir), Some(NewFile), None, Some(Trash), Some(DeletePermanently), None, Some(Undo), Some(Redo), Some(Operations), None, Some(ClipCopy), Some(ClipPaste), Some(CopyPath), None, Some(Properties), Some(Reveal), Some(Terminal), None, Some(Quit)]),
     ("_Select", &[Some(Mark), Some(MarkAll), Some(UnmarkAll), Some(Invert), None, Some(SelectGroup), Some(DeselectGroup), None, Some(Filter), Some(FolderSizes)]),
     ("_Go", &[Some(Back), Some(Forward), Some(Up), Some(Home), None, Some(GoTo), Some(Places), Some(AddFavourite), None, Some(SwitchPanel), Some(OpenInOther), Some(SamePath), Some(SwapPanels)]),
     ("Ta_b", &[Some(NewTab), Some(CloseTab), Some(LockTab), None, Some(NextTab), Some(PreviousTab)]),
     ("_Tools", &[Some(Find), Some(Duplicates), Some(Usage), None, Some(CompareFolders), Some(CompareFiles), None, Some(Pack), Some(Unpack), Some(TestArchive), None, Some(Checksums), Some(VerifyChecksums), None, Some(Split), Some(Join)]),
-    ("_View", &[Some(ToggleToolbar), Some(ToggleCentre), Some(ToggleHidden), None, Some(Refresh), Some(Operations), None, Some(Settings)]),
+    ("_View", &[Some(ToggleToolbar), Some(ToggleCentre), Some(ToggleHidden), None, Some(Refresh), None, Some(Settings)]),
     ("_Help", &[Some(Shortcuts), Some(Website), Some(About)]),
 ];
 pub const TOOLBAR: &[&str] = &[
     "refresh", "|", "back", "forward", "up", "home", "|", "view", "edit", "copy", "move", "makeDir", "newFile", "trash", "|", "pack", "unpack", "|", "find", "multiRename",
-    "compareFolders", "compareFiles", "|", "swapPanels", "samePath", "|", "toggleHidden", "folderSizes", "usage", "|", "properties", "terminal", "|", "operations", "settings",
+    "compareFolders", "compareFiles", "|", "swapPanels", "samePath", "|", "toggleHidden", "folderSizes", "usage", "|", "properties", "terminal", "|", "undo", "operations", "settings",
 ];
 pub const CENTRE: &[&str] = &["markAll", "unmarkAll", "invert", "selectGroup", "|", "copy", "move", "|", "openInOther", "samePath", "swapPanels", "|", "compareFolders"];
 

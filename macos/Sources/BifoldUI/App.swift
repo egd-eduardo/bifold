@@ -5,6 +5,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public private(set) var main: MainWindow!
     public func applicationDidFinishLaunching(_: Notification) {
         Engine.start()
+        Store.shared.startHistory()
         // Explanations appear sooner than the system's one and a half seconds.
         UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 250])
         main = MainWindow()
@@ -85,7 +86,7 @@ enum AppMenu {
             let s = add(menuTitle("_" + t), items.map { $0.map(m.menuItem) ?? .separator() })
             if t == "File" {
                 _ = add(menuTitle(tr("_Edit")), [
-                    std(tr("Undo"), Selector(("undo:")), "z"), std(tr("Redo"), Selector(("redo:")), "z", [.command, .shift]), .separator(),
+                    app(.undo), app(.redo), app(.operations), .separator(),
                     std(tr("Cut"), #selector(NSText.cut(_:)), "x"), std(tr("Copy"), #selector(NSText.copy(_:)), "c"), std(tr("Paste"), #selector(NSText.paste(_:)), "v"),
                     std(tr("Move Copied Items Here"), #selector(FileTable.pasteAndMove(_:)), "v", [.command, .option]), .separator(),
                     find(tr("Find Next"), 2, "g"),

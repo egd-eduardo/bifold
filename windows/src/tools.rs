@@ -1,12 +1,13 @@
 //! Windows with results: search, duplicates, rename, compare, space, checksums.
 
+use bifold_core::history;
 use bifold_core::i18n::tr;
 use bifold_core::t;
 use crate::app::{app, finished, home, set_clipboard, shell};
 use crate::command::ALL;
 use crate::form::{self, Answer, check, choice, confirm, tell, text};
 use crate::format::{bytes, count, date};
-use crate::jobs::{self, HISTORY, HWND2, Show};
+use crate::jobs::{self, HWND2, Show};
 use crate::panel::{folder, name_of};
 use crate::win::*;
 use crate::{settings, viewer};
@@ -546,9 +547,44 @@ pub fn verify(list: PathBuf) {
 // ---------------------------------------------------------------- lists
 
 pub fn history() {
-    let x = ListWindow::new("History", &[("Time", 130, false), ("Operation", 420, false), ("Result", 240, false)], vec![], nothing());
-    x.set(HISTORY.with_borrow(|h| h.iter().map(|r| r.to_vec()).collect()));
-    x.note("Since Bifold was started.");
+    let list: Rc<RefCell<Vec<history::Shown>>> = Rc::default();
+    let fill = {
+        let list = list.clone();
+        Rc::new(move |x: &Rc<ListWindow>| {
+            let v = history::list();
+            x.set(v.iter().map(|e| vec![date(e.time), e.title.clone(), e.result.clone()]).collect());
+            let kept: u64 = v.iter().map(|e| e.kept).sum();
+            x.note(&if kept > 0 { t!("Replaced files kept for undoing: {}", bytes(kept)) } else { count(v.len() as u64, "operation") });
+            list.replace(v);
+        })
+    };
+    let chosen = |list: &RefCell<Vec<history::Shown>>, x: &Rc<ListWindow>| x.selected().first().and_then(|i| list.borrow().get(*i).cloned());
+    let (l, f) = (list.clone(), fill.clone());
+    let undo = act(move |x| match chosen(&l, x) {
+        Some(e) if e.can_undo => {
+            let (f, y) = (f.clone(), x.clone());
+            app().undo(x.window.get(), &e, move || if OPEN.with_borrow(|o| o.iter().any(|x| Rc::ptr_eq(x, &y))) { f(&y) });
+        }
+        Some(_) => tell(x.window.get(), "This cannot be undone", ""),
+        None => tell(x.window.get(), "Select an operation to see more about it.", ""),
+    });
+    let f = fill.clone();
+    let clear = act(move |x| {
+        if confirm(x.window.get(), "Clear the history?", "Your files stay as they are, but nothing done so far can be undone any more. Replaced files that were kept are deleted.", "Clear") {
+            history::clear();
+            f(x);
+        }
+    });
+    let more = act(move |x| if let Some(e) = chosen(&list, x) {
+        let mut v = vec![format!("{}  ·  {}", date(e.time), e.result)];
+        v.extend((!e.from.is_empty()).then(|| t!("From: {}", e.from)));
+        v.extend((!e.to.is_empty()).then(|| t!("To: {}", e.to)));
+        v.extend((e.kept > 0).then(|| t!("Replaced files kept for undoing: {}", bytes(e.kept))));
+        v.extend(e.problems.iter().take(8).cloned());
+        tell(x.window.get(), &e.title, &v.join("\n"));
+    });
+    let x = ListWindow::new("History", &[("Time", 130, false), ("Operation", 420, false), ("Result", 240, false)], vec![("Clear History…", clear), ("Undo…", undo)], more);
+    fill(&x);
 }
 pub fn shortcuts() {
     let own = settings::with(|s| s.shortcuts.clone());

@@ -8,13 +8,14 @@ use std::sync::OnceLock;
 
 /// Moves an item to the Trash / Recycle Bin. Supplied by the front end because
 /// the native implementations live in UI frameworks (AppKit, Shell).
-pub type Trasher = Box<dyn Fn(&Path) -> Result<()> + Send + Sync>;
+/// Answers with the place it went to, if the system says so.
+pub type Trasher = Box<dyn Fn(&Path) -> Result<Option<PathBuf>> + Send + Sync>;
 static TRASHER: OnceLock<Trasher> = OnceLock::new();
 
 pub fn set_trasher(t: Trasher) {
     let _ = TRASHER.set(t);
 }
-pub fn trash(path: &Path) -> Result<()> {
+pub fn trash(path: &Path) -> Result<Option<PathBuf>> {
     match TRASHER.get() {
         Some(t) => t(path),
         None => Err(Error::new(Kind::Unsupported, "The Trash is not available").at(path)),
@@ -192,6 +193,121 @@ pub fn free_space(dir: &Path) -> Option<u64> {
         // SAFETY: a valid wide string and a live output; the other outputs are optional.
         let ok = unsafe { windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(w.as_ptr(), &mut free, std::ptr::null_mut(), std::ptr::null_mut()) };
         (ok != 0).then_some(free)
+    }
+}
+
+/// The top folder of the drive that holds `p`; none for one on the network,
+/// where others would find what we leave there.
+pub fn local_volume(p: &Path) -> Option<PathBuf> {
+    #[cfg(target_os = "macos")]
+    {
+        let s = volume(p.parent()?).filter(|s| s.f_flags & libc::MNT_LOCAL as u32 != 0)?;
+        let name: Vec<u8> = s.f_mntonname.iter().take_while(|c| **c != 0).map(|c| *c as u8).collect();
+        String::from_utf8(name).ok().map(PathBuf::from)
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let c = cpath(p.parent()?).ok()?;
+        // SAFETY: an all-zero statfs is valid, and the kernel fills it in.
+        let mut s: libc::statfs = unsafe { std::mem::zeroed() };
+        if unsafe { libc::statfs(c.as_ptr(), &mut s) } != 0 {
+            return None;
+        }
+        // NFS, SMB, SMB 2, CIFS, FUSE (also sshfs) and 9P
+        if [0x6969, 0x517b, 0xfe53_4d42, 0xff53_4d42, 0x6573_5546, 0x0102_1997].contains(&(s.f_type as u32)) {
+            return None;
+        }
+        let real = fs::canonicalize(p.parent()?).ok()?;
+        let dev = fs::metadata(&real).ok()?.dev();
+        real.ancestors().take_while(|a| fs::metadata(a).is_ok_and(|m| m.dev() == dev)).last().map(PathBuf::from)
+    }
+    #[cfg(windows)]
+    {
+        use std::path::{Component, Prefix};
+        let Some(Component::Prefix(x)) = p.components().next() else { return None };
+        let (Prefix::Disk(d) | Prefix::VerbatimDisk(d)) = x.kind() else { return None };
+        let root = format!("{}:\\", d as char);
+        let w: Vec<u16> = root.encode_utf16().chain([0]).collect();
+        // SAFETY: a valid wide string. 4 is a network drive.
+        (unsafe { windows_sys::Win32::Storage::FileSystem::GetDriveTypeW(w.as_ptr()) } != 4).then(|| root.into())
+    }
+}
+
+/// Where something that was at `path` lies in the Trash, if the system did not
+/// say. Of several, the one deleted closest to `time`.
+pub fn find_in_trash(path: &Path, time: i64) -> Option<PathBuf> {
+    #[cfg(target_os = "macos")]
+    let found: Vec<(PathBuf, i64)> = {
+        let _ = path;
+        vec![]
+    };
+    #[cfg(windows)]
+    let found: Vec<(PathBuf, i64)> = {
+        // One folder for each user; those of others cannot be read.
+        let bin = path.ancestors().last()?.join("$Recycle.Bin");
+        fs::read_dir(bin).ok()?.flatten().flat_map(|d| in_recycle_bin(&d.path(), path)).collect()
+    };
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let found: Vec<(PathBuf, i64)> = {
+        // SAFETY: always succeeds.
+        let uid = unsafe { libc::getuid() };
+        let home = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).or_else(|| Some(std::env::home_dir()?.join(".local/share")));
+        let mut found = home.map(|h| in_trash_folder(&h.join("Trash"), Path::new("/"), path)).unwrap_or_default();
+        if let Some(top) = local_volume(path) {
+            for t in [top.join(".Trash").join(uid.to_string()), top.join(format!(".Trash-{uid}"))] {
+                found.extend(in_trash_folder(&t, &top, path));
+            }
+        }
+        found
+    };
+    found.into_iter().min_by_key(|(_, t)| t.abs_diff(time)).map(|(p, _)| p)
+}
+/// The freedesktop.org Trash: `info/x.trashinfo` says where `files/x` was.
+#[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
+fn in_trash_folder(trash: &Path, top: &Path, path: &Path) -> Vec<(PathBuf, i64)> {
+    let decode = |s: &str| {
+        let (mut out, mut b) = (vec![], s.bytes());
+        while let Some(c) = b.next() {
+            let hex = |c: Option<u8>| (c? as char).to_digit(16);
+            out.push(if c == b'%' && let (Some(h), Some(l)) = (hex(b.next()), hex(b.next())) { (h * 16 + l) as u8 } else { c });
+        }
+        String::from_utf8_lossy(&out).into_owned()
+    };
+    fs::read_dir(trash.join("info")).into_iter().flatten().flatten().filter_map(|e| {
+        let info = e.path();
+        let name = e.file_name().to_str()?.strip_suffix(".trashinfo")?.to_string();
+        let was = fs::read_to_string(&info).ok()?.lines().find_map(|l| l.strip_prefix("Path=").map(decode))?;
+        let file = trash.join("files").join(name);
+        (top.join(was) == path && fs::symlink_metadata(&file).is_ok()).then(|| (file, crate::ops::mtime_secs(&e.metadata().unwrap())))
+    }).collect()
+}
+/// The Recycle Bin: `$Ixyz.txt` says where `$Rxyz.txt` was.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn in_recycle_bin(bin: &Path, path: &Path) -> Vec<(PathBuf, i64)> {
+    let want = path.to_string_lossy().to_lowercase();
+    fs::read_dir(bin).into_iter().flatten().flatten().filter_map(|e| {
+        let id = e.file_name().to_str()?.strip_prefix("$I")?.to_string();
+        let d = fs::read(e.path()).ok()?;
+        let num = |i: usize| d.get(i..i + 8).map(|b| u64::from_le_bytes(b.try_into().unwrap()));
+        // Version 2 has the length of the name before it, version 1 a fixed size.
+        let name = if num(0)? == 2 { d.get(28..)? } else { d.get(24..)? };
+        let was: Vec<u16> = name.as_chunks::<2>().0.iter().map(|b| u16::from_le_bytes(*b)).take_while(|c| *c != 0).collect();
+        let file = bin.join(format!("$R{id}"));
+        // From 100 ns since 1601 to seconds since 1970
+        let time = (num(16)? / 10_000_000) as i64 - 11_644_473_600;
+        (String::from_utf16_lossy(&was).to_lowercase() == want && fs::symlink_metadata(&file).is_ok()).then_some((file, time))
+    }).collect()
+}
+/// Something came back from the Trash: its note there goes too.
+pub fn left_trash(at: &Path) {
+    let (Some(dir), Some(name)) = (at.parent(), at.file_name().and_then(|n| n.to_str())) else { return };
+    if cfg!(windows) {
+        if let Some(id) = name.strip_prefix("$R") {
+            let _ = fs::remove_file(dir.join(format!("$I{id}")));
+        }
+    } else if !cfg!(target_os = "macos") && dir.file_name().is_some_and(|n| n == "files") {
+        let _ = fs::remove_file(dir.with_file_name("info").join(format!("{name}.trashinfo")));
     }
 }
 
@@ -411,4 +527,44 @@ pub fn system_bsdtar() -> Option<PathBuf> {
     #[cfg(not(windows))]
     let candidates = [PathBuf::from("/usr/bin/bsdtar")];
     candidates.into_iter().find(|p| p.is_file())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_things_in_the_linux_trash() {
+        let t = tempfile::tempdir().unwrap();
+        for d in ["info", "files"] {
+            fs::create_dir(t.path().join(d)).unwrap();
+        }
+        fs::write(t.path().join("files/a b.txt.2"), "x").unwrap();
+        fs::write(t.path().join("info/a b.txt.2.trashinfo"), "[Trash Info]\nPath=/home/me/%C3%A9/a%20b.txt\nDeletionDate=2026-12-25T10:00:00\n").unwrap();
+        fs::write(t.path().join("info/gone.trashinfo"), "[Trash Info]\nPath=/home/me/gone\n").unwrap();
+        let find = |p: &str| in_trash_folder(t.path(), Path::new("/"), Path::new(p)).into_iter().map(|f| f.0).collect::<Vec<_>>();
+        assert_eq!(find("/home/me/é/a b.txt"), [t.path().join("files/a b.txt.2")]);
+        assert!(find("/home/me/gone").is_empty() && find("/home/me/other").is_empty());
+    }
+
+    #[test]
+    fn finds_things_in_the_recycle_bin() {
+        let t = tempfile::tempdir().unwrap();
+        let note = |id: &str, name: &str, secs: u64| {
+            let name: Vec<u16> = name.encode_utf16().chain([0]).collect();
+            let mut d = vec![];
+            for n in [2, 5, (secs + 11_644_473_600) * 10_000_000] {
+                d.extend(u64::to_le_bytes(n));
+            }
+            d.extend((name.len() as u32).to_le_bytes());
+            d.extend(name.iter().flat_map(|c| c.to_le_bytes()));
+            fs::write(t.path().join(format!("$I{id}")), d).unwrap();
+            fs::write(t.path().join(format!("$R{id}")), "x").unwrap();
+        };
+        note("AAAAAA.txt", r"C:\Users\me\Notes.txt", 1000);
+        note("BBBBBB.txt", r"C:\Users\me\Other.txt", 2000);
+        assert_eq!(in_recycle_bin(t.path(), Path::new(r"c:\users\me\notes.TXT")), [(t.path().join("$RAAAAAA.txt"), 1000)]);
+        fs::write(t.path().join("$Ibroken"), [2, 0]).unwrap();
+        assert!(in_recycle_bin(t.path(), Path::new(r"C:\x")).is_empty());
+    }
 }

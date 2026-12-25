@@ -154,6 +154,8 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         let responder = (NSApp.keyWindow ?? window).firstResponder
         switch c {
         case .markAll where elsewhere || responder is NSText: return (#selector(NSText.selectAll(_:)), nil)
+        case .undo where responder is NSText: return (Selector(("undo:")), nil)
+        case .redo where responder is NSText: return (Selector(("redo:")), nil)
         case .closeTab where elsewhere: return (#selector(NSWindow.performClose(_:)), nil)
         case .find where elsewhere && (responder as? NSTextView)?.usesFindBar == true:
             let find = NSMenuItem()
@@ -165,7 +167,17 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
     public func validateMenuItem(_ i: NSMenuItem) -> Bool {
         guard let c = (i.representedObject as? String).flatMap(Command.init) else { return true }
         if c == .settings || c == .quit || c == .shortcuts || c == .operations { return true }
+        if c == .undo || c == .redo {
+            i.title = c.title
+            // Typing is taken back by the text itself, in every window.
+            if textMeaning(c) != nil {
+                let m = (NSApp.keyWindow ?? window).firstResponder?.undoManager
+                return (c == .undo ? m?.canUndo : m?.canRedo) ?? false
+            }
+        }
         if textMeaning(c) != nil { return Sheet.current == nil || c == .markAll }
+        let past = c == .undo || c == .redo ? Past.next(redo: c == .redo) : nil
+        if let past { i.title = past.undoTitle }
         // A shortcut meant for a panel must not act behind another window.
         guard window.isKeyWindow, Sheet.current == nil else { return false }
         if c == .toggleHidden { i.state = settings.showHidden ? .on : .off }
@@ -173,6 +185,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         if c == .lockTab { i.state = active.tab.locked ? .on : .off }
         if c == .toggleToolbar { i.state = settings.showToolbar ? .on : .off }
         switch c {
+        case .undo, .redo: return past != nil
         case .back: return !active.tab.back.isEmpty
         case .forward: return !active.tab.forward.isEmpty
         case .up: return active.location.parent != nil
@@ -192,7 +205,10 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         case .settings: SettingsWindow.show()
         case .quit: NSApp.terminate(nil)
         case .shortcuts: SettingsWindow.show(tab: "Shortcuts")
-        case .operations: HistoryWindow.show()
+        case .operations: HistoryWindow.show(self)
+        case .undo, .redo:
+            guard let e = Past.next(redo: c == .redo) else { return tell(c == .undo ? tr("There is nothing to undo") : tr("There is nothing to redo"), "") }
+            Past.undo(e, on: window, self)
         case .back: p.goBack()
         case .forward: p.goForward()
         case .up: p.goUp()
@@ -398,7 +414,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
     /// copy would not reach the server.
     private func fromServer(_ l: Location, _ then: @escaping (String) -> Void) {
         let dir = Temp.folder(), file = (dir as NSString).appendingPathComponent(l.name)
-        OperationManager.shared.run(tr("Open “{}”", l.name), "copy", ["sources": [l.path], "dest": dir], window: window, retry: nil) { _ in
+        OperationManager.shared.run(tr("Open “{}”", l.name), "copy", ["sources": [l.path], "dest": dir, "options": ["private": true]], window: window, retry: nil) { _ in
             guard FileManager.default.fileExists(atPath: file) else { return }
             try? FileManager.default.setAttributes([.posixPermissions: 0o400], ofItemAtPath: file)
             then(file)
@@ -567,7 +583,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         var x: JSON = ["archive": from.path, "items": names.map { from.child($0).inner! }, "base": from.inner ?? "", "dest": dest, "allow_huge": allowHuge]
         x["password"] = passwords[from.path]
         let again = { self.extract(from, names, to: dest, conflict: conflict, allowHuge: allowHuge, then: then) }
-        OperationManager.shared.run(tr("Extract from “{}”", (from.path as NSString).lastPathComponent), "extract", ["request": x, "options": ["conflict": conflict]], window: window, retry: { e in
+        OperationManager.shared.run(tr("Extract from “{}”", (from.path as NSString).lastPathComponent), "extract", ["request": x, "options": ["conflict": conflict, "private": then != nil]], window: window, retry: { e in
             if e.kind == "expands", !allowHuge {
                 Sheet.show(on: self.window, tr("This archive may be harmful"), e.message + ". " + tr("Extract it only if you trust where it came from."), buttons: [tr("Cancel"), tr("Extract Anyway")], symbol: "exclamationmark.shield") {
                     if $0 == 1 { self.extract(from, names, to: dest, conflict: conflict, allowHuge: true, then: then) }

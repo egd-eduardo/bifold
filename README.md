@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/images/icon.png" width="128" alt=""></p>
 <h1 align="center">Bifold</h1>
-<p align="center">A fast, native, two-panel file manager. Free and open source.</p>
+<p align="center">The two-panel file manager that can take it back. Native, free and open source.</p>
 
 ![Two panels side by side](docs/images/panels-light.png)
 
@@ -31,6 +31,7 @@ Or [build it yourself](docs/building.md).
 
 ## What it does
 
+- **Undo that lasts** (next version): copies, moves, renames, extracted archives and synchronised folders can be undone, also after a restart. A file you replaced comes back. Bifold says first what will happen, never overwrites anything, and leaves alone what you changed since
 - **Buttons you arrange**: right-click a bar, untick Lock Buttons, and drag
 - **Two panels with tabs** that can be locked, breadcrumbs, type-to-jump, quick filter, favourites, and columns you choose
 - **Copy and move safely**: files are written under a temporary name and swapped in when complete. Pause, cancel, retry, keep both, replace if newer, verify after copying
@@ -58,6 +59,7 @@ Or [build it yourself](docs/building.md).
 | F8 | Move to Trash | ⇧F6, F2 | Rename |
 | F9 | Settings | ⌘F | Find files |
 | F10 | Quit | ⌘L | Type a path |
+| ⌘Z | Undo | ⇧⌘Z | Redo |
 
 If your top row controls brightness and sound, hold **fn** or use **⌘3 to ⌘8** for F3 to F8. All keys can be changed in Settings › Shortcuts.
 

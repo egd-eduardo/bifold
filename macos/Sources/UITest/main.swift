@@ -86,6 +86,7 @@ final class Test {
         write(r + "/Notes.txt", "a different note\n")
         write(r + "/only-right.txt", "r")
         Engine.start()
+        Store.shared.startHistory()
         Store.shared.update { ($0.left, $0.right) = (PanelState(tabs: [Location(l)]), PanelState(tabs: [Location(r)])) }
         main = MainWindow()
         main.window.setFrameAutosaveName("")
@@ -109,12 +110,15 @@ final class Test {
         shot("panels", main.window)
         let c = SyncWindow(dir + "/Projects", dir + "/Backup", main); c.present(); wait { !c.changes.isEmpty }; shot("synchronise", c.window)
     }
-    /// Asked for separately, because it leaves one small file in the Trash.
+    /// Asked for separately, because it uses the real Trash. Nothing stays there.
     func trash() {
         cursor("photo.jpg"); try! fm.moveItem(atPath: l + "/photo.jpg", toPath: l + "/bifold-ui-test-trash.txt")
         wait { self.main.left.listing?.find("bifold-ui-test-trash.txt") != nil }
         cursor("bifold-ui-test-trash.txt"); key("f8"); sheet("trash"); press(); idle()
-        check("F8 moves to the Trash", !has(l + "/bifold-ui-test-trash.txt") && OperationManager.shared.history.first?.outcome == "Completed", OperationManager.shared.history.first?.errors.first?.message ?? "")
+let gone = Past.all().first
+        check("F8 moves to the Trash", !has(l + "/bifold-ui-test-trash.txt") && gone?.result == tr("Completed"), gone?.problems.first ?? "")
+        main.run(.undo); sheet("undo"); press(); idle()
+        check("Undo takes it out of the Trash", read(l + "/bifold-ui-test-trash.txt") == "not a picture", Past.all().first?.problems.first ?? "")
     }
 
     /// Asked for separately: needs rclone, and runs an SFTP server on this Mac for as long as it takes.
@@ -358,6 +362,7 @@ final class Test {
         main.run(.swapPanels); check("swap", wait { p.location.path == self.r && q.location.path == self.l }); main.run(.swapPanels); wait { p.location.path == self.l }; pump(0.2)
         main.left.focus()
 
+        undoChecks()
         windows(p, q)
         languageChecks(); settingsChecks()
         // Session
@@ -387,10 +392,29 @@ final class Test {
         let i = InfoWindow([l + "/Notes.txt"], main); i.present(); pump(0.3); shot("info", i.window); i.window.close()
         Viewer.show(l + "/Report.md"); pump(0.3); let v = newest(); check("viewer shows text", all(NSTextView.self, v.contentView).contains { $0.string.contains("Text with words") }); shot("viewer", v); v.close()
         write(l + "/big.txt", String(repeating: "A line of a large file.\n", count: 200_000)); let t0 = Date(); Viewer.show(l + "/big.txt"); pump(0.05); check("large files open quickly", Date().timeIntervalSince(t0) < 1.5, "\(Date().timeIntervalSince(t0))"); newest().close()
-        HistoryWindow.show(); pump(0.2); shot("history", newest()); newest().close()
+        let h = HistoryWindow.show(main); pump(0.2); check("the history lists what was done", h.list.count > 5 && h.list.contains { $0.undone }); h.select(0); pump(0.1); shot("history", h.window); h.window.close()
         let x = External.arguments("-g \"%1\" --dir=%P %N 100%%", path: "/a b/c;rm.txt", panel: "/p q"); check("program arguments", x == ["-g", "/a b/c;rm.txt", "--dir=/p q", "c;rm.txt", "100%"], "\(x)")
         write(base + "/tool.sh", "#!/bin/sh\nprintf '%s|%s' \"$1\" \"$2\" > \"$2/out.txt\"\n"); try! fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: base + "/tool.sh")
         try? External.run(Association(program: base + "/tool.sh", arguments: "%N %P"), l + "/Notes.txt", panel: r); check("external program runs", wait(3) { (self.read(self.r + "/out.txt") ?? "") == "Notes.txt|" + self.r })
+    }
+    /// Moves and renames only: they need no Trash.
+    func undoChecks() {
+        go(main.left, l); main.left.focus()
+        write(l + "/undo/plan.txt", "new plan"); write(r + "/plan.txt", "old plan"); go(main.left, l + "/undo"); main.right.reload(); cursor("plan.txt")
+        key("f6"); sheet("move"); press(); check("replacing asks", wait(3) { all(NSButton.self, Sheet.current?.window.contentView).contains { $0.title == tr("Replace") } }); press(); idle()
+        check("the move replaced a file", read(r + "/plan.txt") == "new plan" && !has(l + "/undo/plan.txt"))
+        let item = main.menuItem(.undo); check("the menu says what Undo means", { _ = main.validateMenuItem(item); return item.title.contains("plan.txt") }(), item.title)
+        main.run(.undo); sheet("undo"); pump(0.3); if let w = Sheet.current?.window { shot("undo", w) }; press(1); pump(0.2); check("Cancel undoes nothing", read(r + "/plan.txt") == "new plan")
+        main.run(.undo); sheet("undo"); press(); idle()
+        check("Undo brings both back", read(r + "/plan.txt") == "old plan" && read(l + "/undo/plan.txt") == "new plan")
+        main.run(.redo); sheet("redo"); press(); idle(); check("Redo", read(r + "/plan.txt") == "new plan" && !has(l + "/undo/plan.txt"))
+        main.run(.undo); sheet("undo again"); press(); idle(); check("and back again", read(r + "/plan.txt") == "old plan")
+        // As after a restart
+        Store.shared.startHistory(); check("the history is still there", Past.all().contains { $0.title.contains("plan.txt") })
+        write(l + "/undo/plan.txt", "edited"); cursor("plan.txt")
+        var old = settings; old.toolbar.removeAll { $0 == "undo" }; old.revision = 0
+        let f = base + "/old.json"; _ = try? Engine.call("save_settings", ["path": f, "value": jsonObject(old)]); try? Store.shared.load(from: f); check("older toolbars get the button", settings.toolbar.contains("undo"))
+        go(main.left, l)
     }
     /// In another language, no menu says the same as in English, apart from a few words that are the same in both.
     func languageChecks() {

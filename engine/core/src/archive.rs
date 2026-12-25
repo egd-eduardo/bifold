@@ -694,7 +694,14 @@ fn finish_entry(p: &Path, mtime: i64, mode: Option<u32>, dir: bool) {
 }
 
 pub fn extract(ctl: &JobCtl, x: &Extract, opts: &Options) -> Result<Report> {
-    fs::create_dir_all(&x.dest).at(&x.dest)?;
+    if opts.private {
+        return extract_now(ctl, x, opts);
+    }
+    let entry = || crate::history::describe(crate::history::What::Extract, &[&x.archive], Some(&x.dest));
+    crate::history::record(ctl, entry, || extract_now(ctl, x, opts), |r| Some(r))
+}
+fn extract_now(ctl: &JobCtl, x: &Extract, opts: &Options) -> Result<Report> {
+    crate::history::make_dirs(ctl, &x.dest)?;
     let u = unpack(ctl, x)?;
     let mut pairs = vec![];
     for e in fs::read_dir(u.dir.path()).at(&x.dest)? {
@@ -816,13 +823,21 @@ pub fn create(ctl: &JobCtl, c: &Create) -> Result<()> {
     if !c.overwrite && fs::symlink_metadata(&c.output).is_ok() {
         return Err(Error::new(Kind::AlreadyExists, "An archive with this name already exists").at(&c.output));
     }
+    crate::history::record(ctl, || crate::history::describe(crate::history::What::NewFile, &[&c.output], c.output.parent()), || create_now(ctl, c), |_| None)
+}
+fn create_now(ctl: &JobCtl, c: &Create) -> Result<()> {
     let tmp = ops::temp_sibling(&c.output);
     let r = (|| {
         let items = gather(ctl, &c.sources, "", &tmp)?;
         ctl.phase("Compressing");
         write_archive(ctl, c, &items, &tmp)?;
         platform::sync_path(&tmp).at(&c.output)?;
-        if c.overwrite { fs::rename(&tmp, &c.output) } else { platform::rename_noreplace(&tmp, &c.output) }.at(&c.output)
+        if c.overwrite && fs::symlink_metadata(&c.output).is_ok() {
+            ctl.keep(&c.output);
+        }
+        if c.overwrite { fs::rename(&tmp, &c.output) } else { platform::rename_noreplace(&tmp, &c.output) }.inspect_err(|_| ctl.not_replaced()).at(&c.output)?;
+        ctl.wrote(&c.output);
+        Ok(())
     })();
     if r.is_err() {
         let _ = fs::remove_file(&tmp);
@@ -1091,7 +1106,7 @@ fn repack(ctl: &JobCtl, path: &Path, format: Format, edit: &Edit, password: Opti
         }
         Ok(p)
     };
-    let silent = JobCtl::silent();
+    let silent = JobCtl::silent().unrecorded();
     match edit {
         Edit::Add { sources, inner } => {
             let d = clean(inner).unwrap_or_default().iter().fold(root.to_path_buf(), |p, c| p.join(c));

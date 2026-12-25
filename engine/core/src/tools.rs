@@ -155,6 +155,9 @@ pub fn split(ctl: &JobCtl, path: &Path, dest: &Path, part: u64) -> Result<Vec<Pa
     if n > 999 {
         return Err(Error::invalid("This would create more than 999 parts. Choose a larger part size"));
     }
+    crate::history::record(ctl, || crate::history::describe(crate::history::What::Split, &[path], Some(dest)), || split_now(ctl, path, dest, part, n, size), |_| None)
+}
+fn split_now(ctl: &JobCtl, path: &Path, dest: &Path, part: u64, n: u64, size: u64) -> Result<Vec<PathBuf>> {
     ctl.totals(n, size);
     ctl.phase("Splitting");
     let base = path.file_name().unwrap_or_default().to_string_lossy();
@@ -189,7 +192,10 @@ pub fn split(ctl: &JobCtl, path: &Path, dest: &Path, part: u64) -> Result<Vec<Pa
         out.write_all(format!("{}  {base}\n", hex(&h.finalize())).as_bytes()).at(&p)
     })();
     match r {
-        Ok(()) => Ok(made),
+        Ok(()) => {
+            made.iter().for_each(|p| ctl.wrote(p));
+            Ok(made)
+        }
         Err(e) => {
             // Only files created by this call are in the list.
             made.iter().for_each(|p| _ = fs::remove_file(p));
@@ -208,14 +214,18 @@ pub fn join(ctl: &JobCtl, first: &Path, dest: &Path) -> Result<PathBuf> {
     if fs::symlink_metadata(&target).is_ok() {
         return Err(Error::new(Kind::AlreadyExists, "An item with this name already exists").at(&target));
     }
+    crate::history::record(ctl, || crate::history::describe(crate::history::What::NewFile, &[&target], Some(dest)), || join_now(ctl, first, &parts, &target), |_| None)?;
+    Ok(target)
+}
+fn join_now(ctl: &JobCtl, first: &Path, parts: &[PathBuf], target: &Path) -> Result<()> {
     ctl.totals(parts.len() as u64, parts.iter().filter_map(|p| fs::metadata(p).ok()).map(|m| m.len()).sum());
     ctl.phase("Joining");
-    let tmp = ops::temp_sibling(&target);
+    let tmp = ops::temp_sibling(target);
     let r = (|| {
-        let mut out = File::create_new(&tmp).at(&target)?;
+        let mut out = File::create_new(&tmp).at(target)?;
         let mut h = sha2::Sha256::new();
         let mut buf = vec![0; CHUNK];
-        for p in &parts {
+        for p in parts {
             let mut f = File::open(p).at(p)?;
             loop {
                 ctl.checkpoint()?;
@@ -223,7 +233,7 @@ pub fn join(ctl: &JobCtl, first: &Path, dest: &Path) -> Result<PathBuf> {
                 if k == 0 {
                     break;
                 }
-                out.write_all(&buf[..k]).at(&target)?;
+                out.write_all(&buf[..k]).at(target)?;
                 h.update(&buf[..k]);
                 ctl.tick(0, k as u64);
             }
@@ -235,13 +245,13 @@ pub fn join(ctl: &JobCtl, first: &Path, dest: &Path) -> Result<PathBuf> {
             && !s.trim_start().to_ascii_lowercase().starts_with(&hex(&h.finalize())) {
                 return Err(Error::new(Kind::Corrupt, "The checksum does not match. A part is missing or damaged").at(first));
             }
-        platform::sync_file(&out, false).at(&target)?;
-        platform::rename_noreplace(&tmp, &target).at(&target)
+        platform::sync_file(&out, false).at(target)?;
+        platform::rename_noreplace(&tmp, target).at(target)
     })();
     if r.is_err() {
         let _ = fs::remove_file(&tmp);
     }
-    r.map(|_| target)
+    r.inspect(|_| ctl.wrote(target))
 }
 
 #[derive(Debug, Serialize)]
@@ -461,17 +471,25 @@ pub fn batch_rename(paths: &[PathBuf], rule: &RenameRule) -> Result<Vec<(PathBuf
     let jobs: Vec<(PathBuf, PathBuf)> =
         plan.iter().filter(|r| r.old != r.new).map(|r| (PathBuf::from(&r.path), Path::new(&r.path).with_file_name(&r.new))).collect();
     jobs.iter().try_for_each(|(p, _)| ops::guard_destructive(p))?;
+    let paths: Vec<&Path> = jobs.iter().map(|(p, _)| p.as_path()).collect();
+    let ctl = JobCtl::silent();
+    crate::history::record(&ctl, || crate::history::describe(crate::history::What::Rename, &paths, paths.first().and_then(|p| p.parent())), || in_two_passes(&ctl, &jobs), |_| None)?;
+    Ok(jobs)
+}
+fn in_two_passes(ctl: &JobCtl, jobs: &[(PathBuf, PathBuf)]) -> Result<()> {
     let mut undo: Vec<(PathBuf, PathBuf)> = vec![];
     let r = (|| {
         let mut parked = vec![];
-        for (from, to) in &jobs {
+        for (from, to) in jobs {
             let t = ops::temp_sibling(from);
             platform::rename_noreplace(from, &t).at(from)?;
+            ctl.moved(from, &t);
             undo.push((t.clone(), from.clone()));
             parked.push((t, to));
         }
         for (t, to) in parked {
             platform::rename_noreplace(&t, to).at(to)?;
+            ctl.moved(&t, to);
             undo.push((to.clone(), t));
         }
         Ok(())
@@ -479,8 +497,9 @@ pub fn batch_rename(paths: &[PathBuf], rule: &RenameRule) -> Result<Vec<(PathBuf
     if let Err(e) = r {
         for (now, before) in undo.into_iter().rev() {
             platform::rename_noreplace(&now, &before).at(&now)?;
+            ctl.moved(&now, &before);
         }
         return Err(e);
     }
-    Ok(jobs)
+    Ok(())
 }

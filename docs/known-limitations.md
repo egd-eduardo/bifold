@@ -33,7 +33,11 @@ The Linux app was tested on Debian 13 in a virtual machine on ARM, with X11 and 
 
 - Drag and drop and Quick Look have no automated tests.
 - Names that are not valid UTF-8 are shown with replacement characters.
-- No undo. The Trash is the way back.
+- Undo does not cover permanent deletion, servers, changes inside an archive, or attributes.
+- A replaced file comes back only if it was kept: for 30 days, up to 5 GB in all, and not on network drives. On other drives, kept files are in a hidden folder `.bifold-kept`.
+- Undoing a copy moves the copies to the Trash. On a drive without a Trash they stay, and Bifold says so.
+- After an edit that keeps both size and time of a file, Bifold cannot see that the file changed.
+- Undo has run on macOS only. The Windows app compiles, the Linux app has only been type-checked on a Mac, and their look-up in the Recycle Bin and Trash is tested with sample folders, not yet on the real systems.
 - No directory tree or custom commands in the toolbar yet.
 
 ## Servers and cloud storage
