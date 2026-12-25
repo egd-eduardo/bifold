@@ -63,7 +63,7 @@ enum Command: String, CaseIterable {
     case newFile, rename, deletePermanently, multiRename, properties, openItem, openWith, quickLook, reveal, terminal, copyPath, makeLink
     case pack, unpack, testArchive, openAsArchive, checksums, verifyChecksums, split, join
     case newTab, closeTab, lockTab, nextTab, previousTab, switchPanel, swapPanels, samePath, openInOther
-    case back, forward, up, home, goTo, places, connect, addFavourite, refresh
+    case back, forward, up, home, goTo, places, connect, addFavourite, workspaces, refresh
     case mark, markAll, unmarkAll, invert, selectGroup, unselectGroup, filter, folderSizes
     case toggleHidden, toggleToolbar, toggleCentre, find, compareFolders, compareFiles, duplicates, usage, operations, shortcuts, undo, redo
 
@@ -115,6 +115,7 @@ enum Command: String, CaseIterable {
         case .places: "Volumes and Favourites"
         case .connect: "Connect to Server…"
         case .addFavourite: "Add to Favourites"
+        case .workspaces: "Workspaces"
         case .refresh: "Refresh"
         case .mark: "Select or Deselect Item"
         case .markAll: "Select All"
@@ -177,6 +178,7 @@ enum Command: String, CaseIterable {
         case .up: ["cmd+up", "backspace", "ctrl+pageup"]
         case .home: ["cmd+shift+h"]
         case .goTo: ["cmd+l", "cmd+shift+g"]
+        case .workspaces: ["cmd+alt+o"]
         case .places: ["cmd+d", "alt+f1"]
         case .connect: ["cmd+k", "ctrl+f"]
         case .refresh: ["cmd+r", "ctrl+r"]
@@ -246,6 +248,7 @@ enum Command: String, CaseIterable {
         case .places: "externaldrive"
         case .connect: "network"
         case .addFavourite: "star"
+        case .workspaces: "rectangle.stack"
         case .markAll: "checkmark.circle"
         case .unmarkAll: "circle.dashed"
         case .invert: "circle.lefthalf.filled"
@@ -309,6 +312,7 @@ enum Command: String, CaseIterable {
         case .places: "Volumes, common folders and favourites"
         case .connect: "Open files on SFTP, S3, Google Drive, OneDrive, Dropbox and more"
         case .addFavourite: "Remember this folder, or forget it again"
+        case .workspaces: "Open or save both panels with all their tabs"
         case .markAll: "Select everything in this panel"
         case .unmarkAll: "Select nothing"
         case .invert: "Select what is not selected, and the other way round"
@@ -326,7 +330,7 @@ enum Command: String, CaseIterable {
         ("File", [.newTab, .newFile, .makeDir, .makeLink, nil, .openItem, .openWith, .view, .edit, .quickLook, .openAsArchive, nil, .copy, .move, .rename, .multiRename,
                   nil, .trash, .deletePermanently, nil, .properties, .reveal, .copyPath, .terminal, nil, .closeTab]),
         ("Select", [.mark, .markAll, .unmarkAll, .invert, nil, .selectGroup, .unselectGroup, nil, .filter, .folderSizes]),
-        ("Go", [.back, .forward, .up, .home, .goTo, nil, .places, .connect, .addFavourite, nil, .switchPanel, .swapPanels, .samePath, .openInOther, nil, .nextTab, .previousTab, .lockTab]),
+        ("Go", [.back, .forward, .up, .home, .goTo, nil, .places, .connect, .addFavourite, .workspaces, nil, .switchPanel, .swapPanels, .samePath, .openInOther, nil, .nextTab, .previousTab, .lockTab]),
         ("View", [.toggleToolbar, .toggleCentre, .toggleHidden, .refresh]),
         ("Tools", [.find, .duplicates, .usage, nil, .compareFolders, .compareFiles, nil, .pack, .unpack, .testArchive, nil, .checksums, .verifyChecksums, nil, .split, .join]),
     ]

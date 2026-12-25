@@ -89,6 +89,72 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         Store.shared.update(notify: false) { ($0.left, $0.right, $0.split) = (left.state, right.state, share) }
         Store.shared.saveNow()
     }
+
+    // MARK: Workspaces
+
+    /// What both panels show now.
+    var workspace: Workspace { Workspace(name: settings.workspace, left: left.state, right: right.state, split: share) }
+
+    func workspaceMenu() -> NSMenu {
+        let m = NSMenu(), now = workspace
+        m.autoenablesItems = false
+        func add(_ title: String, _ on: Bool = true, _ run: @escaping () -> Void) {
+            let i = ActionItem(title, run)
+            i.isEnabled = on
+            m.addItem(i)
+        }
+        if settings.workspaces.isEmpty { add(tr("No workspaces yet"), false) {} }
+        for (n, w) in settings.workspaces.enumerated() {
+            add(w.name) { [weak self] in self?.openWorkspace(w) }
+            let i = m.items.last!
+            i.state = w.name == now.name ? .on : .off
+            if n < 9 { (i.keyEquivalent, i.keyEquivalentModifierMask) = ("\(n + 1)", []) }
+        }
+        m.addItem(.separator())
+        add(tr("Save as Workspace…")) { [weak self] in self?.askWorkspace() }
+        if let w = settings.workspaces.first(where: { $0.name == now.name }) {
+            add(tr("Save Changes to “{}”", w.name), !w.shows(now)) { [weak self] in self?.saveWorkspace(w.name) }
+            add(tr("Remove “{}”…", w.name)) { [weak self] in self?.removeWorkspace(w.name) }
+        }
+        if !settings.beforeWorkspace.left.tabs.isEmpty {
+            m.addItem(.separator())
+            add(tr("Back to the Tabs Before")) { [weak self] in self?.openWorkspace(settings.beforeWorkspace) }
+        }
+        return m
+    }
+    /// The tabs open until now can be brought back.
+    func openWorkspace(_ w: Workspace) {
+        let now = workspace
+        Store.shared.update { ($0.beforeWorkspace, $0.workspace) = (now, w.name) }
+        left.restore(w.left)
+        right.restore(w.right)
+        split.setPosition((split.bounds.width - split.dividerThickness) * min(max(0.1, w.split), 0.9), ofDividerAt: 0)
+        saveSession()
+    }
+    func saveWorkspace(_ name: String) {
+        var w = workspace
+        w.name = name
+        Store.shared.update { s in
+            if let i = s.workspaces.firstIndex(where: { $0.name == name }) { s.workspaces[i] = w } else { s.workspaces.append(w) }
+            s.workspace = name
+        }
+    }
+    private func askWorkspace() {
+        Sheet.prompt(on: window, tr("Save as Workspace"), tr("Both panels are remembered with all their tabs."), placeholder: tr("Name"), button: tr("Save")) { [weak self] text in
+            guard let self, case let name = text.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return }
+            guard settings.workspaces.contains(where: { $0.name == name }) else { return saveWorkspace(name) }
+            Sheet.show(on: window, tr("Replace the workspace “{}”?", name), tr("It will hold the tabs that are open now."), buttons: [tr("Replace"), tr("Cancel")]) { if $0 == 0 { self.saveWorkspace(name) } }
+        }
+    }
+    private func removeWorkspace(_ name: String) {
+        Sheet.show(on: window, tr("Remove the workspace “{}”?", name), tr("Your files and the open tabs stay as they are."), buttons: [tr("Remove"), tr("Cancel")], destructive: true) {
+            guard $0 == 0 else { return }
+            Store.shared.update { s in
+                s.workspaces.removeAll { $0.name == name }
+                s.workspace = ""
+            }
+        }
+    }
     func activate(_ p: Panel) {
         guard active !== p else { return }
         let old = active!
@@ -216,6 +282,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         case .goTo: p.pathBar.beginEditing()
         case .places: p.showPlaces(p.pathBar.places)
         case .connect: ConnectSheet.show(self)
+        case .workspaces: workspaceMenu().popUp(positioning: nil, at: .init(x: 0, y: p.pathBar.places.bounds.height + 4), in: p.pathBar.places)
         case .addFavourite: p.toggleFavourite()
         case .refresh:
             left.reload()

@@ -14,7 +14,7 @@ Written 2026-12-25 for the work after 0.3. It says what Bifold is for, what it w
 | A replaced file is lost | The one common mistake nobody can take back |
 | Windows and Linux lack things the Mac has | “Cross-platform” is only partly true |
 | Not signed by Apple or Microsoft | A warning is the first thing a new person sees |
-| No tree, no saved workspaces, no custom commands | Power users of other programs miss them |
+| No tree, no custom commands | Power users of other programs miss them |
 | Little tested on other people's computers | Unknown faults |
 
 **Technical debt.** `chrono` is unmaintained. The Windows and Linux apps repeat each other in places. There is no continuous integration.
@@ -89,7 +89,7 @@ This can be defended because it needs an engine that owns each step of an operat
 
 **Priority 2, different**
 
-5. Workspaces
+5. Workspaces (built; still to be tried on real Windows and Linux)
 6. Saved rules: “move PDFs older than a month to Archive”, always with a preview, always undoable
 7. Continue an interrupted copy from the history
 8. Tree, indexed search, custom commands

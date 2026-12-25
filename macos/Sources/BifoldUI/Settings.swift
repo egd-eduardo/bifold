@@ -19,6 +19,14 @@ struct PanelState: Codable, Equatable {
     /// Positions of the locked tabs. Optional, as older settings do not have it.
     var locked: [Int]?
 }
+/// Both panels with all their tabs, under a name.
+struct Workspace: Codable, Equatable {
+    var name = ""
+    var left = PanelState()
+    var right = PanelState()
+    var split = 0.5
+    func shows(_ o: Workspace) -> Bool { left == o.left && right == o.right }
+}
 
 struct Settings: Codable, Equatable {
     var bifold = 1
@@ -49,6 +57,11 @@ struct Settings: Codable, Equatable {
     var right = PanelState()
     var split = 0.5
     var favourites: [String] = []
+    var workspaces: [Workspace] = []
+    /// The one opened or saved last; empty for none.
+    var workspace = ""
+    /// What was open before a workspace took its place. Without tabs: nothing.
+    var beforeWorkspace = Workspace()
     /// Names only, for the menu; how to connect is kept elsewhere, encrypted.
     var servers: [String] = []
     var confirmTrash = true

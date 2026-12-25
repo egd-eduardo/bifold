@@ -117,6 +117,7 @@ Right-click a bar and untick **Lock Buttons**. Drag buttons to a new place, or f
 | Select an item, select all | Space, ⌘A | Space, Ctrl+A |
 | Select by pattern, deselect | Num +, Num − | Num +, Num − |
 | New, close, lock tab | ⌘T, ⌘W, ⌥⌘L | Ctrl+T, Ctrl+W, Ctrl+Shift+L |
+| Workspaces (next version) | ⌥⌘O | Ctrl+Shift+O |
 | Create, extract archive | ⌥F5, ⌥F9 | Alt+F5, Alt+F9 |
 | Find files | ⌘F | Ctrl+F |
 | Compare and synchronise | ⇧⌘S | Ctrl+Shift+Y |

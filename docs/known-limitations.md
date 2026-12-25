@@ -38,6 +38,7 @@ The Linux app was tested on Debian 13 in a virtual machine on ARM, with X11 and 
 - Undoing a copy moves the copies to the Trash. On a drive without a Trash they stay, and Bifold says so.
 - After an edit that keeps both size and time of a file, Bifold cannot see that the file changed.
 - Undo has run on macOS only. The Windows app compiles, the Linux app has only been type-checked on a Mac, and their look-up in the Recycle Bin and Trash is tested with sample folders, not yet on the real systems.
+- Workspaces have run on macOS only; the Windows app compiles and the Linux app has been type-checked. A workspace remembers folders, tabs, locks and the divider, not selections or filters. A folder that is gone opens the nearest one left.
 - No directory tree or custom commands in the toolbar yet.
 
 ## Servers and cloud storage

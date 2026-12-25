@@ -8,6 +8,7 @@ use crate::format::count;
 use crate::jobs::{self, HWND2, Show};
 use crate::panel::{CHANGED, PASSWORDS, Panel, child, display, folder, name_of};
 use crate::win::{self, *};
+use crate::settings::Workspace;
 use crate::{settings, tools, viewer};
 use bifold_core::archive::{self, Edit, Extract, Format};
 use bifold_core::criteria::Criteria;
@@ -55,6 +56,16 @@ const MENU: usize = 1000;
 const KEYS_BAR: [Command; 6] = [Command::View, Command::Edit, Command::Copy, Command::Move, Command::MakeDir, Command::Trash];
 const RELOAD: usize = 1;
 
+/// What a line in the menu of workspaces does.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Work {
+    Nothing,
+    Open(String),
+    Save(String),
+    SaveAs,
+    Remove(String),
+    Back,
+}
 pub struct App {
     pub window: Cell<HWND>,
     pub panels: [Panel; 2],
@@ -251,6 +262,98 @@ impl App {
             _ => (true, false),
         }
     }
+    // -------------------------------------------------------- workspaces
+
+    /// What both panels show now.
+    pub fn now(&self) -> Workspace {
+        Workspace {
+            name: settings::with(|s| s.workspace.clone()), left: self.panels[0].state(), right: self.panels[1].state(),
+            split: self.split.get(),
+        }
+    }
+    /// The lines of the menu with what each does: text, enabled, ticked.
+    pub fn workspace_lines(&self) -> Vec<((String, bool, bool), Work)> {
+        let now = self.now();
+        let (all, before) = settings::with(|s| (s.workspaces.clone(), s.before_workspace.is_some()));
+        let mut m: Vec<_> = all.iter().map(|w| ((w.name.clone(), true, w.name == now.name), Work::Open(w.name.clone()))).collect();
+        if m.is_empty() {
+            m.push(((t!("No workspaces yet"), false, false), Work::Nothing));
+        }
+        m.push(((String::new(), false, false), Work::Nothing));
+        m.push(((t!("Save as Workspace…"), true, false), Work::SaveAs));
+        if let Some(w) = all.iter().find(|w| w.name == now.name) {
+            m.push(((t!("Save Changes to “{}”", w.name), !w.shows(&now), false), Work::Save(w.name.clone())));
+            m.push(((t!("Remove “{}”…", w.name), true, false), Work::Remove(w.name.clone())));
+        }
+        if before {
+            m.push(((String::new(), false, false), Work::Nothing));
+            m.push(((t!("Back to the Tabs Before"), true, false), Work::Back));
+        }
+        m
+    }
+    fn show_workspaces(&self) {
+        let all = self.workspace_lines();
+        let lines: Vec<_> = all.iter().map(|x| x.0.clone()).collect();
+        let at = self.panel().places;
+        let r = window_rect(at);
+        if let Some(i) = popup(self.window.get(), &lines, POINT { x: r.left, y: r.bottom }) {
+            self.workspace(&all[i].1);
+        }
+    }
+    pub fn workspace(&self, w: &Work) {
+        let h = self.window.get();
+        match w {
+            Work::Nothing => {}
+            Work::Open(n) => {
+                if let Some(w) = settings::with(|s| s.workspaces.iter().find(|w| w.name == *n).cloned()) {
+                    self.open_workspace(&w);
+                }
+            }
+            Work::Back => {
+                if let Some(w) = settings::with(|s| s.before_workspace.clone()) {
+                    self.open_workspace(&w);
+                }
+            }
+            Work::Save(n) => self.save_workspace(n),
+            Work::SaveAs => {
+                let Some(a) = form::ask(h, "Save as Workspace", "Both panels are remembered with all their tabs.", vec![text("Name:", "")], &["Save", "Cancel"]) else { return };
+                let n = a.text(0).trim();
+                let had = settings::with(|s| s.workspaces.iter().any(|w| w.name == n));
+                if !n.is_empty() && (!had || confirm(h, &t!("Replace the workspace “{}”?", n), "It will hold the tabs that are open now.", "Replace")) {
+                    self.save_workspace(n);
+                }
+            }
+            Work::Remove(n) => {
+                if confirm(h, &t!("Remove the workspace “{}”?", n), "Your files and the open tabs stay as they are.", "Remove") {
+                    settings::update(|s| {
+                        s.workspaces.retain(|w| w.name != *n);
+                        s.workspace.clear();
+                    });
+                }
+            }
+        }
+    }
+    /// The tabs open until now can be brought back.
+    fn open_workspace(&self, w: &Workspace) {
+        let now = self.now();
+        settings::update(|s| (s.before_workspace, s.workspace) = (Some(now), w.name.clone()));
+        self.panels[0].restore(&w.left);
+        self.panels[1].restore(&w.right);
+        self.split.set(w.split.clamp(0.15, 0.85));
+        self.layout();
+        self.save();
+    }
+    fn save_workspace(&self, name: &str) {
+        let w = Workspace { name: name.into(), ..self.now() };
+        settings::update(|s| {
+            s.workspace = name.into();
+            match s.workspaces.iter_mut().find(|x| x.name == name) {
+                Some(x) => *x = w,
+                None => s.workspaces.push(w),
+            }
+        });
+    }
+
     pub fn save(&self) {
         let h = self.window.get();
         let mut p: WINDOWPLACEMENT = unsafe { std::mem::zeroed() };
@@ -510,6 +613,7 @@ impl App {
                 settings::update(|s| if had { s.favourites.retain(|f| *f != d) } else { s.favourites.push(d.clone()) });
                 tell(h, if had { "Removed from favourites" } else { "Added to favourites" }, &d);
             }
+            Workspaces => self.show_workspaces(),
             Refresh => self.refresh(),
             MarkAll => p.select(|l| l.select_all(true)),
             UnmarkAll => p.select(|l| l.select_all(false)),

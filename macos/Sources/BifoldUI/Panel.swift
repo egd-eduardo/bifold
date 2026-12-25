@@ -637,6 +637,13 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
         closeFilter()
         load(tab.location, select: tab.cursor, keepMarks: tab.listing != nil)
     }
+    /// Show other tabs in place of these.
+    func restore(_ s: PanelState) {
+        closeFilter()
+        tabs = s.tabs.isEmpty ? [Tab(Location(NSHomeDirectory()))] : s.tabs.map(Tab.init)
+        for i in s.locked ?? [] where tabs.indices.contains(i) { tabs[i].locked = true }
+        showTab(min(max(0, s.active), tabs.count - 1))
+    }
     /// Exchange everything the two panels show.
     func swap(with o: Panel) {
         (tabs, o.tabs) = (o.tabs, tabs)

@@ -363,6 +363,7 @@ let gone = Past.all().first
         main.left.focus()
 
         undoChecks()
+        workspaceChecks()
         windows(p, q)
         languageChecks(); settingsChecks()
         // Session
@@ -415,6 +416,28 @@ let gone = Past.all().first
         var old = settings; old.toolbar.removeAll { $0 == "undo" }; old.revision = 0
         let f = base + "/old.json"; _ = try? Engine.call("save_settings", ["path": f, "value": jsonObject(old)]); try? Store.shared.load(from: f); check("older toolbars get the button", settings.toolbar.contains("undo"))
         go(main.left, l)
+    }
+    func workspaceChecks() {
+        func pick(_ title: String) { let m = main.workspaceMenu(); if let i = m.items.first(where: { $0.title == title && $0.isEnabled }) { _ = i.target?.perform(i.action, with: i) } else { check("menu has \(title)", false, "\(m.items.map(\.title))") } }
+        func name(_ s: String) { sheet("name"); all(NSTextField.self, Sheet.current?.window.contentView).first { $0.isEditable }?.stringValue = s }
+        let p = main.left!, q = main.right!
+        go(p, l); go(q, r); let before = main.workspace
+        check("no workspaces at first", main.workspaceMenu().items.first?.title == tr("No workspaces yet"))
+        pick(tr("Save as Workspace…")); name(" "); press(); check("a workspace needs a name", settings.workspaces.isEmpty)
+        pick(tr("Save as Workspace…")); name(" Plain "); shot("workspace", Sheet.current!.window); press(); check("a workspace is saved", settings.workspaces.map(\.name) == ["Plain"] && settings.workspace == "Plain")
+        p.focus(); main.run(.newTab); go(p, l + "/Music"); main.run(.lockTab); go(q, r + "/Projects"); let photos = main.workspace
+        pick(tr("Save as Workspace…")); name("Photos"); press(); check("a second one", settings.workspaces.count == 2)
+        pick("Plain"); check("opening one brings its tabs", wait { p.tabs.count == 1 && p.location.path == l && q.location.path == r && p.listing != nil && q.listing != nil } && main.workspace.shows(before))
+        pick("Photos"); check("and the other, with its lock", wait { p.listing != nil && q.listing != nil } && main.workspace.shows(photos) && p.tab.locked)
+        check("the files are those of the folder", wait { q.listing?.find("deep") != nil })
+        check("nothing to save when nothing changed", main.workspaceMenu().items.first { $0.title == tr("Save Changes to “{}”", "Photos") }?.isEnabled == false)
+        pick(tr("Back to the Tabs Before")); check("back to the tabs before", main.workspace.shows(before) && settings.workspace == "Plain")
+        q.focus(); main.run(.newTab); pick(tr("Save Changes to “{}”", "Plain")); check("changes are saved on request only", settings.workspaces[0].right.tabs.count == 2)
+        pick(tr("Save as Workspace…")); name("Photos"); press(); sheet("replace a workspace"); press(1); check("Cancel replaces nothing", settings.workspaces[1].left == photos.left)
+        var gone = photos; gone.left.tabs[0] = Location(l + "/not there"); gone.left.active = 0; main.openWorkspace(gone); pump(0.5); check("a missing folder does no harm", p.tabs.count == 2 && settings.workspaces[1].shows(photos), "\(p.location.path)"); if Sheet.current != nil { press() }
+        pick("Plain"); wait { q.tabs.count == 2 }; let f = base + "/ws.json"; try? Store.shared.write(to: f); Store.shared.update { $0.workspaces = [] }; try? Store.shared.load(from: f); check("workspaces are in the settings", settings.workspaces.count == 2)
+        pick(tr("Remove “{}”…", "Plain")); sheet("remove"); press(); check("removed, tabs stay", settings.workspaces.map(\.name) == ["Photos"] && settings.workspace.isEmpty && q.tabs.count == 2)
+        q.closeTab(q.activeTab); go(p, l); go(q, r); p.focus()
     }
     /// In another language, no menu says the same as in English, apart from a few words that are the same in both.
     func languageChecks() {

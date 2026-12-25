@@ -1,7 +1,7 @@
 //! Drives the real windows with real keys, inside a temporary folder only.
 //! Run with `Bifold.exe --self-test [folder for pictures]`.
 
-use crate::app::{self, App, app};
+use crate::app::{self, App, Work, app};
 use crate::command::{ALL, Command, Key};
 use crate::form::{Form, SCRIPT, UNEXPECTED};
 use crate::panel::{Panel, folder};
@@ -236,6 +236,39 @@ impl Test {
         p.toggle_lock(0);
         key("ctrl+w");
         self.check("back to one tab", p.tabs.borrow().len() == 1 && shows(p, &l));
+        self.workspaces(a);
+    }
+    fn workspaces(&mut self, a: &Rc<App>) {
+        let l = self.l.clone();
+        let [p, q] = &a.panels;
+        let before = a.now();
+        self.check("no workspaces at first", a.workspace_lines()[0].1 == Work::Nothing);
+        self.next_shot("workspace", |f| {
+            f.set(0, " Plain ");
+            f.press(0);
+        });
+        a.workspace(&Work::SaveAs);
+        self.check("a workspace is saved", settings::with(|s| s.workspaces.len() == 1 && s.workspace == "Plain"));
+        key("ctrl+t");
+        p.go(folder(l.join("Music")), None);
+        shows(p, &l.join("Music"));
+        key("ctrl+shift+l");
+        let second = a.now();
+        next(|f| {
+            f.set(0, "Second");
+            f.press(0);
+        });
+        a.workspace(&Work::SaveAs);
+        a.workspace(&Work::Open("Plain".into()));
+        self.check("opening one brings its tabs", shows(p, &l) && a.now().shows(&before));
+        a.workspace(&Work::Open("Second".into()));
+        self.check("and the other, with its lock", shows(p, &l.join("Music")) && a.now().shows(&second) && p.tab().locked);
+        a.workspace(&Work::Back);
+        self.check("back to the tabs before", shows(p, &l) && a.now().shows(&before) && settings::with(|s| s.workspace == "Plain"));
+        next(|f| f.press(0));
+        a.workspace(&Work::Remove("Plain".into()));
+        self.check("a removed workspace leaves the tabs", settings::with(|s| s.workspaces.len() == 1) && a.now().shows(&before));
+        self.check("the other panel is as before", q.tabs.borrow().len() == before.right.tabs.len());
     }
     fn bars(&mut self, a: &Rc<App>) {
         let p = &a.panels[0];

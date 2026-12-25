@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PanelState {
     pub tabs: Vec<Location>,
@@ -17,6 +17,20 @@ pub struct PanelState {
     pub locked: Vec<usize>,
     pub sort: SortKey,
     pub descending: bool,
+}
+/// Both panels with all their tabs, under a name.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Workspace {
+    pub name: String,
+    pub left: PanelState,
+    pub right: PanelState,
+    pub split: f64,
+}
+impl Workspace {
+    pub fn shows(&self, o: &Workspace) -> bool {
+        self.left == o.left && self.right == o.right
+    }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -35,6 +49,11 @@ pub struct Settings {
     /// Buttons stay where they are.
     pub lock_bars: bool,
     pub favourites: Vec<String>,
+    pub workspaces: Vec<Workspace>,
+    /// The one opened or saved last; empty for none.
+    pub workspace: String,
+    /// What was open before a workspace took its place.
+    pub before_workspace: Option<Workspace>,
     pub servers: Vec<String>,
     /// Programs for F4 and F3; empty for the usual one.
     pub shortcuts: HashMap<String, Vec<String>>,
@@ -56,7 +75,7 @@ impl Default for Settings {
         Settings {
             left: PanelState::default(), right: PanelState::default(), split: 0.5, window: None, maximised: false,
             show_hidden: false, show_toolbar: true, show_centre: true, toolbar: own(command::TOOLBAR), centre: own(command::CENTRE), lock_bars: true,
-            favourites: vec![], servers: vec![], shortcuts: HashMap::new(), language: String::new(), editor: String::new(), viewer: String::new(),
+            favourites: vec![], workspaces: vec![], workspace: String::new(), before_workspace: None, servers: vec![], shortcuts: HashMap::new(), language: String::new(), editor: String::new(), viewer: String::new(),
             verify: false, confirm_trash: true, keep_replaced: true, revision: 0, columns: [260, 90, 160],
         }
     }

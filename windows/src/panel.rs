@@ -39,7 +39,7 @@ pub struct Panel {
     pub side: usize,
     pub tab_bar: HWND,
     plus: HWND,
-    places: HWND,
+    pub places: HWND,
     pub path: HWND,
     pub list: HWND,
     pub filter: HWND,
@@ -101,6 +101,20 @@ pub fn child(l: &Location, name: &str) -> Location {
     }
 }
 
+/// The tabs that were remembered, and the one in front.
+fn opened(s: &PanelState) -> (Vec<Tab>, usize) {
+    let mut tabs: Vec<_> = s.tabs.iter().cloned().map(Tab::new).collect();
+    if tabs.is_empty() {
+        tabs.push(Tab::new(folder(crate::app::home())));
+    }
+    for i in &s.locked {
+        if let Some(t) = tabs.get_mut(*i) {
+            t.locked = true;
+        }
+    }
+    let active = s.active.min(tabs.len() - 1);
+    (tabs, active)
+}
 impl Panel {
     pub fn new(h: HWND, side: usize, s: &PanelState) -> Panel {
         let tab_bar = create("SysTabControl32", "", WS_CLIPSIBLINGS | TCS_FOCUSNEVER | TCS_TOOLTIPS, 0, h, 0);
@@ -125,16 +139,8 @@ impl Panel {
             let images = SHGetFileInfoW(w("x").as_ptr(), FILE_ATTRIBUTE_NORMAL, &mut i, size_of::<SHFILEINFOW>() as u32, SHGFI_SYSICONINDEX | SHGFI_SMALLICON | SHGFI_USEFILEATTRIBUTES);
             send(list, LVM_SETIMAGELIST, LVSIL_SMALL as usize, images as isize);
         }
-        let mut tabs: Vec<_> = s.tabs.iter().cloned().map(Tab::new).collect();
-        if tabs.is_empty() {
-            tabs.push(Tab::new(folder(crate::app::home())));
-        }
-        for i in &s.locked {
-            if let Some(t) = tabs.get_mut(*i) {
-                t.locked = true;
-            }
-        }
-        let active = Cell::new(s.active.min(tabs.len() - 1));
+        let (tabs, active) = opened(s);
+        let active = Cell::new(active);
         Panel {
             side, tab_bar, plus, places, path, list, filter, status, space, tabs: RefCell::new(tabs), active, listing: RefCell::default(), loading: Cell::new(false),
             round: Cell::new(0), sort: Cell::new((s.sort, s.descending)), anchor: Cell::new(0), watch: RefCell::default(),
@@ -251,6 +257,15 @@ impl Panel {
         let t = Tab::new(self.at());
         self.tabs.borrow_mut().insert(self.active.get() + 1, t);
         self.show_tab(self.active.get() + 1);
+    }
+    /// Show other tabs in place of these.
+    pub fn restore(&self, s: &PanelState) {
+        let (tabs, active) = opened(s);
+        self.tabs.replace(tabs);
+        self.active.set(active);
+        self.sort.set((s.sort, s.descending));
+        self.sort_mark();
+        self.load(true);
     }
     pub fn show_tab(&self, i: usize) {
         self.keep_cursor();

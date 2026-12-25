@@ -33,6 +33,7 @@ Or [build it yourself](docs/building.md).
 
 - **Undo that lasts** (next version): copies, moves, renames, extracted archives and synchronised folders can be undone, also after a restart. A file you replaced comes back. Bifold says first what will happen, never overwrites anything, and leaves alone what you changed since
 - **Buttons you arrange**: right-click a bar, untick Lock Buttons, and drag
+- **Workspaces** (next version): keep both panels with all their tabs under a name, one for each project, and go back to what was open before
 - **Two panels with tabs** that can be locked, breadcrumbs, type-to-jump, quick filter, favourites, and columns you choose
 - **Copy and move safely**: files are written under a temporary name and swapped in when complete. Pause, cancel, retry, keep both, replace if newer, verify after copying
 - **Archives as folders**: browse, create and edit ZIP, 7z and TAR (GZ, BZ2, XZ). Passwords for ZIP and 7z. Read RAR, CAB, ISO and more

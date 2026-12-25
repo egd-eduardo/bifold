@@ -385,6 +385,15 @@ private enum Pen {
                 return (9 + r * cos(a), 8.5 + r * sin(a))
             }
             fill(path(p), .yellow)
+        case .workspaces:
+            fill(rect(4.4, 6.4, 12.4, 10, 1.4), .purple)
+            fill(rect(1.2, 1.6, 13, 10.6, 1.4), .paper)
+            fill(rect(1.2, 9.4, 13, 2.8, 1), .orange, edge: 0.6)
+            line([(7.7, 2.4), (7.7, 9)], Paint.steel.edge, 1)
+            for y in [7.3, 5] as [CGFloat] {
+                line([(3, y), (6, y)], Paint.blue.dark, 1)
+                line([(9.4, y), (12.4, y)], Paint.blue.dark, 1)
+            }
         case .markAll: boxes([true, true, true])
         case .unmarkAll: boxes([false, false, false])
         case .invert: boxes([true, false, true])

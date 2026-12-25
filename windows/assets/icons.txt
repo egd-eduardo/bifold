@@ -34,6 +34,7 @@ goTo
 places
 connect
 addFavourite
+workspaces
 refresh
 markAll
 unmarkAll

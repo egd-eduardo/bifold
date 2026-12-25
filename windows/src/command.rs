@@ -59,6 +59,7 @@ commands! {
     GoTo "goTo" "Go to Folder…" "Type the path of a folder" "ctrl+l";
     Places "places" "Drives and Places" "Drives, common folders and favourites" "alt+f1 ctrl+d";
     AddFavourite "addFavourite" "Add to Favourites" "Remember this folder, or forget it again" "ctrl+shift+d";
+    Workspaces "workspaces" "Workspaces" "Open or save both panels with all their tabs" "ctrl+shift+o";
     Refresh "refresh" "Refresh" "Read both panels again" "ctrl+r ctrl+f5";
     MarkAll "markAll" "Select All" "Select everything in this panel" "ctrl+a";
     UnmarkAll "unmarkAll" "Select Nothing" "Select nothing" "ctrl+shift+a";
@@ -90,7 +91,7 @@ use Command::*;
 pub const MENUS: &[(&str, &[Option<Command>])] = &[
     ("_File", &[Some(OpenItem), Some(View), Some(Edit), None, Some(Copy), Some(Move), Some(Rename), Some(MultiRename), None, Some(MakeDir), Some(NewFile), None, Some(Trash), Some(DeletePermanently), None, Some(Undo), Some(Redo), Some(Operations), None, Some(ClipCopy), Some(ClipPaste), Some(CopyPath), None, Some(Properties), Some(Reveal), Some(Terminal), None, Some(Quit)]),
     ("_Select", &[Some(Mark), Some(MarkAll), Some(UnmarkAll), Some(Invert), None, Some(SelectGroup), Some(DeselectGroup), None, Some(Filter), Some(FolderSizes)]),
-    ("_Go", &[Some(Back), Some(Forward), Some(Up), Some(Home), None, Some(GoTo), Some(Places), Some(AddFavourite), None, Some(SwitchPanel), Some(OpenInOther), Some(SamePath), Some(SwapPanels)]),
+    ("_Go", &[Some(Back), Some(Forward), Some(Up), Some(Home), None, Some(GoTo), Some(Places), Some(AddFavourite), Some(Workspaces), None, Some(SwitchPanel), Some(OpenInOther), Some(SamePath), Some(SwapPanels)]),
     ("Ta_b", &[Some(NewTab), Some(CloseTab), Some(LockTab), None, Some(NextTab), Some(PreviousTab)]),
     ("_Tools", &[Some(Find), Some(Duplicates), Some(Usage), None, Some(CompareFolders), Some(CompareFiles), None, Some(Pack), Some(Unpack), Some(TestArchive), None, Some(Checksums), Some(VerifyChecksums), None, Some(Split), Some(Join)]),
     ("_View", &[Some(ToggleToolbar), Some(ToggleCentre), Some(ToggleHidden), None, Some(Refresh), None, Some(Settings)]),

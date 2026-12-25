@@ -29,7 +29,7 @@ The reasons for this order are in [strategy](strategy.md).
 
 ## After that
 
-- [ ] Workspaces: both panels with their tabs under a name
+- [x] Workspaces: both panels with their tabs under a name
 - [ ] Saved rules, always with a preview and always undoable
 - [ ] Continue an interrupted copy from the history
 
