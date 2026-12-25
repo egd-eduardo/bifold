@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 – not released yet
 
 - **Undo and redo** (⌘Z, Ctrl+Z) for copying, moving, renaming, the Trash, new folders and files, extracting, creating archives, splitting and synchronising. It still works after a restart, and it brings back files that were replaced
 - Before undoing, Bifold says what will happen. It never overwrites and never deletes for good; what changed since stays as it is and is named
