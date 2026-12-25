@@ -3,7 +3,8 @@
 ## Platforms
 
 - The macOS build is for Apple silicon and is not notarised. It has been run on macOS 27 only; macOS 13 is the oldest version it is built for.
-- English only.
+- The languages are English, French, German, Lithuanian, Portuguese, Spanish and Ukrainian. Portuguese follows the use in Portugal. The translations were made with AI and no native speaker has reviewed them yet; corrections are welcome.
+- A change of language applies the next time Bifold opens. Names of keys such as Ctrl and Del stay English, and so do messages that come from rclone. Parts drawn by the system appear in its own language if it does not offer yours; macOS has no Lithuanian.
 
 ## Windows
 

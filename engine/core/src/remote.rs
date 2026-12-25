@@ -5,6 +5,7 @@
 //! nobody else can enter, and its settings are encrypted with a secret that the
 //! front end keeps in the system's own password store.
 
+use crate::t;
 use crate::error::{At, Error, Kind, Result};
 use crate::job::{Action, JobCtl, Question};
 use crate::listing::{DIR, Entry, HIDDEN, SIZE_KNOWN};
@@ -64,7 +65,7 @@ pub fn configure(program: PathBuf, dir: PathBuf, secret: String) -> Result<Strin
     let version = text.lines().next().unwrap_or("").trim_start_matches("rclone v").to_string();
     let mut n = version.split(['.', '-']).map(|p| p.parse().unwrap_or(0));
     if (n.next().unwrap_or(0), n.next().unwrap_or(0)) < OLDEST {
-        return Err(Error::new(Kind::Unsupported, format!("rclone {}.{} or newer is needed", OLDEST.0, OLDEST.1)).at(&program));
+        return Err(Error::new(Kind::Unsupported, t!("rclone {}.{} or newer is needed", OLDEST.0, OLDEST.1)).at(&program));
     }
     if secret.len() < 16 {
         return Err(Error::invalid("The secret is too short"));
@@ -187,7 +188,7 @@ fn call(command: &str, args: Value) -> Result<Value> {
     })?;
     let cut = raw.windows(4).position(|w| w == b"\r\n\r\n").ok_or_else(|| Error::new(Kind::Io, "rclone gave no answer"))?;
     let ok = raw.starts_with(b"HTTP/1.0 200") || raw.starts_with(b"HTTP/1.1 200");
-    let v: Value = serde_json::from_slice(&raw[cut + 4..]).map_err(|e| Error::new(Kind::Io, format!("rclone's answer was not understood: {e}")))?;
+    let v: Value = serde_json::from_slice(&raw[cut + 4..]).map_err(|e| Error::new(Kind::Io, t!("rclone's answer was not understood: {}", e)))?;
     if ok { Ok(v) } else { Err(explain(v["error"].as_str().unwrap_or("Unknown error"))) }
 }
 
@@ -239,7 +240,7 @@ fn explain(e: &str) -> Error {
     } else if has(&["no space left", "quota", "insufficient storage"]) {
         (Kind::NoSpace, "There is not enough free space")
     } else {
-        return Error::new(Kind::Io, format!("The server reported: {e}"));
+        return Error::new(Kind::Io, t!("The server reported: {}", e));
     };
     Error::new(kind, m)
 }
@@ -260,7 +261,7 @@ struct Spot {
 fn known(name: &str) -> Result<(String, String)> {
     let s = server()?;
     let get = |k: &HashMap<String, (String, String)>| k.get(name).cloned();
-    let missing = || Error::new(Kind::NotFound, format!("There is no connection named “{name}”"));
+    let missing = || Error::new(Kind::NotFound, t!("There is no connection named “{}”", name));
     if let Some(c) = s.known.lock().unwrap().as_ref().and_then(get) {
         return Ok(c);
     }
@@ -796,7 +797,7 @@ fn free_name(p: &Path, dir: bool, mut taken: impl FnMut(&Path) -> Result<bool>) 
     let (stem, ext) = if dir { (name.as_str(), "") } else { ops::split_ext(&name) };
     let mut n = 1;
     loop {
-        let try_this = p.with_file_name(if n == 1 { format!("{stem} copy{ext}") } else { format!("{stem} copy {n}{ext}") });
+        let try_this = p.with_file_name(if n == 1 { format!("{stem}{}{ext}", t!(" copy")) } else { format!("{stem}{} {n}{ext}", t!(" copy")) });
         if !taken(&try_this)? {
             return Ok(try_this);
         }
@@ -821,7 +822,7 @@ fn decide(ctl: &JobCtl, opts: &mut Options, src: &Path, s: &Item, dst: &Path, d:
             target_size: d.size.max(0) as u64,
             source_mtime: s.mtime,
             target_mtime: d.mtime,
-            message: "An item with this name already exists".into(),
+            message: t!("An item with this name already exists"),
             can_replace,
         })?;
         policy = match a.action {
@@ -965,7 +966,7 @@ pub fn connect(ctl: &JobCtl, name: &str, kind: &str, params: Map<String, Value>,
         return Err(Error::invalid("The folder is not valid"));
     }
     if connections()?.iter().any(|c| c.name.eq_ignore_ascii_case(name)) {
-        return Err(Error::new(Kind::AlreadyExists, format!("There already is a connection named “{name}”")));
+        return Err(Error::new(Kind::AlreadyExists, t!("There already is a connection named “{}”", name)));
     }
     ctl.phase("Connecting");
     let mut params = params;

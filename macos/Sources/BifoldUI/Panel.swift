@@ -63,7 +63,7 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
         table.columnAutoresizingStyle = .noColumnAutoresizing
         table.allowsMultipleSelection = false
         table.registerForDraggedTypes([.fileURL])
-        table.setAccessibilityLabel("Files")
+        table.setAccessibilityLabel(tr("Files"))
         table.headerView?.menu = NSMenu()
         table.headerView?.menu?.delegate = self
         scroll.documentView = table
@@ -80,7 +80,7 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
         pathBar.cancelled = { [weak self] in self?.focus() }
         pathBar.showPlaces = { [weak self] in self?.showPlaces($0) }
 
-        filterField.placeholderString = "Filter: text or *.jpg;*.png"
+        filterField.placeholderString = tr("Filter: text or *.jpg;*.png")
         filterField.controlSize = .small
         filterField.font = .systemFont(ofSize: 11)
         filterField.isHidden = true
@@ -122,7 +122,7 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
         table.tableColumns.forEach(table.removeTableColumn)
         for c in settings.columns where c.visible {
             let t = NSTableColumn(identifier: .init(c.id))
-            t.title = Column.titles[c.id] ?? c.id
+            t.title = tr(Column.titles[c.id] ?? c.id)
             t.width = c.width
             t.minWidth = 44
             if c.id == "name" { t.resizingMask = [] } // takes whatever room the others leave
@@ -204,7 +204,7 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
         if dir.boolValue, inner.isEmpty { return go(Location(real)) }
         if !dir.boolValue, isArchive(real, byContent: false) { return go(Location(real, inner: inner.joined(separator: "/"))) }
         if !dir.boolValue, inner.isEmpty { return go(Location((real as NSString).deletingLastPathComponent), select: (real as NSString).lastPathComponent) }
-        Sheet.error(on: main.window, "Folder not found", EngineError(message: "There is no folder at “\(p)”."))
+        Sheet.error(on: main.window, tr("Folder not found"), EngineError(message: tr("There is no folder at “{}”.", p)))
     }
 
     /// Reads on a background queue, so a slow disk or server never blocks the app.
@@ -263,7 +263,7 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
             (target.filter, target.dirSizes) = ("", [:])
             closeFilter()
         }
-        message.stringValue = n.count <= 1 && target.filter.isEmpty ? (n.count == 0 ? "This folder is empty" : "") : ""
+        message.stringValue = n.count <= 1 && target.filter.isEmpty ? (n.count == 0 ? tr("This folder is empty") : "") : ""
         pathBar.set(l)
         table.reloadData()
         showSort()
@@ -280,7 +280,7 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
     }
     private func failed(_ e: EngineError, _ l: Location, _ select: String?, _ reload: Bool) {
         if e.needsPassword {
-            Sheet.prompt(on: main.window, "Password for “\((l.path as NSString).lastPathComponent)”", e.kind == "wrong_password" ? e.message : "", secure: true, button: "Open") {
+            Sheet.prompt(on: main.window, tr("Password for “{}”", (l.path as NSString).lastPathComponent), e.kind == "wrong_password" ? e.message : "", secure: true, button: tr("Open")) {
                 self.main.passwords[l.path] = $0
                 self.load(l, select: select)
             }
@@ -292,12 +292,12 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
             tab.location = l
             pathBar.set(l)
             message.stringValue = e.kind == "permission_denied"
-                && !l.isRemote ? "Bifold is not allowed to read this folder.\nYou can allow it in System Settings › Privacy & Security › Files and Folders or Full Disk Access." : e.message
+                && !l.isRemote ? tr("Bifold is not allowed to read this folder.\nYou can allow it in System Settings › Privacy & Security › Files and Folders or Full Disk Access.") : e.message
             tab.listing = nil
             table.reloadData()
             return
         }
-        Sheet.error(on: main.window, "“\(l.name)” could not be opened", e)
+        Sheet.error(on: main.window, tr("“{}” could not be opened", l.name), e)
     }
     func reload(select: String? = nil, then: (() -> Void)? = nil) { load(location, select: select, keepMarks: true, then: then) }
 
@@ -333,20 +333,20 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
         guard let s = listing?.stats else { return status.stringValue = "" }
         var t: String
         if s.selFiles + s.selDirs > 0 {
-            t = "\((s.selFiles + s.selDirs).formatted()) of \(count(s.files + s.dirs, "item")) selected · \(bytes(s.selBytes))"
+            t = tr("{} of {} selected · {}", number(s.selFiles + s.selDirs), count(s.files + s.dirs, "item"), bytes(s.selBytes))
             status.textColor = .controlAccentColor
         } else {
             t = [s.dirs > 0 ? count(s.dirs, "folder") : nil, count(s.files, "file"), bytes(s.bytes)].compactMap { $0 }.joined(separator: " · ")
             status.textColor = .secondaryLabelColor
         }
-        if !tab.filter.isEmpty { t += " · filtered" }
+        if !tab.filter.isEmpty { t += " · " + "filtered" }
         status.stringValue = t
         guard !location.isRemote else { return space.stringValue = "" }
         let here = location, url = URL(fileURLWithPath: location.path)
         DispatchQueue.global(qos: .utility).async {
             let v = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
             let free = v?.volumeAvailableCapacityForImportantUsage.flatMap { $0 > 0 ? $0 : nil } ?? v?.volumeAvailableCapacity.map(Int64.init)
-            DispatchQueue.main.async { MainActor.assumeIsolated { if self.location == here { self.space.stringValue = free.map { "\(bytes($0)) free" } ?? "" } } }
+            DispatchQueue.main.async { MainActor.assumeIsolated { if self.location == here { self.space.stringValue = free.map { tr("{} free", bytes($0)) } ?? "" } } }
         }
     }
 
@@ -363,7 +363,7 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
         let id = c.identifier.rawValue
         let v = t.makeView(withIdentifier: c.identifier, owner: nil) as? FileCell ?? FileCell(id: c.identifier, withIcon: id == "name", right: id == "size")
         let s: String = switch id {
-        case "name": r.isParent ? "Enclosing Folder" : r.name
+        case "name": r.isParent ? tr("Enclosing Folder") : r.name
         case "ext": r.ext
         case "size": r.isParent ? "" : r.sizeKnown ? bytes(r.size) : "–"
         case "modified": r.isParent ? "" : date(r.mtime)
@@ -371,7 +371,7 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
         default: r.isParent ? "" : permissions(r.mode)
         }
         v.set(s, icon: id == "name" ? Icons.icon(for: r, in: location) : nil, link: id == "name" && r.isLink, dim: r.isHidden || r.isParent, secondary: id != "name", size: settings.fontSize)
-        if id == "name" { v.setAccessibilityLabel((r.selected ? "Selected, " : "") + s) }
+        if id == "name" { v.setAccessibilityLabel(r.selected ? tr("Selected: {}", s) : s) }
         return v
     }
     func tableView(_: NSTableView, didClick c: NSTableColumn) {
@@ -509,21 +509,21 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
             i.image = icon
             m.addItem(i)
         }
-        m.addItem(.sectionHeader(title: "Volumes", fallback: true))
+        m.addItem(.sectionHeader(title: tr("Volumes"), fallback: true))
         for u in FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: [.volumeNameKey], options: .skipHiddenVolumes) ?? [] {
             add((try? u.resourceValues(forKeys: [.volumeNameKey]))?.volumeName ?? u.lastPathComponent, u.path)
         }
-        m.addItem(.sectionHeader(title: "Folders", fallback: true))
-        for (t, d) in [("Home", ""), ("Desktop", "/Desktop"), ("Documents", "/Documents"), ("Downloads", "/Downloads")] { add(t, NSHomeDirectory() + d) }
-        add("Applications", "/Applications")
-        m.addItem(.sectionHeader(title: "Servers and Cloud", fallback: true))
+        m.addItem(.sectionHeader(title: tr("Folders"), fallback: true))
+        for (t, d) in [(tr("Home"), ""), (tr("Desktop"), "/Desktop"), (tr("Documents"), "/Documents"), (tr("Downloads"), "/Downloads")] { add(t, NSHomeDirectory() + d) }
+        add(tr("Applications"), "/Applications")
+        m.addItem(.sectionHeader(title: tr("Servers and Cloud"), fallback: true))
         for (t, d) in Servers.localClouds() { add(t, d) }
         for s in settings.servers { add(s, Location.servers + s) }
         m.addItem(ActionItem(Command.connect.title) { [weak self] in _ = self?.main.run(.connect) })
-        m.addItem(.sectionHeader(title: "Favourites", fallback: true))
+        m.addItem(.sectionHeader(title: tr("Favourites"), fallback: true))
         for (i, f) in settings.favourites.enumerated() { add((f as NSString).lastPathComponent, f, key: i < 9 ? "\(i + 1)" : "") }
         let here = settings.favourites.contains(location.path)
-        let i = NSMenuItem(title: here ? "Remove This Folder" : "Add This Folder", action: #selector(toggleFavourite), keyEquivalent: "")
+        let i = NSMenuItem(title: here ? tr("Remove This Folder") : tr("Add This Folder"), action: #selector(toggleFavourite), keyEquivalent: "")
         i.target = self
         i.isEnabled = !location.isArchive
         m.addItem(i)
@@ -616,7 +616,7 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
     func closeTab(_ i: Int) {
         guard tabs.count > 1 else { return }
         if tabs[i].locked {
-            main.tell("This tab is locked", "Unlock “\(tabs[i].location.name)” before you close it. Click its lock, or right-click the tab.")
+            main.tell(tr("This tab is locked"), tr("Unlock “{}” before you close it. Click its lock, or right-click the tab.", tabs[i].location.name))
             return
         }
         tabs.remove(at: i)
@@ -652,7 +652,7 @@ extension Panel: NSMenuDelegate {
     func menuNeedsUpdate(_ m: NSMenu) {
         m.removeAllItems()
         for c in settings.columns {
-            let i = NSMenuItem(title: Column.titles[c.id] ?? c.id, action: c.id == "name" ? nil : #selector(toggleColumn), keyEquivalent: "")
+            let i = NSMenuItem(title: tr(Column.titles[c.id] ?? c.id), action: c.id == "name" ? nil : #selector(toggleColumn), keyEquivalent: "")
             i.target = self
             i.representedObject = c.id
             i.state = c.visible ? .on : .off

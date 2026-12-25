@@ -21,6 +21,7 @@ The Windows and Linux apps are written in the same language as the engine, so th
 | `search`, `compare`, `tools` | Find; compare and synchronise; batch rename, checksums, duplicates, split and join |
 | `view` | Paged text and hexadecimal reading |
 | `job` | Progress, pause, cancel, questions to the user |
+| `i18n` | The words of all three apps in every language |
 | `platform` | The only place with system calls that differ |
 
 ## The C interface
@@ -28,6 +29,10 @@ The Windows and Linux apps are written in the same language as the engine, so th
 - `bf_call` runs something short and returns at once.
 - `bf_start` runs a job on its own thread. Callbacks report progress, results and questions. A job waits for the answer to a question.
 - A listing is a handle. Rows are read one at a time without JSON, so a table draws only what is visible, however large the folder.
+
+## Languages
+
+The English text in the code is the key, and `engine/core/languages/<code>.json` holds its translation. What is missing shows in English. The Rust code uses `tr` and `t!`; the Mac app receives the whole list from the engine once, before its first window. Values take the place of `{}`, or of `{1}`, `{2}` where a language needs another order. Where a plural has two forms, as in Lithuanian and Ukrainian, both are written with a `|` between them, and `form` in `i18n.rs` picks one. `engine/core/tests/languages.rs` reads the source of all three apps and fails if a text has no translation, or a translation no text.
 
 ## How data is kept safe
 

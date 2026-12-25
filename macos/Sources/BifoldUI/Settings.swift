@@ -22,6 +22,8 @@ struct PanelState: Codable, Equatable {
 
 struct Settings: Codable, Equatable {
     var bifold = 1
+    /// Such as "pt"; empty for the language of the Mac.
+    var language = ""
     var theme = "system"
     var density = "regular"
     var fontSize = 13.0

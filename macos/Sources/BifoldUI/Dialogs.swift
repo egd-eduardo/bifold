@@ -85,15 +85,20 @@ extension NSView {
     }
 }
 
-func bytes(_ n: Int64) -> String { ByteCountFormatter.string(fromByteCount: n, countStyle: .file) }
+func bytes(_ n: Int64) -> String { n.formatted(.byteCount(style: .file).locale(Language.locale)) }
+func number(_ n: some BinaryInteger) -> String { Int64(n).formatted(.number.locale(Language.locale)) }
 private let dates: DateFormatter = {
     let f = DateFormatter()
+    f.locale = Language.locale
     f.dateStyle = .medium
     f.timeStyle = .short
     return f
 }()
 func date(_ t: Int64) -> String { t == 0 ? "–" : dates.string(from: Date(timeIntervalSince1970: TimeInterval(t))) }
-func count(_ n: Int, _ one: String, _ many: String? = nil) -> String { "\(n.formatted()) \(n == 1 ? one : many ?? one + "s")" }
+/// “1 item” or “3 items”
+func count(_ n: Int, _ one: String) -> String {
+    Language.count(n, one)
+}
 
 // MARK: Sheets
 
@@ -170,7 +175,7 @@ final class Sheet: NSObject {
     /// Ask for one line of text. `nil` is never delivered; cancelling does nothing.
     static func prompt(on w: NSWindow, _ title: String, _ message: String = "", value: String = "", placeholder: String = "", secure: Bool = false, button: String, then: @escaping (String) -> Void) {
         let f = secure ? NSSecureTextField(string: value) : field(value, placeholder)
-        show(on: w, title, message, content: f, buttons: [button, "Cancel"], focus: f) { if $0 == 0 { then(f.stringValue) } }
+        show(on: w, title, message, content: f, buttons: [button, tr("Cancel")], focus: f) { if $0 == 0 { then(f.stringValue) } }
     }
 }
 

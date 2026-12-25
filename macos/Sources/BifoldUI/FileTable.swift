@@ -5,8 +5,8 @@ import UniformTypeIdentifiers
 @MainActor
 enum Icons {
     private static var cache: [String: NSImage] = [:]
-    static let link = NSImage(systemSymbolName: "arrowshape.turn.up.right.circle.fill", accessibilityDescription: "Link")!
-    static let up = NSImage(systemSymbolName: "arrow.turn.left.up", accessibilityDescription: "Enclosing folder")!
+    static let link = NSImage(systemSymbolName: "arrowshape.turn.up.right.circle.fill", accessibilityDescription: tr("Link"))!
+    static let up = NSImage(systemSymbolName: "arrow.turn.left.up", accessibilityDescription: tr("Enclosing folder"))!
 
     /// By type, from a cache, so scrolling never waits for the disk.
     static func icon(for r: Row, in dir: Location) -> NSImage {

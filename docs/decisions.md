@@ -35,6 +35,10 @@ The free UnRAR source forbids recreating the RAR compressor, which is not compat
 
 Writing safe clients for seven protocols is a project of its own. rclone (MIT) is mature and covers them all. It runs as a separate process, so a fault in it cannot take the app down, and it is downloaded only by people who connect to servers, which keeps the app at a few megabytes.
 
+## English text as the key for translations
+
+A message in the code stays readable, and a missing translation shows English instead of a code. The usual tools (gettext, Fluent) would each have needed a second system for the Mac app; one list in the engine serves all three. The price is that a corrected English text needs its key changed in every file, which a test points out.
+
 ## No cross-platform Trash library
 
 The library in common use was unmaintained. Each front end hands the engine a function that uses the system's own Trash.

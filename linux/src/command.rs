@@ -2,6 +2,7 @@
 
 use gtk::gdk;
 use gtk::glib::translate::IntoGlib;
+use bifold_core::i18n::tr;
 use std::collections::HashMap;
 
 macro_rules! commands {
@@ -12,8 +13,8 @@ macro_rules! commands {
         impl Command {
             /// Names, also for icons and settings, are the same on every system.
             pub fn name(self) -> &'static str { match self { $(Command::$id => $name),* } }
-            pub fn title(self) -> &'static str { match self { $(Command::$id => $title),* } }
-            pub fn explanation(self) -> &'static str { match self { $(Command::$id => $tip),* } }
+            pub fn title(self) -> &'static str { tr(match self { $(Command::$id => $title),* }) }
+            pub fn explanation(self) -> &'static str { tr(match self { $(Command::$id => $tip),* }) }
             fn standard_keys(self) -> &'static str { match self { $(Command::$id => $keys),* } }
         }
     };

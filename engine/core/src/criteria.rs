@@ -1,5 +1,6 @@
 //! One matcher shared by quick filters, group selection and search.
 
+use crate::t;
 use crate::error::{Error, Result};
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 use regex::{Regex, RegexBuilder};
@@ -72,7 +73,7 @@ fn globs(list: &str, case_sensitive: bool) -> Result<(GlobSet, bool)> {
                 .case_insensitive(!case_sensitive)
                 .literal_separator(false)
                 .build()
-                .map_err(|e| Error::invalid(format!("Invalid wildcard: {}", e.kind())))?,
+                .map_err(|e| Error::invalid(t!("Invalid wildcard: {}", e.kind())))?,
         );
     }
     Ok((b.build().map_err(|e| Error::invalid(e.to_string()))?, any))

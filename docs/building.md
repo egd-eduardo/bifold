@@ -33,6 +33,8 @@ scripts/test-ui.sh [folder]     # drives the real windows; saves pictures if giv
 cargo run --release --example bench -p bifold-core
 ```
 
+`BIFOLD_LANGUAGE=pt scripts/test-ui.sh` runs the same checks in another language.
+
 No test touches files outside temporary folders. `BIFOLD_TEST_TRASH=1 scripts/test-ui.sh` checks the Trash and leaves one small file there.
 
 `BIFOLD_SETTINGS=/path/to/file.json` makes the app use other settings. Yours are in `~/Library/Application Support/Bifold/settings.json`.

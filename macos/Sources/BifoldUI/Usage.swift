@@ -136,9 +136,9 @@ final class TreemapView: NSView {
 @MainActor
 final class UsageWindow: ToolWindow {
     private unowned let main: MainWindow
-    let table = TextTable([.init(title: "", width: 12), .init(title: "Name", width: 176), .init(title: "Size", width: 78, right: true), .init(title: "Share", width: 60, right: true)])
+    let table = TextTable([.init(title: "", width: 12), .init(title: tr("Name"), width: 176), .init(title: tr("Size"), width: 78, right: true), .init(title: tr("Share"), width: 60, right: true)])
     let map = TreemapView()
-    private let status = label("Adding up…", size: 12, color: .secondaryLabelColor), title = label("", size: 13, weight: .semibold)
+    private let status = label(tr("Adding up…"), size: 12, color: .secondaryLabelColor), title = label("", size: 13, weight: .semibold)
     private let up: ActionButton, show: ActionButton, trash: ActionButton
     /// Everything found; nodes know their parents only weakly.
     private var root: UsageNode?
@@ -148,11 +148,11 @@ final class UsageWindow: ToolWindow {
     init(_ root: String, _ m: MainWindow) {
         main = m
         var go: () -> Void = {}, reveal: () -> Void = {}, remove: () -> Void = {}
-        up = ActionButton("Enclosing Folder", symbol: "arrow.up") { go() }
-        show = ActionButton("Show in Panel") { reveal() }
-        trash = ActionButton("Move to Trash…") { remove() }
+        up = ActionButton(tr("Enclosing Folder"), symbol: "arrow.up") { go() }
+        show = ActionButton(tr("Show in Panel")) { reveal() }
+        trash = ActionButton(tr("Move to Trash…")) { remove() }
         let v = NSView()
-        super.init("Space used by “\(Location(root).name)”", size: .init(width: 980, height: 600), content: v)
+        super.init(tr("Space used by “{}”", Location(root).name), size: .init(width: 980, height: 600), content: v)
         go = { [weak self] in self?.node?.parent.map { self?.enter($0) } }
         reveal = { [weak self] in self?.reveal() }
         remove = { [weak self] in self?.moveToTrash() }
@@ -202,7 +202,7 @@ final class UsageWindow: ToolWindow {
             case .failure(let e): status.stringValue = e.message
             }
         }
-        job?.onProgress = { [weak self] p in if self?.job != nil { self?.status.stringValue = "Adding up… \(count(Int(p.itemsDone), "file")), \(bytes(Int64(p.bytesDone)))" } }
+        job?.onProgress = { [weak self] p in if self?.job != nil { self?.status.stringValue = tr("Adding up… {}, {}", count(Int(p.itemsDone), "file"), bytes(Int64(p.bytesDone))) } }
     }
     var chosen: UsageNode? { node?.items[safe: table.table.selectedRow] }
     @objc private func changed() {
@@ -220,7 +220,7 @@ final class UsageWindow: ToolWindow {
         table.rows = n.items.count + (n.restCount > 0 ? 1 : 0)
         if let from, let i = n.items.firstIndex(where: { $0 === from }) { table.table.selectRowIndexes([i], byExtendingSelection: false) }
         changed()
-        status.stringValue = "\(bytes(n.size)) in \(count(n.files, "file"))" + (n.unreadable > 0 ? ". \(count(n.unreadable, "folder")) could not be read, so the real total is higher." : "")
+        status.stringValue = tr("{} in {}", bytes(n.size), count(n.files, "file")) + (n.unreadable > 0 ? ". " + tr("{} could not be read, so the real total is higher.", count(n.unreadable, "folder")) : "")
     }
     private func reveal() {
         guard let p = chosen?.path else { return NSSound.beep() }
@@ -230,9 +230,9 @@ final class UsageWindow: ToolWindow {
     }
     private func moveToTrash() {
         guard let n = chosen else { return NSSound.beep() }
-        Sheet.show(on: window, "Move “\(n.name)” to the Trash?", "\(n.path)\n\nIt takes \(bytes(n.size)). The space becomes free when you empty the Trash.", buttons: ["Move to Trash", "Cancel"], symbol: "trash") { [self] in
+        Sheet.show(on: window, tr("Move “{}” to the Trash?", n.name), tr("{}\n\nIt takes {}. The space becomes free when you empty the Trash.", n.path, bytes(n.size)), buttons: [tr("Move to Trash"), tr("Cancel")], symbol: "trash") { [self] in
             guard $0 == 0 else { return }
-            OperationManager.shared.run("Move “\(n.name)” to Trash", "delete", ["paths": [n.path], "permanent": false], window: window, retry: nil) { [weak self] _ in
+            OperationManager.shared.run(tr("Move “{}” to Trash", n.name), "delete", ["paths": [n.path], "permanent": false], window: window, retry: nil) { [weak self] _ in
                 guard let self, !FileManager.default.fileExists(atPath: n.path) else { return }
                 n.remove()
                 if let node { enter(node) }

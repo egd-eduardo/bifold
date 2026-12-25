@@ -9,6 +9,7 @@
 //! it, links are created last and only if they stay inside, and the result is
 //! then moved into place with the same conflict handling as any other move.
 
+use crate::t;
 use crate::error::{At, Error, Kind, Result};
 use crate::job::JobCtl;
 use crate::listing::{self, Entry};
@@ -201,8 +202,8 @@ fn zip_err(e: zip::result::ZipError) -> Error {
         Z::InvalidPassword => Error::new(Kind::WrongPassword, "The password is incorrect"),
         Z::UnsupportedArchive(m) if m.to_lowercase().contains("password") => need_password(),
         Z::UnsupportedArchive(m) => Error::new(Kind::Unsupported, m),
-        Z::CompressionMethodNotSupported(n) => Error::new(Kind::Unsupported, format!("Compression method {n} is not supported")),
-        e => Error::new(Kind::Corrupt, format!("The archive is damaged: {e}")),
+        Z::CompressionMethodNotSupported(n) => Error::new(Kind::Unsupported, t!("Compression method {} is not supported", n)),
+        e => Error::new(Kind::Corrupt, t!("The archive is damaged: {}", e)),
     }
 }
 fn need_password() -> Error {
@@ -221,9 +222,9 @@ fn sz_err(e: sevenz_rust2::Error, had_password: bool) -> Error {
         S::MaybeBadPassword(_) => need_password(),
         S::ChecksumVerificationFailed | S::NextHeaderCrcMismatch if had_password => wrong(),
         S::MaxMemLimited { .. } => Error::new(Kind::Unsafe, "This archive asks for more than 2 GB of memory, which is typical of a malicious file"),
-        S::UnsupportedCompressionMethod(m) => Error::new(Kind::Unsupported, format!("Compression method {m} is not supported")),
+        S::UnsupportedCompressionMethod(m) => Error::new(Kind::Unsupported, t!("Compression method {} is not supported", m)),
         S::Unsupported(m) => Error::new(Kind::Unsupported, m),
-        e => Error::new(Kind::Corrupt, format!("The archive is damaged: {e}")),
+        e => Error::new(Kind::Corrupt, t!("The archive is damaged: {}", e)),
     }
 }
 
@@ -299,7 +300,7 @@ impl SystemTar {
         }
         let m = msg.lines().next().unwrap_or("").trim_start_matches("bsdtar: ").trim_start_matches("tar.exe: ").to_string();
         let kind = if m.to_lowercase().contains("encrypt") { Kind::Unsupported } else { Kind::Corrupt };
-        Err(Error::new(kind, format!("The archive could not be read: {m}")))
+        Err(Error::new(kind, t!("The archive could not be read: {}", m)))
     }
 }
 impl Drop for SystemTar {
@@ -574,7 +575,7 @@ fn unpack(ctl: &JobCtl, x: &Extract) -> Result<Unpacked> {
     let mut seen: HashSet<PathBuf> = HashSet::new();
     let (mut total, mut count) = (0u64, 0usize);
     let mut buf = vec![0u8; 1 << 18];
-    let too_big = || Error::new(Kind::Unsafe, format!("This archive expands to more than {BOMB_RATIO} times its size, which is typical of a malicious file"));
+    let too_big = || Error::new(Kind::Expands, t!("This archive expands to more than {} times its size, which is typical of a malicious file", BOMB_RATIO));
 
     visit(&x.archive, password, &mut |i, data| {
         ctl.checkpoint()?;
@@ -1080,7 +1081,7 @@ fn repack(ctl: &JobCtl, path: &Path, format: Format, edit: &Edit, password: Opti
     let u = unpack(ctl, &x)?;
     if let Some(e) = u.errors.first() {
         // Going on would silently drop these entries from the archive.
-        return Err(Error::new(Kind::Unsupported, format!("This archive cannot be changed without losing entries. {}", e.message)).at(path));
+        return Err(Error::new(Kind::Unsupported, t!("This archive cannot be changed without losing entries. {}", e.message)).at(path));
     }
     let root = u.dir.path();
     let locate = |inner: &str| -> Result<PathBuf> {

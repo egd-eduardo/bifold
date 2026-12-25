@@ -10,10 +10,10 @@ final class Viewer: ToolWindow, NSToolbarDelegate {
     private let info = label("", size: 11, color: .secondaryLabelColor)
     private let host = NSView()
     private lazy var preview = QLPreviewView(frame: .zero, style: .normal)!
-    private let mode = NSSegmentedControl(labels: ["Text", "Hex", "Preview"], trackingMode: .selectOne, target: nil, action: nil)
-    private let encoding = popup([("", "Automatic"), ("utf-8", "UTF-8"), ("windows-1252", "Western (Windows)"), ("iso-8859-2", "Central European"), ("windows-1251", "Cyrillic"), ("utf-16le", "UTF-16 LE"),
-                                  ("utf-16be", "UTF-16 BE"), ("shift_jis", "Japanese (Shift JIS)"), ("euc-kr", "Korean"), ("gb18030", "Chinese (GB18030)"), ("big5", "Chinese (Big5)")], "")
-    private let wrap = check("Wrap lines", true)
+    private let mode = NSSegmentedControl(labels: [tr("Text"), tr("Hex"), tr("Preview")], trackingMode: .selectOne, target: nil, action: nil)
+    private let encoding = popup([("", tr("Automatic")), ("utf-8", "UTF-8"), ("windows-1252", tr("Western (Windows)")), ("iso-8859-2", tr("Central European")), ("windows-1251", tr("Cyrillic")), ("utf-16le", "UTF-16 LE"),
+                                  ("utf-16be", "UTF-16 BE"), ("shift_jis", tr("Japanese (Shift JIS)")), ("euc-kr", tr("Korean")), ("gb18030", tr("Chinese (GB18030)")), ("big5", tr("Chinese (Big5)"))], "")
+    private let wrap = check(tr("Wrap lines"), true)
     private var next: Int64 = 0, size: Int64 = 0, loading = false
 
     static func show(_ path: String) { Viewer(path).present() }
@@ -38,7 +38,7 @@ final class Viewer: ToolWindow, NSToolbarDelegate {
         text.isIncrementalSearchingEnabled = true
         text.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
         text.textContainerInset = .init(width: 8, height: 8)
-        text.setAccessibilityLabel("File content")
+        text.setAccessibilityLabel(tr("File content"))
         scroll.borderType = .bezelBorder
         scroll.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
@@ -97,7 +97,7 @@ final class Viewer: ToolWindow, NSToolbarDelegate {
             text.textStorage?.append(NSAttributedString(string: p["text"] as? String ?? "", attributes: [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular), .foregroundColor: NSColor.textColor]))
             next = (p["next"] as? NSNumber)?.int64Value ?? 0
             size = (p["size"] as? NSNumber)?.int64Value ?? 0
-            info.stringValue = (hex ? "" : "\(p["encoding"] as? String ?? "") · ") + bytes(size) + (next < size ? " · \(next * 100 / max(size, 1))% loaded" : "")
+            info.stringValue = (hex ? "" : "\(p["encoding"] as? String ?? "") · ") + bytes(size) + (next < size ? " · " + tr("{}% loaded", next * 100 / max(size, 1)) : "")
         } catch {
             text.string = error.localizedDescription
             (next, size) = (0, 0)

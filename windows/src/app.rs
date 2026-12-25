@@ -1,5 +1,6 @@
 //! The main window, and what every command does.
 
+use bifold_core::{i18n, t};
 use crate::bar::{Bar, DRAG_DIVIDER};
 use crate::command::{ALL, Command, Key, MENUS};
 use crate::form::{self, Answer, Field, check, choice, confirm, tell, text};
@@ -40,8 +41,8 @@ pub fn drives() -> Vec<(String, String)> {
         let label = unsafe {
             match GetDriveTypeW(p.as_ptr()) {
                 3 if GetVolumeInformationW(p.as_ptr(), b.as_mut_ptr(), 64, null_mut(), null_mut(), null_mut(), null_mut(), 0) != 0 => from_w(&b),
-                2 => "Removable".into(),
-                4 => "Network".into(),
+                2 => t!("Removable"),
+                4 => t!("Network"),
                 5 => "CD or DVD".into(),
                 _ => String::new(),
             }
@@ -91,7 +92,7 @@ pub fn start() {
     let centre = Bar::new(h, true, run, state);
     let keys = KEYS_BAR.iter().map(|c| {
         let key = c.keys(&s.shortcuts).first().map(|k| k.display()).unwrap_or_default();
-        let title = if *c == Command::Trash { "Recycle" } else { c.title().trim_end_matches('…') };
+        let title = if *c == Command::Trash { i18n::tr("Recycle") } else { c.title().trim_end_matches('…') };
         create("BUTTON", &format!("{key}  {title}"), BS_FLAT as u32, 0, h, MENU + position(*c))
     }).collect();
     let a = Rc::new(App {
@@ -204,7 +205,7 @@ impl App {
                         }
                     };
                 }
-                AppendMenuW(bar, MF_POPUP, m as usize, w(title).as_ptr());
+                AppendMenuW(bar, MF_POPUP, m as usize, w(&i18n::tr(title).replace('_', "&")).as_ptr());
             }
             SetMenu(self.window.get(), bar);
         }
@@ -456,10 +457,10 @@ impl App {
             TestArchive => self.archives(p, |v| {
                 for a in v {
                     let (x, name) = (a.clone(), name_of(&folder(&a)));
-                    self.job(&format!("Test “{name}”"), move |c| archive::test(c, &x, password(&x).as_deref()), move |r| match r {
-                        Ok(n) => tell(app().window.get(), "The archive is fine", &format!("“{name}”: {} checked.", count(n, "item"))),
+                    self.job(&t!("Test “{}”", name), move |c| archive::test(c, &x, password(&x).as_deref()), move |r| match r {
+                        Ok(n) => tell(app().window.get(), "The archive is fine", &t!("“{}”: {} checked.", name, count(n, "item"))),
                         Err(e) if e.is_cancelled() => {}
-                        Err(e) => tell(app().window.get(), &format!("“{name}” is damaged or unreadable"), &e.to_string()),
+                        Err(e) => tell(app().window.get(), &t!("“{}” is damaged or unreadable", name), &e.to_string()),
                     });
                 }
             }),
@@ -547,7 +548,7 @@ impl App {
             Settings => self.settings(),
             Shortcuts => tools::shortcuts(),
             Website => { shell("open", "https://github.com/egd-eduardo/bifold", "", &home()); },
-            About => tell(h, &format!("Bifold {}", env!("CARGO_PKG_VERSION")), "A two-panel file manager.\r\n\r\nCreated by Eduardo Dias. Many parts were made using AI.\r\n\r\nOpen source under the Apache License 2.0. The licences of the libraries it uses are in THIRD-PARTY-NOTICES.md, beside the program.\r\n\r\nBifold collects nothing and does not use the network."),
+            About => tell(h, &format!("Bifold {}", env!("CARGO_PKG_VERSION")), "A two-panel file manager.\n\nCreated by Eduardo Dias. Many parts were made using AI.\n\nOpen source under the Apache License 2.0. The licences of the libraries it uses are in THIRD-PARTY-NOTICES.md, beside the program.\n\nBifold collects nothing and does not use the network."),
             Quit => post(h, WM_CLOSE, 0, 0),
             #[allow(unreachable_patterns)]
             _ => {}
@@ -612,7 +613,7 @@ impl App {
         let x = Extract { archive: l.path.clone(), items: vec![child(l, name).inner.unwrap_or_default()], base, dest: dir.path().into(), password: password(&l.path), allow_huge: false };
         let file = dir.path().join(name);
         self.temp.borrow_mut().push(dir);
-        self.job(&format!("Open “{name}”"), move |c| archive::extract(c, &x, &Options::default()), move |r| match r {
+        self.job(&t!("Open “{}”", name), move |c| archive::extract(c, &x, &Options::default()), move |r| match r {
             Ok(_) if file.exists() => {
                 // Changes to this copy would be lost, so it cannot be changed.
                 if let Ok(m) = file.metadata() {
@@ -644,7 +645,7 @@ impl App {
         }
         let program = if program.trim().is_empty() { system_program("notepad.exe") } else { program };
         if !shell("open", program.trim().trim_matches('"'), &format!("\"{}\"", f.display()), &l.path) {
-            tell(self.window.get(), "The program did not start", &format!("{program}\r\n\r\nChoose another one in Settings (F9)."));
+            tell(self.window.get(), "The program did not start", &t!("{}\n\nChoose another one in Settings (F9).", program));
         }
     }
 
@@ -666,13 +667,13 @@ impl App {
                 return tell(h, "Copy the files instead", "Files can be copied into an archive (F5) but not moved.");
             }
             let sources = p.target_paths();
-            if confirm(h, &format!("Add {} to “{}”?", what(&names), name_of(&folder(&to.path))), "Items with the same names are replaced.", "Add") {
+            if confirm(h, &t!("Add {} to “{}”?", what(&names), name_of(&folder(&to.path))), "Items with the same names are replaced.", "Add") {
                 self.modify(to.path, Edit::Add { sources, inner: to.inner.unwrap_or_default() });
             }
             return;
         }
         let packed = from.inner.is_some();
-        let verb = if packed { "Extract" } else if moving { "Move" } else { "Copy" };
+        let (verb, title) = if packed { ("Extract", t!("Extract {}", what(&names))) } else if moving { ("Move", t!("Move {}", what(&names))) } else { ("Copy", t!("Copy {}", what(&names))) };
         let mut dest = to.path.display().to_string();
         if !dest.ends_with('\\') {
             dest.push('\\');
@@ -681,7 +682,6 @@ impl App {
         if !packed {
             f.push(check("Verify the copy", settings::with(|s| s.verify)));
         }
-        let title = format!("{verb} {}", what(&names));
         let Some(a) = form::ask(h, &title, "", f, &[verb, "Cancel"]) else { return };
         let options = Options { conflict: conflict(&a, 1), verify: !packed && a.on(2), ..Options::default() };
         let typed = a.text(0).trim().trim_matches('"').to_string();
@@ -719,12 +719,12 @@ impl App {
             match r {
                 Err(e) if matches!(e.kind, Kind::PasswordRequired | Kind::WrongPassword) => {
                     let m = if e.kind == Kind::WrongPassword { "That password is not right." } else { "" };
-                    if let Some(a) = form::ask(h, "The archive needs a password", m, vec![Field::Text { label: "Password:", value: String::new(), secret: true }], &["Continue", "Cancel"]) {
+                    if let Some(a) = form::ask(h, "The archive needs a password", m, vec![Field::Text { label: i18n::tr("Password:"), value: String::new(), secret: true }], &["Continue", "Cancel"]) {
                         PASSWORDS.with_borrow_mut(|p| p.insert(again.archive.clone(), a.text(0).into()));
                         app().extract(&t, Extract { password: Some(a.text(0).into()), ..again }, Options { conflict, ..Options::default() });
                     }
                 }
-                Err(e) if e.kind == Kind::Unsafe && !again.allow_huge => {
+                Err(e) if e.kind == Kind::Expands && !again.allow_huge => {
                     if confirm(h, "This archive looks suspicious", &e.to_string(), "Extract Anyway") {
                         app().extract(&t, Extract { allow_huge: true, ..again }, Options { conflict, ..Options::default() });
                     }
@@ -734,7 +734,7 @@ impl App {
         });
     }
     fn modify(&self, path: PathBuf, edit: Edit) {
-        let title = format!("Change “{}”", name_of(&folder(&path)));
+        let title = t!("Change “{}”", name_of(&folder(&path)));
         self.job(&title, move |c| archive::modify(c, &path, &edit, password(&path).as_deref(), 6), |r| finished("The archive was not changed", r));
     }
     fn delete(&self, p: &Panel, permanent: bool) {
@@ -743,26 +743,26 @@ impl App {
             return;
         }
         if l.inner.is_some() {
-            if confirm(h, &format!("Delete {} from the archive?", what(&names)), "You can’t undo this.", "Delete") {
+            if confirm(h, &t!("Delete {} from the archive?", what(&names)), "You can’t undo this.", "Delete") {
                 self.modify(l.path.clone(), Edit::Remove { items: names.iter().filter_map(|n| child(&l, n).inner).collect() });
             }
             return;
         }
         let yes = if permanent {
-            confirm(h, &format!("Permanently delete {}?", what(&names)), "The items do not go to the Recycle Bin. You can’t undo this.", "Delete")
+            confirm(h, &t!("Permanently delete {}?", what(&names)), "The items do not go to the Recycle Bin. You can’t undo this.", "Delete")
         } else {
-            !settings::with(|s| s.confirm_trash) || confirm(h, &format!("Move {} to the Recycle Bin?", what(&names)), &l.path.display().to_string(), "Move to Recycle Bin")
+            !settings::with(|s| s.confirm_trash) || confirm(h, &t!("Move {} to the Recycle Bin?", what(&names)), &l.path.display().to_string(), "Move to Recycle Bin")
         };
         if yes {
             let v = p.target_paths();
-            let title = format!("{} {}", if permanent { "Delete" } else { "Recycle" }, what(&names));
+            let title = if permanent { t!("Delete {}", what(&names)) } else { t!("Move {} to the Recycle Bin", what(&names)) };
             self.job(&title, move |c| ops::delete(c, &v, permanent, &Options::default()), |r| finished("Not everything was deleted", r));
         }
     }
     fn rename(&self, p: &Panel) {
         let (h, l) = (self.window.get(), p.at());
         let Some(r) = p.row() else { return };
-        let Some(a) = form::ask(h, &format!("Rename “{}”", r.name), "", vec![text("New name:", &r.name)], &["Rename", "Cancel"]) else { return };
+        let Some(a) = form::ask(h, &t!("Rename “{}”", r.name), "", vec![text("New name:", &r.name)], &["Rename", "Cancel"]) else { return };
         let new = a.text(0).to_string();
         if new == r.name {
             return;
@@ -772,7 +772,7 @@ impl App {
         }
         match ops::rename(&l.path.join(&r.name), &new) {
             Ok(_) => p.reload(Some(new)),
-            Err(e) => tell(h, &format!("“{}” could not be renamed", r.name), &e.to_string()),
+            Err(e) => tell(h, &t!("“{}” could not be renamed", r.name), &e.to_string()),
         }
     }
     fn create(&self, p: &Panel, dir: bool) {
@@ -780,13 +780,13 @@ impl App {
         if l.inner.is_some() {
             return self.on_disk();
         }
-        let start = if dir { p.row().filter(|r| r.is(DIR)).map(|r| r.name).unwrap_or_default() } else { "New.txt".into() };
+        let start = if dir { p.row().filter(|r| r.is(DIR)).map(|r| r.name).unwrap_or_default() } else { t!("New.txt") };
         let note = if dir { "Write several levels with a backslash between them." } else { "" };
         let Some(a) = form::ask(h, if dir { "New Folder" } else { "New File" }, note, vec![text("Name:", start)], &["Create", "Cancel"]) else { return };
         let n = a.text(0).trim().to_string();
         match if dir { ops::make_dir(&l.path, &n) } else { ops::make_file(&l.path, &n) } {
             Ok(_) => p.reload(Some(n.split(['\\', '/']).next().unwrap_or(&n).into())),
-            Err(e) => tell(h, &format!("“{n}” could not be created"), &e.to_string()),
+            Err(e) => tell(h, &t!("“{}” could not be created", n), &e.to_string()),
         }
     }
     fn pack(&self, p: &Panel) {
@@ -800,7 +800,7 @@ impl App {
         const KINDS: [(&str, &str, Format); 5] = [("ZIP", "zip", Format::Zip), ("7z", "7z", Format::SevenZ), ("TAR + GZ", "tar.gz", Format::TarGz), ("TAR + XZ", "tar.xz", Format::TarXz), ("TAR", "tar", Format::Tar)];
         let f = vec![
             text("Archive:", self.destination().join(stem).display().to_string()), choice("Type:", &KINDS.map(|k| k.0), 0), choice("Compression:", &["None", "Fast", "Normal", "Best"], 2),
-            Field::Text { label: "Password:", value: String::new(), secret: true }, Field::Text { label: "Repeat password:", value: String::new(), secret: true },
+            Field::Text { label: i18n::tr("Password:"), value: String::new(), secret: true }, Field::Text { label: i18n::tr("Repeat password:"), value: String::new(), secret: true },
         ];
         let Some(a) = form::ask(h, "Create Archive", "A password works for ZIP and 7z.", f, &["Create", "Cancel"]) else { return };
         if a.text(3) != a.text(4) {
@@ -829,7 +829,7 @@ impl App {
         }
         self.archives(p, |v| {
             let f = vec![text("To:", self.destination().display().to_string()), check("Put each archive in a folder of its own", v.len() > 1), choice("Existing items:", &["Ask", "Replace", "Replace if newer", "Keep both", "Skip"], 0)];
-            let title = if v.len() == 1 { format!("Extract “{}”", name_of(&folder(&v[0]))) } else { format!("Extract {}", count(v.len() as u64, "archive")) };
+            let title = if v.len() == 1 { t!("Extract “{}”", name_of(&folder(&v[0]))) } else { t!("Extract {}", count(v.len() as u64, "archive")) };
             let Some(a) = form::ask(self.window.get(), &title, "", f, &["Extract", "Cancel"]) else { return };
             for x in v {
                 let mut dest = p.at().path.join(a.text(0).trim());
@@ -844,7 +844,7 @@ impl App {
     }
     fn split(&self, path: PathBuf) {
         let h = self.window.get();
-        let Some(a) = form::ask(h, &format!("Split “{}”", name_of(&folder(&path))), "", vec![text("Size of a part in MB:", "100"), text("To:", self.destination().display().to_string())], &["Split", "Cancel"]) else { return };
+        let Some(a) = form::ask(h, &t!("Split “{}”", name_of(&folder(&path))), "", vec![text("Size of a part in MB:", "100"), text("To:", self.destination().display().to_string())], &["Split", "Cancel"]) else { return };
         match a.text(0).trim().parse::<u64>().ok().filter(|n| (1..1 << 40).contains(n)) {
             Some(n) => {
                 let dest = PathBuf::from(a.text(1));
@@ -882,8 +882,8 @@ impl App {
             return tell(h, "Select two files", "To compare folders, use Compare and Synchronise.");
         }
         self.job_quietly("Compare files", move |c| Ok((ops::first_difference(c, &x, &y)?, x, y)), move |r| match r {
-            Ok((None, x, y)) => tell(h, "The files are identical", &format!("{}\r\n{}", x.display(), y.display())),
-            Ok((Some(n), x, y)) => tell(h, "The files differ", &format!("The first difference is at byte {}.\r\n\r\n{}\r\n{}", n + 1, x.display(), y.display())),
+            Ok((None, x, y)) => tell(h, "The files are identical", &format!("{}\n{}", x.display(), y.display())),
+            Ok((Some(n), x, y)) => tell(h, "The files differ", &t!("The first difference is at byte {}.\n\n{}\n{}", n + 1, x.display(), y.display())),
             Err(e) if e.is_cancelled() => {}
             Err(e) => tell(h, "The files could not be compared", &e.to_string()),
         });
@@ -916,15 +916,21 @@ impl App {
         let f = vec![
             text("Editor (F4):", &s.editor), text("Viewer (F3):", &s.viewer), check("Show hidden files", s.show_hidden), check("Show the toolbar", s.show_toolbar), check("Show the buttons between the panels", s.show_centre),
             check("Ask before moving items to the Recycle Bin", s.confirm_trash), check("Verify copies by reading them again", s.verify),
+            Field::Choice { label: i18n::tr("Language:"), items: [i18n::tr("The computer’s")].into_iter().chain(i18n::LANGUAGES.iter().map(|l| l.name)).map(String::from).collect(), at: i18n::LANGUAGES.iter().position(|l| l.code == s.language).map_or(0, |i| i + 1) },
         ];
-        let note = format!("Leave the viewer empty to use Bifold’s own. Keys can be changed in the file\r\n{}", settings::file().display());
+        let note = t!("Leave the viewer empty to use Bifold’s own. Keys can be changed in the file\n{}", settings::file().display());
+        let was = s.language;
         let Some(a) = form::ask(self.window.get(), "Settings", &note, f, &["Save", "Cancel"]) else { return };
         settings::update(|s| {
             (s.editor, s.viewer) = (a.text(0).into(), a.text(1).into());
             (s.show_hidden, s.show_toolbar, s.show_centre, s.confirm_trash, s.verify) = (a.on(2), a.on(3), a.on(4), a.on(5), a.on(6));
+            s.language = a.at(7).checked_sub(1).map_or("", |i| i18n::LANGUAGES[i].code).into();
         });
         self.layout();
         self.refresh();
+        if settings::with(|s| s.language != was) {
+            tell(self.window.get(), "The language changes when you open Bifold again", "Work that is running can finish first.");
+        }
     }
 
     // ------------------------------------------------------------ other programs
@@ -959,7 +965,7 @@ impl App {
         if let Some(inner) = l.inner {
             return self.modify(l.path, Edit::Add { sources: v, inner });
         }
-        let title = format!("Copy {}", count(v.len() as u64, "item"));
+        let title = t!("Copy {}", count(v.len() as u64, "item"));
         self.job(&title, move |c| ops::copy(c, &v, &l.path, &Options::default()), |r| finished("Not everything was copied", r));
     }
 }
@@ -971,7 +977,7 @@ pub fn password(p: &Path) -> Option<String> {
     PASSWORDS.with_borrow(|m| m.get(p).cloned())
 }
 fn what(names: &[String]) -> String {
-    if let [n] = names { format!("“{n}”") } else { count(names.len() as u64, "item") }
+    if let [n] = names { t!("“{}”", n) } else { count(names.len() as u64, "item") }
 }
 /// Show what went wrong, whatever kind of result the work had.
 pub fn finished<T: std::any::Any>(title: &str, r: Result<T>) {

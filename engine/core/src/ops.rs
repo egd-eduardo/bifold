@@ -10,6 +10,7 @@
 //! * A move across volumes deletes a source only after its copy is on disk and
 //!   the source is confirmed unchanged.
 
+use crate::t;
 use crate::error::{At, Error, Kind, Result};
 use crate::job::{Action, JobCtl, Question};
 use crate::remote::{self, is_remote};
@@ -112,7 +113,7 @@ pub fn free_name(target: &Path, is_dir: bool) -> PathBuf {
     let (stem, ext) = if is_dir { (name.as_str(), "") } else { split_ext(&name) };
     (1u32..)
         .map(|n| {
-            let suffix = if n == 1 { " copy".to_string() } else { format!(" copy {n}") };
+            let suffix = if n == 1 { t!(" copy") } else { format!("{} {n}", t!(" copy")) };
             target.with_file_name(format!("{stem}{suffix}{ext}"))
         })
         .find(|p| !exists(p))
@@ -138,7 +139,7 @@ pub fn validate_name(name: &str) -> Result<()> {
         return Err(Error::invalid("Enter a valid name"));
     }
     if name.contains(['/', '\0']) || (cfg!(windows) && !windows_safe(name)) {
-        return Err(Error::invalid(format!("“{name}” contains characters that are not allowed in a name")));
+        return Err(Error::invalid(t!("“{}” contains characters that are not allowed in a name", name)));
     }
     if name.len() > 255 {
         return Err(Error::invalid("The name is too long"));
@@ -231,9 +232,9 @@ impl<'a> Run<'a> {
                 source_mtime: mtime_secs(sm),
                 target_mtime: mtime_secs(&dm),
                 message: if can_replace {
-                    "An item with this name already exists".into()
+                    t!("An item with this name already exists")
                 } else {
-                    "A folder and a file have the same name, so one cannot replace the other".into()
+                    t!("A folder and a file have the same name, so one cannot replace the other")
                 },
                 can_replace,
             })?;
@@ -608,7 +609,7 @@ impl Need {
                 target_size: free,
                 source_mtime: 0,
                 target_mtime: 0,
-                message: "There may not be enough free space".into(),
+                message: t!("There may not be enough free space"),
                 can_replace: false,
             })?;
             match a.action {

@@ -7,6 +7,7 @@ let fm = FileManager.default
 let base = (NSTemporaryDirectory() as NSString).appendingPathComponent("bifold-ui-\(getpid())")
 let shots = CommandLine.arguments.dropFirst().first
 setenv("BIFOLD_SETTINGS", base + "/settings.json", 1)
+setenv("BIFOLD_LANGUAGE", "en", 0)
 
 @MainActor
 final class Test {
@@ -126,7 +127,7 @@ final class Test {
         // First use: nothing is there yet, and a wrong download is refused.
         main.run(.connect); sheet("setup is offered"); shot("setup", Sheet.current!.window)
         write(base + "/fake.zip", "not rclone"); Servers.source = URL(fileURLWithPath: base + "/fake.zip")
-        press(); check("a wrong download is refused", wait { Sheet.current?.window.accessibilityLabel() == "Connections could not be set up" }); press()
+        press(); check("a wrong download is refused", wait { Sheet.current?.window.accessibilityLabel() == tr("Connections could not be set up") }); press()
         check("nothing was installed", !has(Servers.folder + "/rclone-\(Servers.version)"))
         if let zip = ProcessInfo.processInfo.environment["BIFOLD_RCLONE_ZIP"] {
             // Packed for this test, so with a checksum of its own.
@@ -148,14 +149,14 @@ final class Test {
         func fill(_ pass: String) { for (k, v) in [("name", "Office"), ("host", "127.0.0.1"), ("port", "\(port)"), ("user", "tester"), ("pass", pass)] { ConnectSheet.current?.set(k, v) } }
         for id in Service.all.map(\.id) { press(1); ConnectSheet.show(main, id); check("\(id) form", wait { ConnectSheet.current != nil }); shot("connect-\(id)", Sheet.current!.window) }
         press(1); ConnectSheet.show(main, "webdav", values: ["url": "http://192.0.2.1/dav", "user": "u", "pass": "test only"]); wait { ConnectSheet.current != nil }
-        press(); check("an unprotected password needs consent", Sheet.current?.window.accessibilityLabel() == "Send the password unprotected?"); shot("unprotected", Sheet.current!.window)
+        press(); check("an unprotected password needs consent", Sheet.current?.window.accessibilityLabel() == tr("Send the password unprotected?")); shot("unprotected", Sheet.current!.window)
         press(); check("and the form comes back", ConnectSheet.current != nil)
         check("only then", !ConnectSheet.readable(["url": "https://a.example"]) && !ConnectSheet.readable(["url": "http://localhost:80/"]) && ConnectSheet.readable(["url": "HTTP://a.example"]) && ConnectSheet.readable(["url": "a.example/dav"]))
         press(1); ConnectSheet.show(main); wait { ConnectSheet.current != nil }
-        press(); check("missing details are named", Sheet.current?.window.accessibilityLabel() == "Server is missing"); press(); check("the form comes back", ConnectSheet.current != nil)
-        fill("wrong"); press(); check("the server's key is shown", wait(15) { Sheet.current?.window.accessibilityLabel() == "Is this the right server?" }); shot("hostkey", Sheet.current!.window); press()
-        check("a wrong password is refused", wait(20) { Sheet.current?.window.accessibilityLabel() == "“Office” could not be connected" }); press()
-        fill("test only"); press(); wait(15) { Sheet.current?.window.accessibilityLabel() == "Is this the right server?" }; press()
+        press(); check("missing details are named", Sheet.current?.window.accessibilityLabel() == tr("{} is missing", tr("Server"))); press(); check("the form comes back", ConnectSheet.current != nil)
+        fill("wrong"); press(); check("the server's key is shown", wait(15) { Sheet.current?.window.accessibilityLabel() == tr("Is this the right server?") }); shot("hostkey", Sheet.current!.window); press()
+        check("a wrong password is refused", wait(20) { Sheet.current?.window.accessibilityLabel() == tr("“{}” could not be connected", "Office") }); press()
+        fill("test only"); press(); wait(15) { Sheet.current?.window.accessibilityLabel() == tr("Is this the right server?") }; press()
         check("connected", wait(20) { p.location.path == "remote://Office" && p.listing?.find("docs") != nil }, p.location.path); idle()
         check("the connection is remembered", settings.servers == ["Office"]); shot("server", main.window)
         let conf = read(Servers.folder + "/connections.conf") ?? ""; check("sign-in details are encrypted", conf.contains("RCLONE_ENCRYPT") && !conf.contains("tester"))
@@ -170,9 +171,9 @@ final class Test {
         main.right.focus(); go(main.right, l); main.right.focus(); cursor("Projects"); key("f5"); sheet("copy up"); press(); idle(); check("F5 copies a folder to the server", read(root + "/docs/Projects/deep/two.swift") == "needle\n")
         cursor("old.log"); key("f6"); sheet("move up"); press(); idle(); check("F6 moves to the server", has(root + "/docs/old.log") && !has(l + "/old.log"))
         p.focus(); wait { p.listing?.find("old.log") != nil }; cursor("old.log"); key("f8"); sheet("delete on a server"); shot("server-delete", Sheet.current!.window)
-        check("says that it is permanent", Sheet.current!.window.accessibilityLabel()!.contains("Permanently")); press(1); check("cancel keeps it", has(root + "/docs/old.log"))
+        check("says that it is permanent", Sheet.current!.window.accessibilityLabel()!.contains(tr("Permanently delete {}?", "").prefix(10).dropFirst())); press(1); check("cancel keeps it", has(root + "/docs/old.log"))
         key("f8"); sheet("delete again"); press(); idle(); check("delete on the server", !has(root + "/docs/old.log"))
-        for c in [Command.find, .terminal, .properties, .pack, .checksums] { main.run(c); check("\(c) says no on a server", wait(2) { Sheet.current?.window.accessibilityLabel() == "Copy the items to this Mac first" }); press() }
+        for c in [Command.find, .terminal, .properties, .pack, .checksums] { main.run(c); check("\(c) says no on a server", wait(2) { Sheet.current?.window.accessibilityLabel() == tr("Copy the items to this Mac first") }); press() }
         main.run(.up); wait { p.location.path == "remote://Office" }; main.run(.up); check("the list of servers", wait { p.location.isServerList && p.listing?.find("Office") != nil }); shot("servers", main.window)
         cursor("Office"); key("f8"); sheet("remove a connection"); press(); idle(); check("removed", settings.servers.isEmpty && wait { p.listing?.find("Office") == nil })
         check("nothing on the server was touched", has(root + "/top.txt") && has(root + "/docs/readme.txt"))
@@ -214,8 +215,8 @@ final class Test {
 
         // Toolbar
         let bar = main.toolbar
-        check("buttons are locked at first", settings.lockBars && !bar.menu(at: 0).items.first { $0.title.hasPrefix("Remove") }!.isEnabled && !bar.menu(at: nil).items.first { $0.title == "Add Button" }!.isEnabled)
-        pick(bar.menu(at: nil), "Lock Buttons"); check("unlock the buttons", !settings.lockBars)
+        check("buttons are locked at first", settings.lockBars && !bar.menu(at: 0).items.first { $0.title.contains(tr("Remove {}", "").trimmingCharacters(in: .whitespaces)) }!.isEnabled && !bar.menu(at: nil).items.first { $0.title == tr("Add Button") }!.isEnabled)
+        pick(bar.menu(at: nil), tr("Lock Buttons")); check("unlock the buttons", !settings.lockBars)
         check("every toolbar symbol exists", ButtonBar.available.allSatisfy { $0.icon() != nil }, "\(ButtonBar.available.filter { $0.icon() == nil })")
         check("standard buttons all show", bar.buttons.count == ButtonBar.standard.filter { $0 != "|" }.count && bar.hiddenCommands.isEmpty, "\(bar.buttons.count), hidden \(bar.hiddenCommands)")
         check("Back is off before moving", bar.buttons[.back]?.isEnabled == false && bar.buttons[.up]?.isEnabled == true)
@@ -225,10 +226,10 @@ final class Test {
         check("a narrow window moves buttons to a menu", bar.hiddenCommands.last == .settings && bar.buttons[.refresh]?.isHidden == false, "\(bar.hiddenCommands)"); shot("narrow", main.window)
         main.window.setFrame(full, display: true); pump(0.2); check("and brings them back", bar.hiddenCommands.isEmpty)
         func pick(_ m: NSMenu, _ t: String) { m.items.firstIndex { $0.title == t }.map { m.performActionForItem(at: $0) }; pump(0.1) }
-        pick(bar.menu(at: 0), "Remove “Refresh”"); check("remove a button", bar.buttons[.refresh] == nil)
-        pick(bar.menu(at: nil).items.first { $0.title == "Add Button" }!.submenu!, "Refresh"); check("add a button", settings.toolbar.last == "refresh" && bar.buttons[.refresh] != nil)
-        pick(bar.menu(at: nil), "Use Standard Buttons"); check("standard buttons return", settings.toolbar == ButtonBar.standard)
-        pick(bar.menu(at: nil), "Hide Toolbar"); check("hide the toolbar", bar.isHidden); main.run(.toggleToolbar); check("show it again", !bar.isHidden)
+        pick(bar.menu(at: 0), tr("Remove {}", tr("“{}”", tr("Refresh")))); check("remove a button", bar.buttons[.refresh] == nil)
+        pick(bar.menu(at: nil).items.first { $0.title == tr("Add Button") }!.submenu!, tr("Refresh")); check("add a button", settings.toolbar.last == "refresh" && bar.buttons[.refresh] != nil)
+        pick(bar.menu(at: nil), tr("Use Standard Buttons")); check("standard buttons return", settings.toolbar == ButtonBar.standard)
+        pick(bar.menu(at: nil), tr("Hide Toolbar")); check("hide the toolbar", bar.isHidden); main.run(.toggleToolbar); check("show it again", !bar.isHidden)
 
         // Moving around
         key("tab"); check("Tab switches panel", main.active === q)
@@ -280,7 +281,7 @@ final class Test {
         mid.buttons[.markAll]!.performClick(nil); check("centre: select all", p.listing!.selected.count == p.listing!.count - 1)
         cursor("Notes.txt"); main.run(.mark); mid.buttons[.invert]!.performClick(nil); check("centre: invert", p.listing!.selected == ["Notes.txt"])
         mid.buttons[.unmarkAll]!.performClick(nil); check("centre: select nothing", p.listing!.selected.isEmpty)
-        pick(mid.menu(at: 0), "Remove “Select All”"); check("centre buttons can be changed", mid.buttons[.markAll] == nil && settings.toolbar == ButtonBar.standard); pick(mid.menu(at: nil), "Use Standard Buttons")
+        pick(mid.menu(at: 0), tr("Remove {}", tr("“{}”", tr("Select All")))); check("centre buttons can be changed", mid.buttons[.markAll] == nil && settings.toolbar == ButtonBar.standard); pick(mid.menu(at: nil), tr("Use Standard Buttons"))
         let halves = { abs(self.main.left.view.frame.width - self.main.right.view.frame.width) }, before = halves()
         for w in [900.0, 1500, 1240] { main.window.setContentSize(.init(width: w, height: 760)); pump(0.05) }
         check("resizing keeps the proportion", abs(halves() - before) < 6, "\(before) \(halves())")
@@ -298,7 +299,7 @@ final class Test {
         drag(bar, .copy, top(mid, .markAll)); check("no bar has a button twice", settings.centre.first == "copy" && settings.centre.count { $0 == "copy" } == 1 && !settings.toolbar.contains("copy"), "\(settings.centre)")
         let now = settings.centre
         drag(mid, .markAll, .init(x: 200, y: 200)); check("dropped elsewhere, a button stays", settings.centre == now)
-        pick(mid.menu(at: nil), "Use Standard Buttons"); pick(bar.menu(at: nil), "Use Standard Buttons"); pick(mid.menu(at: nil), "Lock Buttons")
+        pick(mid.menu(at: nil), tr("Use Standard Buttons")); pick(bar.menu(at: nil), tr("Use Standard Buttons")); pick(mid.menu(at: nil), tr("Lock Buttons"))
         check("the buttons are back and locked", settings.lockBars && settings.toolbar == old.0 && settings.centre == old.1)
         main.run(.toggleCentre); check("centre buttons can be hidden", mid.isHidden && main.right.view.frame.minX - main.left.view.frame.maxX < 3); main.run(.toggleCentre); pump(0.1)
         check("every button explains itself", ButtonBar.available.allSatisfy { $0.tip.contains("\n") }, "\(ButtonBar.available.filter { !$0.tip.contains("\n") })")
@@ -352,13 +353,13 @@ final class Test {
         pump(0.2); shot("locked", main.window); main.run(.nextTab); check("the locked tab kept its folder", wait { p.location.path == self.l })
         p.go(Location(l + "/Music")); check("an open folder gets no second tab", wait { p.location.path == self.l + "/Music" } && p.tabs.count == 2)
         p.closeTab(0); sheet("locked tab stays"); press(); check("a locked tab does not close", p.tabs.count == 2)
-        pick(p.tabBar.items[0].menu(), "Unlock Tab"); check("unlock from the tab's menu", !p.tabs[0].locked)
+        pick(p.tabBar.items[0].menu(), tr("Unlock Tab")); check("unlock from the tab's menu", !p.tabs[0].locked)
         main.run(.closeTab); check("back to one tab", p.tabs.count == 1 && wait { p.location.path == self.l })
         main.run(.swapPanels); check("swap", wait { p.location.path == self.r && q.location.path == self.l }); main.run(.swapPanels); wait { p.location.path == self.l }; pump(0.2)
         main.left.focus()
 
         windows(p, q)
-        settingsChecks()
+        languageChecks(); settingsChecks()
         // Session
         main.saveSession(); let saved = read(base + "/settings.json") ?? ""; check("session is saved", saved.contains("bifold-ui"))
     }
@@ -372,7 +373,7 @@ final class Test {
         c.apply(); idle(); check("synchronise copies both ways", has(l + "/only-right.txt") && read(l + "/Projects/deep/two.swift") == "needle changed\n"); c.window.close()
         for i in 1...3 { write(l + "/batch/pic\(i).jpeg", "\(i)") }
         let n = RenameWindow((1...3).map { l + "/batch/pic\($0).jpeg" }, main); n.present(); n.set(pattern: "Trip [C]"); check("rename preview", n.newNames == ["Trip 1.jpeg", "Trip 2.jpeg", "Trip 3.jpeg"], "\(n.newNames)"); shot("rename", n.window)
-        all(NSButton.self, n.window.contentView).first { $0.title == "Rename" }?.performClick(nil); pump(0.2); check("batch rename", has(l + "/batch/Trip 2.jpeg") && !has(l + "/batch/pic2.jpeg"))
+        all(NSButton.self, n.window.contentView).first { $0.title == tr("Rename") }?.performClick(nil); pump(0.2); check("batch rename", has(l + "/batch/Trip 2.jpeg") && !has(l + "/batch/pic2.jpeg"))
         let k = ChecksumWindow(paths: [l + "/Notes.txt", l + "/Report.md"]); k.present(); pump(0.4); shot("checksums", k.window); k.window.close()
         write(l + "/batch/copy.txt", "hello\nworld\n")
         let d = DuplicatesWindow(l, main); d.present(); pump(0.6); shot("duplicates", d.window); d.window.close()
@@ -381,7 +382,7 @@ final class Test {
         check("areas match the sizes", u.map.areas.count > 1 && zip(u.map.areas, u.map.areas.dropFirst()).allSatisfy { $0.1.width * $0.1.height >= $1.1.width * $1.1.height * 0.99 } && u.map.areas.allSatisfy { u.map.bounds.insetBy(dx: -1, dy: -1).contains($0.1) }, "\(u.map.areas.map(\.1)) \(u.map.bounds)")
         u.map.select(u.map.areas[0].0); check("the picture selects in the list", u.chosen?.name == "films"); shot("usage", u.window)
         u.open(u.node!.items[0]); check("a folder opens", u.node?.path == l + "/films" && u.node?.items.map(\.name) == ["long", "two.mov"])
-        all(NSButton.self, u.window.contentView).first { $0.title == "Enclosing Folder" }?.performClick(nil); check("and goes back", u.node?.path == l && u.chosen?.name == "films")
+        all(NSButton.self, u.window.contentView).first { $0.title == tr("Enclosing Folder") }?.performClick(nil); check("and goes back", u.node?.path == l && u.chosen?.name == "films")
         let whole = u.node!.size, films = u.node!.items[0].size; u.node!.items[0].remove(); check("removed items no longer count", u.node!.size == whole - films); u.window.close()
         let i = InfoWindow([l + "/Notes.txt"], main); i.present(); pump(0.3); shot("info", i.window); i.window.close()
         Viewer.show(l + "/Report.md"); pump(0.3); let v = newest(); check("viewer shows text", all(NSTextView.self, v.contentView).contains { $0.string.contains("Text with words") }); shot("viewer", v); v.close()
@@ -390,6 +391,22 @@ final class Test {
         let x = External.arguments("-g \"%1\" --dir=%P %N 100%%", path: "/a b/c;rm.txt", panel: "/p q"); check("program arguments", x == ["-g", "/a b/c;rm.txt", "--dir=/p q", "c;rm.txt", "100%"], "\(x)")
         write(base + "/tool.sh", "#!/bin/sh\nprintf '%s|%s' \"$1\" \"$2\" > \"$2/out.txt\"\n"); try! fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: base + "/tool.sh")
         try? External.run(Association(program: base + "/tool.sh", arguments: "%N %P"), l + "/Notes.txt", panel: r); check("external program runs", wait(3) { (self.read(self.r + "/out.txt") ?? "") == "Notes.txt|" + self.r })
+    }
+    /// In another language, no menu says the same as in English, apart from a few words that are the same in both.
+    func languageChecks() {
+        func titles(_ m: NSMenu) -> [String] { m.items.flatMap { [$0.title] + ($0.submenu.map { [$0.title] + titles($0) } ?? []) }.filter { !$0.isEmpty } }
+        AppMenu.install(main); let here = titles(NSApp.mainMenu!), code = Language.current
+        Language.use(["en"]); AppMenu.install(main); let english = titles(NSApp.mainMenu!); check("menus in English", english.contains("File") && english.contains("Go to Folder…"), "\(english)")
+        // macOS adds these; they follow the language only in the packaged app.
+        let system = ["NSMenuItem", "Bifold", "AutoFill", "Contact…", "Passwords…", "Credit Card…", "Start Dictation…", "Emoji & Symbols", "Close All", main.window.title]
+        let same = zip(here, english).filter { $0 == $1 && !system.contains($0) }.map(\.0)
+        check("menus in “\(code)”", here.count == english.count && (code == "en" || same.count < 3), "\(same)")
+        Language.use(["xx", "pt-BR"]); check("a regional language is found", Language.current == "pt" && tr("{} of {}", 1, 2) == "1 de 2")
+        Language.use(["ja"]); check("an unknown language gives English", Language.current == "en" && tr("Cancel") == "Cancel")
+        check("values can change places", { Language.use(["es"]); return tr("All {} in “{}” can be read and match their checksums.", "3", "a").hasPrefix("3 en “a”") }())
+        Language.use(["uk"]); check("three forms of a plural", [1, 3, 5, 12, 22].map { count($0, "file") } == ["1 файл", "3 файли", "5 файлів", "12 файлів", "22 файли"], "\([1, 3, 5].map { count($0, "file") })")
+        Language.use(["lt"]); check("and in Lithuanian", [1, 3, 10, 21].map { count($0, "item") } == ["1 elementas", "3 elementai", "10 elementų", "21 elementas"])
+        Language.use([code]); AppMenu.install(main)
     }
     func settingsChecks() {
         for t in ["General", "Appearance", "Files", "Programs", "Shortcuts"] { SettingsWindow.show(tab: t); pump(0.2); shot("settings-\(t.lowercased())", newest()) }
@@ -422,6 +439,7 @@ final class Test {
 }
 
 MainActor.assumeIsolated {
+    Language.start()
     NSApplication.shared.setActivationPolicy(.accessory)
     NSApp.finishLaunching()
     let t = Test()

@@ -257,7 +257,7 @@ impl Test {
         next(|f| f.press(0));
         next(|f| f.press(0));
         key("f5");
-        self.check("Keep Both keeps both", read(r.join("Notes.txt")) == "a different note" && read(r.join("Notes copy.txt")) == "hello\n");
+        self.check("Keep Both keeps both", read(r.join("Notes.txt")) == "a different note" && read(r.join(format!("Notes{}.txt", bifold_core::i18n::tr(" copy")))) == "hello\n");
         next(|f| f.press(0));
         next(|f| f.press(1));
         key("f5");
@@ -579,6 +579,10 @@ pub fn run(shots: Option<PathBuf>) -> i32 {
     write(r.join("only-right.txt"), "r");
     // SAFETY: nothing else runs yet.
     unsafe { std::env::set_var("BIFOLD_SETTINGS", base.join("settings.json")) };
+    // English, unless the caller wants to see another language.
+    if std::env::var_os("BIFOLD_LANGUAGE").is_none() {
+        unsafe { std::env::set_var("BIFOLD_LANGUAGE", "en") };
+    }
     settings::load();
     settings::update(|s| {
         s.left.tabs = vec![folder(&l)];

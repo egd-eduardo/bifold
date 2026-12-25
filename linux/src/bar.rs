@@ -1,6 +1,8 @@
 //! Small icon buttons with explanations: a row at the top of the window, or a
 //! column between the panels. A right-click changes which ones are there.
 
+use bifold_core::i18n::tr;
+use bifold_core::t;
 use crate::command::{ALL, CENTRE, Command, TOOLBAR};
 use crate::settings;
 use crate::ui::{self, class, popup};
@@ -224,12 +226,12 @@ impl Bar {
         let now = self.saved();
         let free = !settings::with(|s| s.lock_bars);
         let more: Vec<_> = ALL.iter().copied().filter(|c| PICTURES.with(|x| x.1.contains_key(c.name())) && !now.iter().any(|n| n == c.name())).collect();
-        let what = at.map(|i| Command::named(&now[i]).map_or("Separator".into(), |c| format!("“{}”", c.title().trim_end_matches('…'))));
+        let what = at.map(|i| Command::named(&now[i]).map_or(t!("Separator"), |c| t!("“{}”", c.title().trim_end_matches('…'))));
         let m = [
-            ("Lock Buttons".into(), true, !free), (String::new(), true, false),
-            (format!("Remove {}", what.as_deref().unwrap_or("Button")), free && at.is_some(), false), ("Add Button…".into(), free && !more.is_empty(), false),
-            ("Insert Separator".into(), free, false), ("Use Standard Buttons".into(), free, false), (String::new(), true, false),
-            (if self.upright { "Hide Centre Buttons" } else { "Hide Toolbar" }.into(), true, false),
+            (t!("Lock Buttons"), true, !free), (String::new(), true, false),
+            (t!("Remove {}", what.as_deref().unwrap_or(tr("Button"))), free && at.is_some(), false), (t!("Add Button…"), free && !more.is_empty(), false),
+            (t!("Insert Separator"), free, false), (t!("Use Standard Buttons"), free, false), (String::new(), true, false),
+            (tr(if self.upright { "Hide Centre Buttons" } else { "Hide Toolbar" }).into(), true, false),
         ];
         let b = self.clone();
         popup(&self.widget, x, y, &m, move |i| {

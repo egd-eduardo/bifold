@@ -1,5 +1,6 @@
 //! Checksums, splitting and joining, duplicate finding, batch renaming.
 
+use crate::t;
 use crate::error::{At, Error, Kind, Result};
 use crate::job::JobCtl;
 use crate::ops::{self, read_full, split_ext, validate_name};
@@ -428,9 +429,9 @@ pub fn preview_rename(paths: &[PathBuf], r: &RenameRule) -> Result<Vec<Renamed>>
         }
         let k = key(p.parent(), &r.new);
         if taken[&k] > 1 {
-            r.error = Some("Another item would get the same name".into());
+            r.error = Some(t!("Another item would get the same name"));
         } else if r.new != r.old && !sources.contains(&k) && fs::symlink_metadata(p.with_file_name(&r.new)).is_ok() {
-            r.error = Some("An item with this name already exists".into());
+            r.error = Some(t!("An item with this name already exists"));
         }
     }
     Ok(out)

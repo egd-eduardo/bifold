@@ -1,5 +1,7 @@
 //! Looks at a file as text or as bytes, a page at a time, without changing it.
 
+use bifold_core::i18n::tr;
+use bifold_core::t;
 use crate::app::{app, open_file};
 use crate::form::{self, tell};
 use crate::format::bytes;
@@ -41,13 +43,13 @@ pub fn show(p: &Path) {
     let line = ui::row(6);
     ui::margin(&line, 6);
     let button = |t: &str| {
-        let b = gtk::Button::with_label(t);
+        let b = gtk::Button::with_label(tr(t));
         line.append(&b);
         b
     };
     let (mode, find, back, on) = (button("Bytes"), button("Find…"), button("Previous Part"), button("Next Part"));
-    let encoding = gtk::DropDown::from_strings(&ENCODINGS);
-    encoding.set_tooltip_text(Some("How the letters are stored"));
+    let encoding = gtk::DropDown::from_strings(&ENCODINGS.map(tr));
+    encoding.set_tooltip_text(Some(tr("How the letters are stored")));
     line.append(&encoding);
     let (program, panel) = (button("Open in Program"), button("Show in Panel"));
     let text = gtk::TextView::builder().editable(false).monospace(true).wrap_mode(gtk::WrapMode::WordChar).left_margin(10).right_margin(10).top_margin(8).bottom_margin(8).build();
@@ -135,12 +137,12 @@ impl Viewer {
                 b.set_text(&t.replace("\r\n", "\n").replace('\0', "\u{2400}"));
                 b.place_cursor(&b.start_iter());
                 self.text.scroll_to_mark(&b.get_insert(), 0.0, false, 0.0, 0.0);
-                let part = if next < size || offset > 0 { format!("  ·  part {} to {}", bytes(offset), bytes(next)) } else { String::new() };
-                self.status.set_text(&format!("{}  ·  {}{part}", bytes(size), if self.hex.get() { "bytes" } else { &encoding }));
+                let part = if next < size || offset > 0 { t!("  ·  part {} to {}", bytes(offset), bytes(next)) } else { String::new() };
+                self.status.set_text(&format!("{}  ·  {}{part}", bytes(size), if self.hex.get() { tr("bytes") } else { &encoding }));
             }
             Err(e) => self.status.set_text(&e.to_string()),
         }
-        self.parts[0].set_label(if self.hex.get() { "Text" } else { "Bytes" });
+        self.parts[0].set_label(tr(if self.hex.get() { "Text" } else { "Bytes" }));
         self.parts[1].set_sensitive(self.offset.get() > 0);
         self.parts[2].set_sensitive(self.next.get() < self.size.get());
         self.encoding.set_sensitive(!self.hex.get());
@@ -193,6 +195,6 @@ impl Viewer {
             self.offset.set(start);
             self.load();
         }
-        tell(&self.window, "Nothing more was found", &what);
+        tell(&self.window, "Nothing more was found", &t!("“{}”", what));
     }
 }

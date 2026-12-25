@@ -27,6 +27,8 @@ cp "$(cd macos && swift build -c release -debug-info-format none --show-bin-path
 strip -x "$APP/Contents/MacOS/Bifold"
 iconutil -c icns "$WORK/Bifold.iconset" -o "$APP/Contents/Resources/Bifold.icns"
 cp LICENSE THIRD-PARTY-NOTICES.md "$APP/Contents/Resources/"
+# The system's own parts, such as the panels for opening and saving, use these languages too.
+LANGUAGES=$(for f in engine/core/languages/*.json; do printf '<string>%s</string>' "$(basename "$f" .json)"; done)
 cat > "$APP/Contents/Info.plist" <<P
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -40,6 +42,8 @@ cat > "$APP/Contents/Info.plist" <<P
 <key>CFBundleShortVersionString</key><string>$VERSION</string>
 <key>CFBundleVersion</key><string>$VERSION</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
+<key>CFBundleLocalizations</key><array><string>en</string>$LANGUAGES<string>pt-PT</string></array>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
 <key>NSHighResolutionCapable</key><true/>

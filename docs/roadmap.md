@@ -17,6 +17,7 @@
 
 ## Next
 
+- [x] French, German, Lithuanian, Portuguese, Spanish and Ukrainian
 - [ ] Windows: servers, dark mode, dragging out
 - [ ] Linux: mounting drives, picture preview, Flatpak
 - [ ] Replace the date library `chrono`, which is no longer maintained
@@ -28,4 +29,4 @@
 - [ ] Editing and searching on servers
 - [ ] Drag files out of archives, archives inside archives
 - [ ] Undo for move and rename
-- [ ] Translations
+- [ ] Review of the translations by native speakers, more languages

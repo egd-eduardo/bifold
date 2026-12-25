@@ -261,15 +261,15 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         case .checksums: needFiles(p) { ChecksumWindow(paths: $0).present() }
         case .verifyChecksums: needFiles(p) { ChecksumWindow(list: $0[0]).present() }
         case .split: needFiles(p) { self.split($0[0]) }
-        case .join: needFiles(p) { f in self.job("Join \((f[0] as NSString).lastPathComponent)", "join", ["path": f[0], "dest": self.destination]) }
+        case .join: needFiles(p) { f in self.job(tr("Join {}", (f[0] as NSString).lastPathComponent), "join", ["path": f[0], "dest": self.destination]) }
         case .find where loc.isRemote, .duplicates where loc.isRemote, .usage where loc.isRemote: return onServer()
         case .find: SearchWindow(loc.isArchive ? (loc.path as NSString).deletingLastPathComponent : loc.path, self).present()
         case .usage: UsageWindow(loc.isArchive ? (loc.path as NSString).deletingLastPathComponent : loc.path, self).present()
         case .duplicates: DuplicatesWindow(loc.isArchive ? (loc.path as NSString).deletingLastPathComponent : loc.path, self).present()
         case .compareFolders:
             guard !left.location.isRemote, !right.location.isRemote else { return onServer() }
-            guard !left.location.isArchive, !right.location.isArchive else { return tell("Archives cannot be compared", "Open a folder in both panels first.") }
-            guard left.location != right.location else { return tell("Both panels show the same folder", "Open the two folders you want to compare side by side.") }
+            guard !left.location.isArchive, !right.location.isArchive else { return tell(tr("Archives cannot be compared"), tr("Open a folder in both panels first.")) }
+            guard left.location != right.location else { return tell(tr("Both panels show the same folder"), tr("Open the two folders you want to compare side by side.")) }
             SyncWindow(left.location.path, right.location.path, self).present()
         case .compareFiles: compareFiles()
         }
@@ -279,7 +279,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         NSSound.beep()
         return true
     }
-    @discardableResult private func onServer() -> Bool { tell("Copy the items to this Mac first", "This does not work directly on a server.") }
+    @discardableResult private func onServer() -> Bool { tell(tr("Copy the items to this Mac first"), tr("This does not work directly on a server.")) }
     @discardableResult func tell(_ t: String, _ m: String) -> Bool {
         Sheet.show(on: window, t, m, buttons: ["OK"]) { _ in }
         return true
@@ -288,7 +288,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
     var destination: String { other.location.isLocal ? other.location.path : active.location.path }
     private func needFiles(_ p: Panel, _ f: @escaping ([String]) -> Void) {
         if p.location.isArchive {
-            tell("Extract the files first", "This works on files on disk, not inside an archive.")
+            tell(tr("Extract the files first"), tr("This works on files on disk, not inside an archive."))
         } else if p.location.isRemote { onServer() } else if p.targets.isEmpty { beep() } else { f(p.targetPaths) }
     }
     func refresh(_ select: String? = nil) {
@@ -343,21 +343,21 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         if l.isArchive { return r.isDir ? p.go(l) : fromArchive(p, r.name) { NSWorkspace.shared.open(URL(fileURLWithPath: $0)) } }
         if r.isDir, !NSWorkspace.shared.isFilePackage(atPath: l.path) { return p.go(l) }
         if settings.openArchives, !r.isDir, isArchive(l.path, byContent: false) { return p.go(Location(l.path, inner: "")) }
-        if !NSWorkspace.shared.open(URL(fileURLWithPath: l.path)) { tell("“\(r.name)” could not be opened", "No application is set up to open this kind of file.") }
+        if !NSWorkspace.shared.open(URL(fileURLWithPath: l.path)) { tell(tr("“{}” could not be opened", r.name), tr("No application is set up to open this kind of file.")) }
     }
     private func openAsFolder(_ p: Panel) {
         guard let r = p.cursorRow, p.location.isLocal else { return }
         let l = p.location.child(r.name)
         if r.isDir { return p.go(l) }
-        if isArchive(l.path, byContent: true) { p.go(Location(l.path, inner: "")) } else { tell("“\(r.name)” is not an archive", "Its content does not match any supported archive format.") }
+        if isArchive(l.path, byContent: true) { p.go(Location(l.path, inner: "")) } else { tell(tr("“{}” is not an archive", r.name), tr("Its content does not match any supported archive format.")) }
     }
     private func openWith(_ p: Panel) {
         needFiles(p) { files in
             let o = NSOpenPanel()
             o.directoryURL = URL(fileURLWithPath: "/Applications")
             o.allowedContentTypes = [.application]
-            o.prompt = "Open"
-            o.message = "Choose an application"
+            o.prompt = tr("Open")
+            o.message = tr("Choose an application")
             o.beginSheetModal(for: self.window) { r in
                 guard r == .OK, let app = o.url else { return }
                 NSWorkspace.shared.open(files.map { URL(fileURLWithPath: $0) }, withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
@@ -369,11 +369,11 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         let l = p.location.child(name)
         if l.isRemote {
             if p.listing?.find(name).flatMap({ p.listing?[$0]?.isDir }) == true { return folderSizes(p, [name]) }
-            if edit { tell("Copy the file to this Mac first", "Edit it here, then copy it back. That way no change is lost if the connection breaks."); return }
+            if edit { tell(tr("Copy the file to this Mac first"), tr("Edit it here, then copy it back. That way no change is lost if the connection breaks.")); return }
             return fromServer(l) { Viewer.show($0) }
         }
         if l.isArchive {
-            if edit { tell("Extract the file first", "A file inside an archive can be viewed but not edited."); return }
+            if edit { tell(tr("Extract the file first"), tr("A file inside an archive can be viewed but not edited.")); return }
             return fromArchive(p, name) { Viewer.show($0) }
         }
         var dir: ObjCBool = false
@@ -386,10 +386,10 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         let rule = settings.associations.first { a in
             a.forEditing == edit && !a.program.isEmpty && a.extensions.lowercased().components(separatedBy: CharacterSet(charactersIn: ",; ")).contains(ext)
         }
-        if let rule { return attempt("The program could not be started") { try External.run(rule, path, panel: active.location.path) } }
+        if let rule { return attempt(tr("The program could not be started")) { try External.run(rule, path, panel: active.location.path) } }
         if !edit { return Viewer.show(path) }
         if !settings.editor.isEmpty {
-            return attempt("The editor could not be started") { try External.run(Association(program: settings.editor), path, panel: active.location.path) }
+            return attempt(tr("The editor could not be started")) { try External.run(Association(program: settings.editor), path, panel: active.location.path) }
         }
         guard let app = NSWorkspace.shared.urlForApplication(toOpen: .plainText) else { beep(); return }
         NSWorkspace.shared.open([URL(fileURLWithPath: path)], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
@@ -398,7 +398,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
     /// copy would not reach the server.
     private func fromServer(_ l: Location, _ then: @escaping (String) -> Void) {
         let dir = Temp.folder(), file = (dir as NSString).appendingPathComponent(l.name)
-        OperationManager.shared.run("Open “\(l.name)”", "copy", ["sources": [l.path], "dest": dir], window: window, retry: nil) { _ in
+        OperationManager.shared.run(tr("Open “{}”", l.name), "copy", ["sources": [l.path], "dest": dir], window: window, retry: nil) { _ in
             guard FileManager.default.fileExists(atPath: file) else { return }
             try? FileManager.default.setAttributes([.posixPermissions: 0o400], ofItemAtPath: file)
             then(file)
@@ -413,33 +413,34 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
     // MARK: Copy, move, delete, create
 
     func transfer(_ paths: [String], to dest: String, move: Bool) {
-        let t = "\(move ? "Move" : "Copy") \(paths.count == 1 ? "“\((paths[0] as NSString).lastPathComponent)”" : count(paths.count, "item"))"
+        let t = tr(move ? "Move {}" : "Copy {}", paths.count == 1 ? tr("“{}”", (paths[0] as NSString).lastPathComponent) : count(paths.count, "item"))
         job(t, move ? "move" : "copy", ["sources": paths, "dest": dest, "options": ["conflict": settings.conflict, "verify": settings.verifyCopies]])
     }
     private func copyOrMove(_ p: Panel, move: Bool) {
         let names = p.targets
         guard !names.isEmpty else { beep(); return }
         let from = p.location, to = other.location
-        if from.isServerList || to.isServerList { tell("Open a server first", "Files go into a folder on a server, not into the list of servers."); return }
+        if from.isServerList || to.isServerList { tell(tr("Open a server first"), tr("Files go into a folder on a server, not into the list of servers.")); return }
         if from.isRemote && to.isArchive || from.isArchive && to.isRemote { onServer(); return }
-        if from.isArchive && move { tell("Copy the files instead", "Files can be copied out of an archive (F5) but not moved."); return }
+        if from.isArchive && move { tell(tr("Copy the files instead"), tr("Files can be copied out of an archive (F5) but not moved.")); return }
         if to.isArchive {
-            if from.isArchive { tell("Extract the files to a folder first", "Files cannot be copied directly between archives."); return }
+            if from.isArchive { tell(tr("Extract the files to a folder first"), tr("Files cannot be copied directly between archives.")); return }
             return addToArchive(names.map { from.child($0).path }, other, move: move)
         }
-        let verb = move ? "Move" : "Copy", what = names.count == 1 ? "“\(names[0])”" : count(names.count, "item")
+        let verb = tr(from.isArchive ? "Extract" : move ? tr("Move") : tr("Copy")), what = names.count == 1 ? tr("“{}”", names[0]) : count(names.count, "item")
+        let title = tr(from.isArchive ? "Extract {}" : move ? tr("Move {}") : tr("Copy {}"), what)
         let f = field(to.path.hasSuffix("/") ? to.path : to.path + "/")
-        let conflict = popup([("ask", "Ask"), ("replace", "Replace"), ("replace_older", "Replace if newer"), ("keep_both", "Keep both"), ("skip", "Skip")], settings.conflict)
-        let verify = check("Verify the copy", settings.verifyCopies)
-        var rows: [(String, NSView)] = [("To:", f), ("Existing items:", conflict)]
+        let conflict = popup([("ask", tr("Ask")), ("replace", tr("Replace")), ("replace_older", tr("Replace if newer")), ("keep_both", tr("Keep both")), ("skip", tr("Skip"))], settings.conflict)
+        let verify = check(tr("Verify the copy"), settings.verifyCopies)
+        var rows: [(String, NSView)] = [(tr("To:"), f), (tr("Existing items:"), conflict)]
         if from.isLocal && to.isLocal { rows.append(("", verify)) }
-        Sheet.show(on: window, "\(from.isArchive ? "Extract" : verb) \(what)", content: form(rows), buttons: [from.isArchive ? "Extract" : verb, "Cancel"], width: 520, focus: f) { b in
+        Sheet.show(on: window, title, content: form(rows), buttons: [verb, tr("Cancel")], width: 520, focus: f) { b in
             guard b == 0 else { return }
             // NSString would turn “//” into “/”.
             let away = f.stringValue.hasPrefix(Location.servers)
             var d = away ? f.stringValue : (f.stringValue as NSString).expandingTildeInPath
             if from.isArchive && away { self.onServer(); return }
-            if !away, !d.hasPrefix("/"), from.isRemote { self.tell("Type the full path", "It begins with “/” on this Mac, or with “\(Location.servers)” on a server."); return }
+            if !away, !d.hasPrefix("/"), from.isRemote { self.tell(tr("Type the full path"), tr("It begins with “/” on this Mac, or with “{}” on a server.", Location.servers)); return }
             if !away, !d.hasPrefix("/") { d = (from.isArchive ? from.path as NSString : from.path as NSString).appendingPathComponent(d) }
             let options: JSON = ["conflict": conflict.value, "verify": verify.on]
             var isDir: ObjCBool = false
@@ -447,21 +448,20 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
             if away {
                 let folder = d.hasSuffix("/") || d == to.path
                 d = Location.servers + d.dropFirst(Location.servers.count).split(separator: "/").joined(separator: "/")
-                if Location(d).isServerList { self.tell("Choose a server", "The path begins with “\(Location.servers)” and the server’s name."); return }
+                if Location(d).isServerList { self.tell(tr("Choose a server"), tr("The path begins with “{}” and the server’s name.", Location.servers)); return }
                 let into = folder || names.count > 1
-                self.job("\(verb) \(what)", "transfer_to", ["pairs": names.map { [from.child($0).path, into ? Location(d).child($0).path : d] }, "moving": move, "options": options])
+                self.job(title, "transfer_to", ["pairs": names.map { [from.child($0).path, into ? Location(d).child($0).path : d] }, "moving": move, "options": options])
                 return
             }
             let exists = FileManager.default.fileExists(atPath: d, isDirectory: &isDir)
             if from.isArchive { return self.extract(from, names, to: d, conflict: conflict.value) }
             let paths = names.map { from.child($0).path }
-            let title = "\(verb) \(what)"
             if exists && isDir.boolValue {
                 self.job(title, move ? "move" : "copy", ["sources": paths, "dest": d, "options": options])
             } else if names.count == 1, !d.hasSuffix("/") {
                 self.job(title, "transfer_to", ["pairs": [[paths[0], d]], "moving": move, "options": options]) // copy under a new name
             } else if exists {
-                self.tell("The destination is a file", "Choose a folder to \(verb.lowercased()) several items into.")
+                self.tell(tr("The destination is a file"), tr("Choose a folder for several items."))
             } else {
                 self.job(title, "transfer_to", ["pairs": paths.map { [$0, (d as NSString).appendingPathComponent(($0 as NSString).lastPathComponent)] }, "moving": move, "options": options])
             }
@@ -472,39 +472,39 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         guard !names.isEmpty else { beep(); return }
         if p.location.isServerList { return disconnect(names) }
         let permanently = permanently || p.location.isRemote
-        let l = p.location, what = names.count == 1 ? "“\(names[0])”" : count(names.count, "item")
-        let list = names.count == 1 ? "" : names.prefix(6).map { "• \($0)" }.joined(separator: "\n") + (names.count > 6 ? "\n…and \((names.count - 6).formatted()) more" : "")
+        let l = p.location, what = names.count == 1 ? tr("“{}”", names[0]) : count(names.count, "item")
+        let list = names.count == 1 ? "" : names.prefix(6).map { "• \($0)" }.joined(separator: "\n") + (names.count > 6 ? tr("\n…and {} more", number(names.count - 6)) : "")
         let go = {
             if l.isArchive {
-                self.modify(l.path, ["action": "remove", "items": names.map { l.child($0).inner! }], "Delete \(what) from archive")
+                self.modify(l.path, ["action": "remove", "items": names.map { l.child($0).inner! }], tr("Delete {} from archive", what))
             } else {
-                self.job(permanently ? "Delete \(what)" : "Move \(what) to Trash", "delete", ["paths": names.map { l.child($0).path }, "permanent": permanently])
+                self.job(permanently ? tr("Delete {}", what) : tr("Move {} to Trash", what), "delete", ["paths": names.map { l.child($0).path }, "permanent": permanently])
             }
         }
         if l.isArchive || permanently {
-            Sheet.show(on: window, "Permanently delete \(what)?", (list.isEmpty ? "" : list + "\n\n") + (l.isArchive ? "The items are removed from the archive. " : l.isRemote ? "They are deleted on the server, not moved to this Mac’s Trash. " : "") + "You can’t undo this.",
-                       buttons: ["Delete", "Cancel"], destructive: true, symbol: "trash") { if $0 == 0 { go() } }
+            Sheet.show(on: window, tr("Permanently delete {}?", what), (list.isEmpty ? "" : list + "\n\n") + (l.isArchive ? tr("The items are removed from the archive.") + " " : l.isRemote ? tr("They are deleted on the server, not moved to this Mac’s Trash.") + " " : "") + tr("You can’t undo this."),
+                       buttons: [tr("Delete"), tr("Cancel")], destructive: true, symbol: "trash") { if $0 == 0 { go() } }
         } else if settings.confirmTrash {
-            Sheet.show(on: window, "Move \(what) to the Trash?", list, buttons: ["Move to Trash", "Cancel"], symbol: "trash") { if $0 == 0 { go() } }
+            Sheet.show(on: window, tr("Move {} to the Trash?", what), list, buttons: [tr("Move to Trash"), tr("Cancel")], symbol: "trash") { if $0 == 0 { go() } }
         } else { go() }
     }
     private func disconnect(_ names: [String]) {
-        let what = names.count == 1 ? "“\(names[0])”" : count(names.count, "connection")
-        Sheet.show(on: window, "Remove \(what) from Bifold?", "The saved sign-in details are deleted from this Mac. Nothing on the server changes.", buttons: ["Remove", "Cancel"], destructive: true, symbol: "network.slash") {
+        let what = names.count == 1 ? tr("“{}”", names[0]) : count(names.count, "connection")
+        Sheet.show(on: window, tr("Remove {} from Bifold?", what), tr("The saved sign-in details are deleted from this Mac. Nothing on the server changes."), buttons: [tr("Remove"), tr("Cancel")], destructive: true, symbol: "network.slash") {
             guard $0 == 0 else { return }
             for n in names {
-                self.job("Remove “\(n)”", "disconnect", ["name": n], then: { done in if done != nil { Store.shared.update { s in s.servers.removeAll { $0 == n } } } })
+                self.job(tr("Remove “{}”", n), "disconnect", ["name": n], then: { done in if done != nil { Store.shared.update { s in s.servers.removeAll { $0 == n } } } })
             }
         }
     }
     private func create(_ p: Panel, folder: Bool) {
         if p.location.isServerList { ConnectSheet.show(self); return }
-        guard !p.location.isArchive else { tell("Create the \(folder ? "folder" : "file") on disk first", "Then copy it into the archive."); return }
-        Sheet.prompt(on: window, folder ? "New Folder" : "New File", folder ? "Use “/” to create folders inside each other." : "", placeholder: "Name", button: "Create") { n in
+        guard !p.location.isArchive else { tell(folder ? tr("Create the folder on disk first") : tr("Create the file on disk first"), tr("Then copy it into the archive.")); return }
+        Sheet.prompt(on: window, folder ? tr("New Folder") : tr("New File"), folder ? tr("Use “/” to create folders inside each other.") : "", placeholder: tr("Name"), button: tr("Create")) { n in
             if p.location.isRemote {
-                return self.job("Create “\(n)”", folder ? "make_dir" : "make_file", ["parent": p.location.path, "name": n]) { if $0 != nil { p.reload(select: n.components(separatedBy: "/")[0]) } }
+                return self.job(tr("Create “{}”", n), folder ? "make_dir" : "make_file", ["parent": p.location.path, "name": n]) { if $0 != nil { p.reload(select: n.components(separatedBy: "/")[0]) } }
             }
-            self.attempt("“\(n)” could not be created") {
+            self.attempt(tr("“{}” could not be created", n)) {
                 try Engine.call(folder ? "make_dir" : "make_file", ["parent": p.location.path, "name": n])
                 p.reload(select: n.components(separatedBy: "/")[0])
                 if !folder { self.launch(p.location.child(n).path, edit: true) }
@@ -513,8 +513,8 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
     }
     private func makeLink(_ p: Panel) {
         needFiles(p) { f in
-            Sheet.prompt(on: self.window, "Make Symbolic Link", "The link to “\((f[0] as NSString).lastPathComponent)” is created in the other panel.", value: (f[0] as NSString).lastPathComponent, button: "Create") { n in
-                self.attempt("The link could not be created") {
+            Sheet.prompt(on: self.window, tr("Make Symbolic Link"), tr("The link to “{}” is created in the other panel.", (f[0] as NSString).lastPathComponent), value: (f[0] as NSString).lastPathComponent, button: tr("Create")) { n in
+                self.attempt(tr("The link could not be created")) {
                     try Engine.call("make_link", ["parent": self.destination, "name": n, "target": f[0]])
                     self.refresh()
                 }
@@ -523,13 +523,13 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
     }
     func rename(_ old: String, to new: String, in p: Panel) {
         let l = p.location.child(old)
-        if let inner = l.inner { return modify(l.path, ["action": "rename", "item": inner, "new_name": new], "Rename “\(old)” in archive") }
+        if let inner = l.inner { return modify(l.path, ["action": "rename", "item": inner, "new_name": new], tr("Rename “{}” in archive", old)) }
         if l.isRemote {
             p.table.redrawRows()
-            if p.location.isServerList { tell("Connections keep their name", "Remove the connection and add it again to give it another name."); return }
-            return job("Rename “\(old)”", "rename", ["path": l.path, "name": new]) { if $0 != nil { p.reload(select: new) } }
+            if p.location.isServerList { tell(tr("Connections keep their name"), tr("Remove the connection and add it again to give it another name.")); return }
+            return job(tr("Rename “{}”", old), "rename", ["path": l.path, "name": new]) { if $0 != nil { p.reload(select: new) } }
         }
-        attempt("“\(old)” could not be renamed") {
+        attempt(tr("“{}” could not be renamed", old)) {
             try Engine.call("rename", ["path": l.path, "name": new])
             p.reload(select: new)
         }
@@ -537,19 +537,19 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
     }
     private func split(_ path: String) {
         let size = popup([("1000000", "1 MB"), ("10000000", "10 MB"), ("25000000", "25 MB (email)"), ("100000000", "100 MB"), ("700000000", "700 MB (CD)"), ("4294967295", "4 GB (FAT32)")], "100000000")
-        Sheet.show(on: window, "Split “\((path as NSString).lastPathComponent)”", "Parts and a checksum file are created in “\(destination)”.", content: form([("Part size:", size)]), buttons: ["Split", "Cancel"]) {
-            if $0 == 0 { self.job("Split “\((path as NSString).lastPathComponent)”", "split", ["path": path, "dest": self.destination, "part": Int(size.value) ?? 100_000_000]) }
+        Sheet.show(on: window, tr("Split “{}”", (path as NSString).lastPathComponent), tr("Parts and a checksum file are created in “{}”.", destination), content: form([(tr("Part size:"), size)]), buttons: [tr("Split"), tr("Cancel")]) {
+            if $0 == 0 { self.job(tr("Split “{}”", (path as NSString).lastPathComponent), "split", ["path": path, "dest": self.destination, "part": Int(size.value) ?? 100_000_000]) }
         }
     }
     private func compareFiles() {
         guard let a = active.targetPaths.first, let b = active.targetPaths.count == 2 ? active.targetPaths[1] : other.targetPaths.first else {
-            tell("Choose two files", "Select two files in this panel, or one in each.")
+            tell(tr("Choose two files"), tr("Select two files in this panel, or one in each."))
             return
         }
-        let names = "“\((a as NSString).lastPathComponent)” and “\((b as NSString).lastPathComponent)”"
-        OperationManager.shared.run("Compare \(names)", "compare_files", ["left": a, "right": b], window: window, retry: nil) { v in
+        let (x, y) = ((a as NSString).lastPathComponent, (b as NSString).lastPathComponent)
+        OperationManager.shared.run(tr("Compare “{}” and “{}”", x, y), "compare_files", ["left": a, "right": b], window: window, retry: nil) { v in
             guard let v else { return }
-            if let at = (v as? NSNumber)?.int64Value { self.tell("The files are different", "\(names) first differ at byte \(at.formatted()).") } else { self.tell("The files are identical", "\(names) have the same content.") }
+            if let at = (v as? NSNumber)?.int64Value { self.tell(tr("The files are different"), tr("“{}” and “{}” first differ at byte {}.", x, y, number(at))) } else { self.tell(tr("The files are identical"), tr("“{}” and “{}” have the same content.", x, y)) }
         }
     }
 
@@ -557,7 +557,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
 
     private func withPassword(_ path: String, _ e: EngineError, again: @escaping () -> Void) -> Bool {
         guard e.needsPassword else { return false }
-        Sheet.prompt(on: window, "Password for “\((path as NSString).lastPathComponent)”", e.kind == "wrong_password" ? e.message : "", secure: true, button: "Continue") {
+        Sheet.prompt(on: window, tr("Password for “{}”", (path as NSString).lastPathComponent), e.kind == "wrong_password" ? e.message : "", secure: true, button: tr("Continue")) {
             self.passwords[path] = $0
             again()
         }
@@ -567,9 +567,9 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         var x: JSON = ["archive": from.path, "items": names.map { from.child($0).inner! }, "base": from.inner ?? "", "dest": dest, "allow_huge": allowHuge]
         x["password"] = passwords[from.path]
         let again = { self.extract(from, names, to: dest, conflict: conflict, allowHuge: allowHuge, then: then) }
-        OperationManager.shared.run("Extract from “\((from.path as NSString).lastPathComponent)”", "extract", ["request": x, "options": ["conflict": conflict]], window: window, retry: { e in
-            if e.kind == "unsafe", !allowHuge, e.message.contains("expands") {
-                Sheet.show(on: self.window, "This archive may be harmful", e.message + ". Extract it only if you trust where it came from.", buttons: ["Cancel", "Extract Anyway"], symbol: "exclamationmark.shield") {
+        OperationManager.shared.run(tr("Extract from “{}”", (from.path as NSString).lastPathComponent), "extract", ["request": x, "options": ["conflict": conflict]], window: window, retry: { e in
+            if e.kind == "expands", !allowHuge {
+                Sheet.show(on: self.window, tr("This archive may be harmful"), e.message + ". " + tr("Extract it only if you trust where it came from."), buttons: [tr("Cancel"), tr("Extract Anyway")], symbol: "exclamationmark.shield") {
                     if $0 == 1 { self.extract(from, names, to: dest, conflict: conflict, allowHuge: true, then: then) }
                 }
                 return true
@@ -584,10 +584,10 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         if p.location.isArchive { return copyOrMove(p, move: false) }
         needFiles(p) { paths in
             let a = paths.filter { isArchive($0, byContent: true) }
-            guard !a.isEmpty else { self.tell("Select an archive", "None of the selected items is a supported archive."); return }
+            guard !a.isEmpty else { self.tell(tr("Select an archive"), tr("None of the selected items is a supported archive.")); return }
             let f = field(self.destination)
-            let own = check("Put each archive in a folder of its own", a.count > 1)
-            Sheet.show(on: self.window, "Extract \(a.count == 1 ? "“\((a[0] as NSString).lastPathComponent)”" : count(a.count, "archive"))", content: form([("To:", f), ("", own)]), buttons: ["Extract", "Cancel"], width: 520, focus: f) {
+            let own = check(tr("Put each archive in a folder of its own"), a.count > 1)
+            Sheet.show(on: self.window, tr("Extract {}", a.count == 1 ? tr("“{}”", (a[0] as NSString).lastPathComponent) : count(a.count, "archive")), content: form([(tr("To:"), f), ("", own)]), buttons: [tr("Extract"), tr("Cancel")], width: 520, focus: f) {
                 guard $0 == 0 else { return }
                 let base = (f.stringValue as NSString).expandingTildeInPath as NSString
                 for x in a {
@@ -601,16 +601,16 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
     private func testArchive(_ a: String) {
         var args: JSON = ["path": a]
         args["password"] = passwords[a]
-        OperationManager.shared.run("Test “\((a as NSString).lastPathComponent)”", "test_archive", args, window: window, retry: { self.withPassword(a, $0) { self.testArchive(a) } }) {
-            if let n = $0 as? Int { self.tell("No problems found", "All \(count(n, "file")) in “\((a as NSString).lastPathComponent)” can be read and match their checksums.") }
+        OperationManager.shared.run(tr("Test “{}”", (a as NSString).lastPathComponent), "test_archive", args, window: window, retry: { self.withPassword(a, $0) { self.testArchive(a) } }) {
+            if let n = $0 as? Int { self.tell(tr("No problems found"), tr("All {} in “{}” can be read and match their checksums.", count(n, "file"), (a as NSString).lastPathComponent)) }
         }
     }
     func addToArchive(_ paths: [String], _ p: Panel, move: Bool = false) {
         if paths.contains(where: { $0.hasPrefix(Location.servers) }) { onServer(); return }
-        let l = p.location, what = paths.count == 1 ? "“\((paths[0] as NSString).lastPathComponent)”" : count(paths.count, "item")
-        if move { tell("Copy the files instead", "To keep your originals safe, files are copied into archives (F5), not moved."); return }
-        Sheet.show(on: window, "Add \(what) to “\((l.path as NSString).lastPathComponent)”?", "Entries with the same name are replaced.", buttons: ["Add", "Cancel"], symbol: "archivebox") {
-            if $0 == 0 { self.modify(l.path, ["action": "add", "sources": paths, "inner": l.inner ?? ""], "Add \(what) to archive") }
+        let l = p.location, what = paths.count == 1 ? tr("“{}”", (paths[0] as NSString).lastPathComponent) : count(paths.count, "item")
+        if move { tell(tr("Copy the files instead"), tr("To keep your originals safe, files are copied into archives (F5), not moved.")); return }
+        Sheet.show(on: window, tr("Add {} to “{}”?", what, (l.path as NSString).lastPathComponent), tr("Entries with the same name are replaced."), buttons: [tr("Add"), tr("Cancel")], symbol: "archivebox") {
+            if $0 == 0 { self.modify(l.path, ["action": "add", "sources": paths, "inner": l.inner ?? ""], tr("Add {} to archive", what)) }
         }
     }
     private func modify(_ path: String, _ edit: JSON, _ title: String) {
@@ -663,7 +663,7 @@ enum External {
     }
     static func run(_ a: Association, _ path: String, panel: String) throws {
         let program = (a.program as NSString).expandingTildeInPath
-        guard FileManager.default.fileExists(atPath: program) else { throw EngineError(message: "“\(program)” does not exist. You can change it in Settings.") }
+        guard FileManager.default.fileExists(atPath: program) else { throw EngineError(message: tr("“{}” does not exist. You can change it in Settings.", program)) }
         if program.hasSuffix(".app") {
             let c = NSWorkspace.OpenConfiguration()
             let url = URL(fileURLWithPath: program)
@@ -689,11 +689,11 @@ enum SelectSheet {
     static func show(_ p: Panel, on: Bool) {
         let ext = p.cursorRow?.ext ?? ""
         let pattern = field(ext.isEmpty ? "*" : "*.\(ext)")
-        let mode = popup([("wildcard", "Wildcards"), ("contains", "Contains text"), ("regex", "Regular expression")], "wildcard")
-        let kind = popup([("all", "Files and folders"), ("files", "Files only"), ("dirs", "Folders only")], "files")
-        let min = field("", "any", width: 80), max = field("", "any", width: 80), days = field("", "any", width: 80)
-        let f = form([("Name:", pattern), ("Match by:", mode), ("Select:", kind), ("Size in KB:", stack([min, label("to"), max, NSView()])), ("Changed in the last:", stack([days, label("days"), NSView()]))])
-        Sheet.show(on: p.main.window, on ? "Select Group" : "Deselect Group", "Separate alternatives with “;”. Add exceptions after “|”, as in *.jpg;*.png|draft*", content: f, buttons: [on ? "Select" : "Deselect", "Cancel"], width: 520, focus: pattern) {
+        let mode = popup([("wildcard", tr("Wildcards")), ("contains", tr("Contains text")), ("regex", tr("Regular expression"))], "wildcard")
+        let kind = popup([("all", tr("Files and folders")), ("files", tr("Files only")), ("dirs", tr("Folders only"))], "files")
+        let min = field("", tr("any"), width: 80), max = field("", tr("any"), width: 80), days = field("", tr("any"), width: 80)
+        let f = form([(tr("Name:"), pattern), (tr("Match by:"), mode), (tr("Select:"), kind), (tr("Size in KB:"), stack([min, label(tr("to")), max, NSView()])), (tr("Changed in the last:"), stack([days, label(tr("days")), NSView()]))])
+        Sheet.show(on: p.main.window, on ? tr("Select Group") : tr("Deselect Group"), tr("Separate alternatives with “;”. Add exceptions after “|”, as in *.jpg;*.png|draft*"), content: f, buttons: [on ? tr("Select") : tr("Deselect"), tr("Cancel")], width: 520, focus: pattern) {
             guard $0 == 0 else { return }
             var c: JSON = ["pattern": pattern.stringValue, "mode": mode.value]
             c["min_size"] = Int(min.stringValue).map { $0 * 1000 }
@@ -703,7 +703,7 @@ enum SelectSheet {
             do {
                 try p.listing?.call("select", ["criteria": c, "on": on])
                 p.marksChanged()
-            } catch { Sheet.error(on: p.main.window, "The selection was not changed", error) }
+            } catch { Sheet.error(on: p.main.window, tr("The selection was not changed"), error) }
         }
     }
 }
@@ -711,20 +711,20 @@ enum SelectSheet {
 @MainActor
 enum PackSheet {
     static let formats = [("zip", "ZIP", "zip"), ("seven_z", "7z", "7z"), ("tar_gz", "TAR.GZ", "tar.gz"), ("tar_xz", "TAR.XZ", "tar.xz"), ("tar_bz2", "TAR.BZ2", "tar.bz2"), ("tar", "TAR", "tar"),
-                          ("gz", "GZIP (one file)", "gz"), ("xz", "XZ (one file)", "xz"), ("bz2", "BZIP2 (one file)", "bz2")]
+                          ("gz", tr("GZIP (one file)"), "gz"), ("xz", tr("XZ (one file)"), "xz"), ("bz2", tr("BZIP2 (one file)"), "bz2")]
     static func show(_ m: MainWindow, _ paths: [String], to dir: String) {
         let first = (paths[0] as NSString).lastPathComponent
         let stem = paths.count == 1 ? (first as NSString).deletingPathExtension : ((paths[0] as NSString).deletingLastPathComponent as NSString).lastPathComponent
-        let name = field(stem.isEmpty ? "Archive" : stem), folder = field(dir)
+        let name = field(stem.isEmpty ? tr("Archive") : stem), folder = field(dir)
         let format = popup(formats.map { ($0.0, $0.1) }, settings.archiveFormat)
-        let level = popup([("0", "None (store)"), ("1", "Fastest"), ("6", "Normal"), ("9", "Smallest")], "\(settings.archiveLevel)")
+        let level = popup([("0", tr("None (store)")), ("1", tr("Fastest")), ("6", tr("Normal")), ("9", tr("Smallest"))], "\(settings.archiveLevel)")
         let pw = NSSecureTextField(), again = NSSecureTextField()
-        pw.placeholderString = "ZIP and 7z only"
-        let f = form([("Name:", name), ("In folder:", folder), ("Format:", format), ("Compression:", level), ("Password:", pw), ("Repeat password:", again)])
+        pw.placeholderString = tr("ZIP and 7z only")
+        let f = form([(tr("Name:"), name), (tr("In folder:"), folder), (tr("Format:"), format), (tr("Compression:"), level), (tr("Password:"), pw), (tr("Repeat password:"), again)])
         for v in [pw, again] { v.widthAnchor.constraint(greaterThanOrEqualToConstant: 200).isActive = true }
-        Sheet.show(on: m.window, "Create Archive", "\(count(paths.count, "item")) will be added.", content: f, buttons: ["Create", "Cancel"], width: 520, focus: name) {
+        Sheet.show(on: m.window, tr("Create Archive"), tr("{} will be added.", count(paths.count, "item")), content: f, buttons: [tr("Create"), tr("Cancel")], width: 520, focus: name) {
             guard $0 == 0 else { return }
-            guard pw.stringValue == again.stringValue else { m.tell("The passwords do not match", "The archive was not created."); return }
+            guard pw.stringValue == again.stringValue else { m.tell(tr("The passwords do not match"), tr("The archive was not created.")); return }
             let x = formats[format.indexOfSelectedItem]
             Store.shared.update(notify: false) { ($0.archiveFormat, $0.archiveLevel) = (x.0, Int(level.value) ?? 6) }
             // Single-file formats keep the whole name: log.txt → log.txt.gz
@@ -737,8 +737,8 @@ enum PackSheet {
     }
     private static func start(_ m: MainWindow, _ r: JSON, _ out: String) {
         let name = (out as NSString).lastPathComponent
-        guard FileManager.default.fileExists(atPath: out), r["overwrite"] == nil else { return m.job("Create “\(name)”", "create_archive", ["request": r]) }
-        Sheet.show(on: m.window, "“\(name)” already exists", "Do you want to replace it with the new archive?", buttons: ["Replace", "Cancel"], destructive: true) {
+        guard FileManager.default.fileExists(atPath: out), r["overwrite"] == nil else { return m.job(tr("Create “{}”", name), "create_archive", ["request": r]) }
+        Sheet.show(on: m.window, tr("“{}” already exists", name), tr("Do you want to replace it with the new archive?"), buttons: [tr("Replace"), tr("Cancel")], destructive: true) {
             if $0 == 0 { start(m, r.merging(["overwrite": true]) { $1 }, out) }
         }
     }

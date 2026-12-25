@@ -1,5 +1,6 @@
 //! Questions to the person: a title, a message, some fields and buttons.
 
+use bifold_core::i18n::tr;
 use crate::win::*;
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
@@ -12,13 +13,13 @@ pub enum Field {
     Choice { label: &'static str, items: Vec<String>, at: usize },
 }
 pub fn text(label: &'static str, value: impl Into<String>) -> Field {
-    Field::Text { label, value: value.into(), secret: false }
+    Field::Text { label: tr(label), value: value.into(), secret: false }
 }
-pub fn check(label: impl Into<String>, on: bool) -> Field {
-    Field::Check { label: label.into(), on }
+pub fn check(label: &str, on: bool) -> Field {
+    Field::Check { label: tr(label).into(), on }
 }
 pub fn choice(label: &'static str, items: &[&str], at: usize) -> Field {
-    Field::Choice { label, items: items.iter().map(|s| s.to_string()).collect(), at }
+    Field::Choice { label: tr(label), items: items.iter().map(|s| tr(s).into()).collect(), at }
 }
 /// The pressed button and the content of every field.
 pub struct Answer {
@@ -97,15 +98,18 @@ impl Handler for Form {
     }
 }
 
+/// Text is given in English and shown in the person's language.
 /// Ask, and wait for the answer. `None` when the person cancels. A button
 /// called "Cancel" or "Close" answers Escape; the first answers Return.
 pub fn ask(owner: HWND, title: &str, message: &str, fields: Vec<Field>, buttons: &[&str]) -> Option<Answer> {
-    let ids: Vec<_> = buttons.iter().enumerate().map(|(i, b)| (b.to_string(), if *b == "Cancel" || i > 0 && *b == "Close" { IDCANCEL as usize } else if i == 0 { IDOK as usize } else { 100 + i })).collect();
+    let title = tr(title);
+    let message = &tr(message).replace('\n', "\r\n");
+    let ids: Vec<_> = buttons.iter().enumerate().map(|(i, b)| (tr(b).to_string(), if *b == "Cancel" || i > 0 && *b == "Close" { IDCANCEL as usize } else if i == 0 { IDOK as usize } else { 100 + i })).collect();
     let form = Rc::new(Form { title: title.into(), message: message.into(), window: Cell::new(null_mut()), fields: RefCell::default(), buttons: ids.clone(), done: Cell::new(None) });
     let h = open(form.clone(), "Bifold", WS_POPUP | WS_CAPTION | WS_SYSMENU, WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, owner, (480, 200));
     form.window.set(h);
     let p = |v| px(h, v);
-    let widths: Vec<_> = buttons.iter().map(|b| (text_width(h, b) + p(26)).max(p(84))).collect();
+    let widths: Vec<_> = buttons.iter().map(|b| (text_width(h, tr(b)) + p(26)).max(p(84))).collect();
     let row_of_buttons = widths.iter().sum::<i32>() + p(8) * (widths.len() as i32 - 1);
     let (left, inside) = (p(16), p(448).max(row_of_buttons));
     let mut y = p(14);

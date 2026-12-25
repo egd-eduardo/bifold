@@ -3,7 +3,7 @@
 
 use crate::command;
 use bifold_core::listing::{Location, SortKey};
-use bifold_core::store;
+use bifold_core::{i18n, store};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -38,6 +38,8 @@ pub struct Settings {
     pub servers: Vec<String>,
     /// Programs for F4 and F3; empty for the usual one.
     pub shortcuts: HashMap<String, Vec<String>>,
+    /// Such as "pt"; empty for the language of the computer.
+    pub language: String,
     pub editor: String,
     pub viewer: String,
     pub verify: bool,
@@ -50,7 +52,7 @@ impl Default for Settings {
         Settings {
             left: PanelState::default(), right: PanelState::default(), split: 0.5, window: None, maximised: false,
             show_hidden: false, show_toolbar: true, show_centre: true, toolbar: own(command::TOOLBAR), centre: own(command::CENTRE), lock_bars: true,
-            favourites: vec![], servers: vec![], shortcuts: HashMap::new(), editor: String::new(), viewer: String::new(),
+            favourites: vec![], servers: vec![], shortcuts: HashMap::new(), language: String::new(), editor: String::new(), viewer: String::new(),
             verify: false, confirm_trash: true, columns: [260, 90, 160],
         }
     }
@@ -70,6 +72,8 @@ pub fn file() -> PathBuf {
 pub fn load() {
     // A damaged value falls back to the standard; the store keeps the old file.
     NOW.set(serde_json::from_value(store::load(&file())).unwrap_or_default());
+    let own = std::env::var("BIFOLD_LANGUAGE").unwrap_or_else(|_| with(|s| s.language.clone()));
+    if own.is_empty() { i18n::choose(system_languages()) } else { i18n::choose([own]) }
 }
 pub fn get() -> Settings {
     NOW.with_borrow(Clone::clone)
@@ -85,4 +89,7 @@ pub fn update(f: impl FnOnce(&mut Settings)) {
         let _ = std::fs::create_dir_all(d);
     }
     let _ = store::save(&p, &v);
+}
+fn system_languages() -> Vec<String> {
+    gtk::glib::language_names().iter().map(|s| s.to_string()).collect()
 }

@@ -228,7 +228,7 @@ fn bombs_need_consent() {
     (0..1100).for_each(|_| w.write_all(&block).unwrap());
     w.finish().unwrap();
     let out = t.path().join("o");
-    assert_eq!(unpack(&a, &out, None).unwrap_err().kind, Kind::Unsafe);
+    assert_eq!(unpack(&a, &out, None).unwrap_err().kind, Kind::Expands);
     assert!(tree(&out).is_empty(), "nothing may be left behind");
 }
 
@@ -241,7 +241,7 @@ fn split_bombs_need_consent_too() {
     (0..1100).for_each(|_| w.write_all(&block).unwrap());
     w.finish().unwrap();
     let out = t.path().join("o");
-    assert_eq!(unpack(&a, &out, None).unwrap_err().kind, Kind::Unsafe);
+    assert_eq!(unpack(&a, &out, None).unwrap_err().kind, Kind::Expands);
 }
 
 #[test]
@@ -254,7 +254,7 @@ fn copies_through_hard_links_count_towards_the_limit() {
     w.write_all(&tar).unwrap();
     let a = put(t.path(), "links.tar.gz", w.finish().unwrap());
     let out = t.path().join("o");
-    assert_eq!(unpack(&a, &out, None).unwrap_err().kind, Kind::Unsafe);
+    assert_eq!(unpack(&a, &out, None).unwrap_err().kind, Kind::Expands);
     assert!(tree(&out).is_empty());
 }
 

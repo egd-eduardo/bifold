@@ -19,27 +19,27 @@ extension NSView {
 @MainActor
 final class SearchWindow: ToolWindow {
     private unowned let main: MainWindow
-    private let name = field("", "All files, or *.txt;*.md"), text = field("", "Anything"), root: NSTextField
-    private let mode = popup([("wildcard", "Wildcards"), ("contains", "Contains"), ("regex", "Regular expression")], "wildcard")
-    private let regex = check("Regular expression"), exact = check("Match case"), hidden = check("Hidden files", settings.searchHidden), archives = check("Inside archives (names only)", settings.searchArchives)
-    private let min = field("", "any", width: 70), max = field("", "any", width: 70), days = field("", "any", width: 60), exts = field("", "any, or jpg png", width: 130)
-    private let status = label("Press Return to search.", size: 12, color: .secondaryLabelColor)
-    private let table = TextTable([.init(title: "Name", width: 220), .init(title: "Folder", width: 330), .init(title: "Size", width: 80, right: true), .init(title: "Date Modified", width: 150), .init(title: "Match", width: 320)])
+    private let name = field("", tr("All files, or *.txt;*.md")), text = field("", tr("Anything")), root: NSTextField
+    private let mode = popup([("wildcard", tr("Wildcards")), ("contains", tr("Contains")), ("regex", tr("Regular expression"))], "wildcard")
+    private let regex = check(tr("Regular expression")), exact = check(tr("Match case")), hidden = check(tr("Hidden files"), settings.searchHidden), archives = check(tr("Inside archives (names only)"), settings.searchArchives)
+    private let min = field("", tr("any"), width: 70), max = field("", tr("any"), width: 70), days = field("", tr("any"), width: 60), exts = field("", tr("any, or jpg png"), width: 160)
+    private let status = label(tr("Press Return to search."), size: 12, color: .secondaryLabelColor)
+    private let table = TextTable([.init(title: tr("Name"), width: 220), .init(title: tr("Folder"), width: 330), .init(title: tr("Size"), width: 80, right: true), .init(title: tr("Date Modified"), width: 150), .init(title: tr("Match"), width: 320)])
     private var hits: [JSON] = []
     private var job: Job?
-    private lazy var go = ActionButton("Search") { [weak self] in self?.toggle() }
+    private lazy var go = ActionButton(tr("Search")) { [weak self] in self?.toggle() }
 
     init(_ path: String, _ m: MainWindow) {
         (main, root) = (m, field(path))
         let v = NSView()
-        super.init("Find Files", size: .init(width: 980, height: 600), content: v)
+        super.init(tr("Find Files"), size: .init(width: 980, height: 600), content: v)
         let f = form([
-            ("Name:", stack([name, mode])), ("Containing text:", stack([text, regex, exact])), ("Search in:", root),
-            ("Only:", stack([label("size"), min, label("to"), max, label("KB,  changed in the last"), days, label("days,  types"), exts, spacer()])), ("Also search:", stack([hidden, archives, spacer()])),
+            (tr("Name:"), stack([name, mode])), (tr("Containing text:"), stack([text, regex, exact])), (tr("Search in:"), root),
+            (tr("Only:"), stack([label(tr("size")), min, label(tr("to")), max, label(tr("KB,  changed in the last")), days, label(tr("days,  types")), exts, spacer()])), (tr("Also search:"), stack([hidden, archives, spacer()])),
         ])
         go.keyEquivalent = "\r"
-        let show = ActionButton("Show in Panel") { [weak self] in self.map { $0.reveal($0.table.table.selectedRow) } }
-        let view = ActionButton("View") { [weak self] in self?.view() }
+        let show = ActionButton(tr("Show in Panel")) { [weak self] in self.map { $0.reveal($0.table.table.selectedRow) } }
+        let view = ActionButton(tr("View")) { [weak self] in self?.view() }
         v.fill(column([f, table, stack([status, spacer(), view, show, go])]))
         table.text = { [weak self] r, c in
             guard let h = self?.hits[r], let p = h["path"] as? String else { return "" }
@@ -63,21 +63,21 @@ final class SearchWindow: ToolWindow {
         c["after"] = Int(days.stringValue).map { Int(Date().timeIntervalSince1970) - $0 * 86400 }
         hits = []
         table.rows = 0
-        go.title = "Stop"
-        status.stringValue = "Searching…"
+        go.title = tr("Stop")
+        status.stringValue = tr("Searching…")
         Store.shared.update(notify: false) { ($0.searchHidden, $0.searchArchives) = (hidden.on, archives.on) }
         let q: JSON = ["roots": [(root.stringValue as NSString).expandingTildeInPath], "criteria": c, "text": text.stringValue, "text_regex": regex.on, "text_case_sensitive": exact.on,
                        "include_hidden": hidden.on, "in_archives": archives.on, "max_results": settings.searchLimit]
         job = Job("search", ["query": q]) { [weak self] r in
             guard let self else { return }
             job = nil
-            go.title = "Search"
+            go.title = tr("Search")
             switch r {
             case .success(let v):
                 let d = v as? JSON ?? [:]
-                status.stringValue = "\(count(hits.count, "result")) in \(count(d["scanned"] as? Int ?? 0, "item"))"
-                    + (d["truncated"] as? Bool == true ? " (stopped at the limit set in Settings)" : "") + ((d["unreadable"] as? Int).flatMap { $0 > 0 ? " · \(count($0, "item")) could not be read" : nil } ?? "")
-            case .failure(let e): status.stringValue = e.kind == "cancelled" ? "Stopped. \(count(hits.count, "result")) so far." : e.message
+                status.stringValue = tr("{} in {}", count(hits.count, "result"), count(d["scanned"] as? Int ?? 0, "item"))
+                    + (d["truncated"] as? Bool == true ? " " + tr("(stopped at the limit set in Settings)") : "") + ((d["unreadable"] as? Int).flatMap { $0 > 0 ? " · " + tr("{} could not be read", count($0, "item")) : nil } ?? "")
+            case .failure(let e): status.stringValue = e.kind == "cancelled" ? tr("Stopped. {} so far.", count(hits.count, "result")) : e.message
             }
         }
         job?.onItems = { [weak self] in
@@ -87,7 +87,7 @@ final class SearchWindow: ToolWindow {
             table.table.noteNumberOfRowsChanged()
             table.rows = hits.count
             table.table.selectRowIndexes(s, byExtendingSelection: false)
-            status.stringValue = "Searching… \(count(hits.count, "result"))"
+            status.stringValue = tr("Searching… {}", count(hits.count, "result"))
         }
     }
     private func location(_ r: Int) -> (Location, String)? {
@@ -115,23 +115,23 @@ final class SearchWindow: ToolWindow {
 final class SyncWindow: ToolWindow {
     private unowned let main: MainWindow
     private let left: String, right: String
-    private let content = check("Compare content (slower, exact)"), hidden = check("Hidden files", settings.showHidden), sub = check("Subfolders", true), same = check("Show identical files")
-    private let direction = popup([("both", "Update both sides (never deletes)"), ("update_right", "Update right →"), ("update_left", "← Update left"), ("mirror_right", "Mirror to right → (deletes extra files)"), ("mirror_left", "← Mirror to left (deletes extra files)")], "both")
+    private let content = check(tr("Compare content (slower, exact)")), hidden = check(tr("Hidden files"), settings.showHidden), sub = check(tr("Subfolders"), true), same = check(tr("Show identical files"))
+    private let direction = popup([("both", tr("Update both sides (never deletes)")), ("update_right", tr("Update right →")), ("update_left", tr("← Update left")), ("mirror_right", tr("Mirror to right → (deletes extra files)")), ("mirror_left", tr("← Mirror to left (deletes extra files)"))], "both")
     private let status = label("", size: 12, color: .secondaryLabelColor)
-    private let table = TextTable([.init(title: "Name", width: 330), .init(title: "Left", width: 220), .init(title: "Action", width: 130), .init(title: "Right", width: 220)])
+    private let table = TextTable([.init(title: tr("Name"), width: 330), .init(title: tr("Left"), width: 220), .init(title: tr("Action"), width: 130), .init(title: tr("Right"), width: 220)])
     private(set) var pairs: [JSON] = []
     private(set) var changes: [String] = []
     private var shown: [Int] = []
     private var job: Job?
-    private lazy var run = ActionButton("Synchronise…") { [weak self] in self?.confirm() }
-    private static let actions = [("none", "Skip"), ("copy_right", "Copy →"), ("copy_left", "← Copy"), ("delete_left", "Delete left"), ("delete_right", "Delete right")]
+    private lazy var run = ActionButton(tr("Synchronise…")) { [weak self] in self?.confirm() }
+    private static let actions = [("none", tr("Skip")), ("copy_right", tr("Copy →")), ("copy_left", tr("← Copy")), ("delete_left", tr("Delete left")), ("delete_right", tr("Delete right"))]
 
     init(_ l: String, _ r: String, _ m: MainWindow) {
         (left, right, main) = (l, r, m)
         let v = NSView()
-        super.init("Compare and Synchronise", size: .init(width: 960, height: 600), content: v)
+        super.init(tr("Compare and Synchronise"), size: .init(width: 960, height: 600), content: v)
         let paths = stack([label((l as NSString).abbreviatingWithTildeInPath, weight: .medium), label("⇄", color: .secondaryLabelColor), label((r as NSString).abbreviatingWithTildeInPath, weight: .medium), spacer()])
-        let again = ActionButton("Compare Again") { [weak self] in self?.compare0() }
+        let again = ActionButton(tr("Compare Again")) { [weak self] in self?.compare0() }
         run.keyEquivalent = "\r"
         v.fill(column([paths, stack([direction, sub, hidden, content, same, spacer()], spacing: 14), table, stack([status, spacer(), again, run])]))
         (direction.target, direction.action) = (self, #selector(propose))
@@ -141,7 +141,7 @@ final class SyncWindow: ToolWindow {
             guard let self, let p = pairs[safe: shown[r]] else { return "" }
             if c == 0 { return p["rel"] as? String ?? "" }
             guard c != 2, let s = p[c == 1 ? "left" : "right"] as? JSON else { return "" }
-            return s["is_dir"] as? Bool == true ? "Folder" : "\(bytes((s["size"] as? NSNumber)?.int64Value ?? 0)) · \(date((s["mtime"] as? NSNumber)?.int64Value ?? 0))"
+            return s["is_dir"] as? Bool == true ? tr("Folder") : "\(bytes((s["size"] as? NSNumber)?.int64Value ?? 0)) · \(date((s["mtime"] as? NSNumber)?.int64Value ?? 0))"
         }
         table.color = { [weak self] r, c in
             guard let self, c != 0, let s = pairs[safe: shown[r]]?["state"] as? String else { return .labelColor }
@@ -161,7 +161,7 @@ final class SyncWindow: ToolWindow {
             b.font = .systemFont(ofSize: 12, weight: changes[i] == "none" ? .regular : .medium)
             b.tag = i
             (b.target, b.action) = (self, #selector(picked))
-            b.setAccessibilityLabel("Action for \(p["rel"] as? String ?? "")")
+            b.setAccessibilityLabel(tr("Action for {}", p["rel"] as? String ?? ""))
             return b
         }
         compare0()
@@ -169,7 +169,7 @@ final class SyncWindow: ToolWindow {
     @objc private func compare() { compare0() }
     private func compare0() {
         job?.cancel()
-        status.stringValue = "Comparing…"
+        status.stringValue = tr("Comparing…")
         run.isEnabled = false
         let o: JSON = ["recursive": sub.on, "content": content.on, "include_hidden": hidden.on]
         var mine: Job?
@@ -184,7 +184,7 @@ final class SyncWindow: ToolWindow {
             }
         }
         job = mine
-        job?.onProgress = { [weak self] p in if self?.job != nil { self?.status.stringValue = "Comparing… \(count(p.itemsDone, "item"))" } }
+        job?.onProgress = { [weak self] p in if self?.job != nil { self?.status.stringValue = tr("Comparing… {}", count(p.itemsDone, "item")) } }
     }
     @objc private func propose() {
         let states = pairs.map { $0["state"] as? String ?? "same" }
@@ -204,16 +204,16 @@ final class SyncWindow: ToolWindow {
     private var deletes: Int { changes.filter { $0.hasPrefix("delete") }.count }
     private func summarise() {
         let differ = pairs.filter { $0["state"] as? String != "same" }.count
-        status.stringValue = differ == 0 ? "The folders are identical." : "\(count(differ, "difference")) · \(copies.formatted()) to copy · \(deletes.formatted()) to delete"
+        status.stringValue = differ == 0 ? tr("The folders are identical.") : tr("{} · {} to copy · {} to delete", count(differ, "difference"), number(copies), number(deletes))
         run.isEnabled = copies + deletes > 0
     }
     private func confirm() {
-        let what = [copies > 0 ? "\(count(copies, "item")) will be copied, replacing older versions." : nil, deletes > 0 ? "\(count(deletes, "item")) will be moved to the Trash." : nil].compactMap { $0 }
-        Sheet.show(on: window, "Apply these changes?", what.joined(separator: "\n"), buttons: ["Synchronise", "Cancel"], destructive: deletes > 0, symbol: "arrow.left.arrow.right") { if $0 == 0 { self.apply() } }
+        let what = [copies > 0 ? tr("{} will be copied, replacing older versions.", count(copies, "item")) : nil, deletes > 0 ? tr("{} will be moved to the Trash.", count(deletes, "item")) : nil].compactMap { $0 }
+        Sheet.show(on: window, tr("Apply these changes?"), what.joined(separator: "\n"), buttons: [tr("Synchronise"), tr("Cancel")], destructive: deletes > 0, symbol: "arrow.left.arrow.right") { if $0 == 0 { self.apply() } }
     }
     func apply() {
         let steps = zip(pairs, changes).filter { $1 != "none" }.map { ["pair": $0, "change": $1] as JSON }
-        OperationManager.shared.run("Synchronise folders", "synchronise", ["left": left, "right": right, "steps": steps, "permanent": false], window: window, retry: nil) { [weak self] _ in
+        OperationManager.shared.run(tr("Synchronise folders"), "synchronise", ["left": left, "right": right, "steps": steps, "permanent": false], window: window, retry: nil) { [weak self] _ in
             self?.main.refresh()
             self?.compare()
         }
@@ -227,24 +227,24 @@ final class SyncWindow: ToolWindow {
 final class RenameWindow: ToolWindow, NSTextFieldDelegate {
     private unowned let main: MainWindow
     private let paths: [String]
-    private let name = field("[N]"), ext = field("[E]", width: 90), find = field("", "Text to find"), replace = field("", "Replacement")
-    private let regex = check("Regular expression"), exact = check("Match case")
-    private let letters = popup([("keep", "Keep case"), ("lower", "lower case"), ("upper", "UPPER CASE"), ("title", "Title Case")], "keep")
+    private let name = field("[N]"), ext = field("[E]", width: 90), find = field("", tr("Text to find")), replace = field("", tr("Replacement"))
+    private let regex = check(tr("Regular expression")), exact = check(tr("Match case"))
+    private let letters = popup([("keep", tr("Keep case")), ("lower", tr("lower case")), ("upper", tr("UPPER CASE")), ("title", tr("Title Case"))], "keep")
     private let start = field("1", width: 50), step = field("1", width: 50), digits = field("1", width: 50)
     private let status = label("", size: 12, color: .secondaryLabelColor)
-    private let table = TextTable([.init(title: "Current Name", width: 300), .init(title: "New Name", width: 300), .init(title: "Problem", width: 220)])
+    private let table = TextTable([.init(title: tr("Current Name"), width: 300), .init(title: tr("New Name"), width: 300), .init(title: tr("Problem"), width: 220)])
     private var plan: [JSON] = []
-    private lazy var run = ActionButton("Rename") { [weak self] in self?.apply() }
+    private lazy var run = ActionButton(tr("Rename")) { [weak self] in self?.apply() }
 
     init(_ p: [String], _ m: MainWindow) {
         (paths, main) = (p, m)
         let v = NSView()
-        super.init("Rename \(count(p.count, "Item"))", size: .init(width: 880, height: 560), content: v)
+        super.init(tr("Rename {}", count(p.count, "item")), size: .init(width: 880, height: 560), content: v)
         let f = form([
-            ("Name:", stack([name, label("."), ext])), ("Find:", stack([find, label("→"), replace])), ("", stack([regex, exact, letters, spacer()], spacing: 14)),
-            ("Counter:", stack([label("start"), start, label("step"), step, label("digits"), digits, spacer()])),
+            (tr("Name:"), stack([name, label("."), ext])), (tr("Find:"), stack([find, label("→"), replace])), ("", stack([regex, exact, letters, spacer()], spacing: 14)),
+            (tr("Counter:"), stack([label(tr("start")), start, label(tr("step")), step, label(tr("digits")), digits, spacer()])),
         ])
-        let help = label("[N] name · [N1-5] characters 1 to 5 · [E] extension · [C] counter · [P] folder · [Y] [M] [D] [h] [m] [s] date modified", size: 11, color: .tertiaryLabelColor)
+        let help = label(tr("[N] name · [N1-5] characters 1 to 5 · [E] extension · [C] counter · [P] folder · [Y] [M] [D] [h] [m] [s] date modified"), size: 11, color: .tertiaryLabelColor)
         find.widthAnchor.constraint(equalTo: replace.widthAnchor).isActive = true
         run.keyEquivalent = "\r"
         v.fill(column([f, help, table, stack([status, spacer(), run])]))
@@ -267,7 +267,7 @@ final class RenameWindow: ToolWindow, NSTextFieldDelegate {
         do {
             plan = try Engine.call("preview_rename", ["paths": paths, "rule": rule]) as? [JSON] ?? []
             let bad = plan.filter { $0["error"] is String }.count, n = plan.filter { $0["old"] as? String != $0["new"] as? String }.count
-            status.stringValue = bad > 0 ? "\(count(bad, "name")) cannot be used" : "\(count(n, "item")) will be renamed"
+            status.stringValue = bad > 0 ? tr("{} cannot be used", count(bad, "name")) : tr("{} will be renamed", count(n, "item"))
             run.isEnabled = bad == 0 && n > 0
         } catch {
             status.stringValue = error.localizedDescription
@@ -280,7 +280,7 @@ final class RenameWindow: ToolWindow, NSTextFieldDelegate {
             try Engine.call("batch_rename", ["paths": paths, "rule": rule])
             main.refresh()
             window.close()
-        } catch { Sheet.error(on: window, "Nothing was renamed", error) }
+        } catch { Sheet.error(on: window, tr("Nothing was renamed"), error) }
     }
     func set(pattern: String) {
         name.stringValue = pattern
@@ -293,7 +293,7 @@ final class RenameWindow: ToolWindow, NSTextFieldDelegate {
 
 @MainActor
 final class ChecksumWindow: ToolWindow {
-    private let table = TextTable([.init(title: "File", width: 260), .init(title: "Checksum", width: 460), .init(title: "Result", width: 140)])
+    private let table = TextTable([.init(title: tr("File"), width: 260), .init(title: tr("Checksum"), width: 460), .init(title: tr("Result"), width: 140)])
     private let status = label("", size: 12, color: .secondaryLabelColor)
     private let algorithm = popup([("sha256", "SHA-256"), ("sha512", "SHA-512"), ("sha1", "SHA-1"), ("md5", "MD5"), ("crc32", "CRC32")], "sha256")
     private let paths: [String]
@@ -305,17 +305,17 @@ final class ChecksumWindow: ToolWindow {
     private init(_ p: [String], _ list: String?) {
         paths = p
         let v = NSView()
-        super.init(list == nil ? "Checksums" : "Verify Checksums", size: .init(width: 900, height: 400), content: v)
-        let copy = ActionButton("Copy") { [weak self] in
+        super.init(list == nil ? tr("Checksums") : tr("Verify Checksums"), size: .init(width: 900, height: 400), content: v)
+        let copy = ActionButton(tr("Copy")) { [weak self] in
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(self?.report ?? "", forType: .string)
         }
-        let save = ActionButton("Save…") { [weak self] in self?.save() }
+        let save = ActionButton(tr("Save…")) { [weak self] in self?.save() }
         v.fill(column([table, stack(list == nil ? [algorithm, status, spacer(), copy, save] : [status, spacer()])]))
         (algorithm.target, algorithm.action) = (self, #selector(again))
         table.text = { [weak self] r, c in
             guard let s = self?.sums[r] else { return "" }
-            return [s["path"] as? String ?? "", s["sum"] as? String ?? "", s["error"] as? String ?? (s["ok"] as? Bool).map { $0 ? "Matches" : "Does not match" } ?? ""][c]
+            return [s["path"] as? String ?? "", s["sum"] as? String ?? "", s["error"] as? String ?? (s["ok"] as? Bool).map { $0 ? tr("Matches") : tr("Does not match") } ?? ""][c]
         }
         table.color = { [weak self] r, c in c == 2 ? (self?.sums[r]["ok"] as? Bool == true ? .systemGreen : .systemRed) : .labelColor }
         if let list { run("verify_checksums", ["path": list]) } else { again() }
@@ -323,7 +323,7 @@ final class ChecksumWindow: ToolWindow {
     @objc private func again() { run("checksums", ["paths": paths, "algorithm": algorithm.value]) }
     private func run(_ op: String, _ a: JSON) {
         job?.cancel()
-        status.stringValue = "Reading…"
+        status.stringValue = tr("Reading…")
         var mine: Job?
         mine = Job(op, a) { [weak self] r in
             guard let self, job === mine else { return }
@@ -338,7 +338,7 @@ final class ChecksumWindow: ToolWindow {
             }
         }
         job = mine
-        job?.onProgress = { [weak self] p in if self?.job != nil { self?.status.stringValue = "Reading… \(Int((p.fraction ?? 0) * 100))%" } }
+        job?.onProgress = { [weak self] p in if self?.job != nil { self?.status.stringValue = tr("Reading… {}%", Int((p.fraction ?? 0) * 100)) } }
     }
     /// The format of `shasum`, relative to the first file's folder.
     private var report: String {
@@ -351,7 +351,7 @@ final class ChecksumWindow: ToolWindow {
         p.nameFieldStringValue = "checksums.\(algorithm.value == "crc32" ? "txt" : algorithm.value)"
         p.beginSheetModal(for: window) { r in
             guard r == .OK, let u = p.url else { return }
-            do { try self.report.write(to: u, atomically: true, encoding: .utf8) } catch { Sheet.error(on: self.window, "The file was not saved", error) }
+            do { try self.report.write(to: u, atomically: true, encoding: .utf8) } catch { Sheet.error(on: self.window, tr("The file was not saved"), error) }
         }
     }
     override func closing() { job?.cancel() }
@@ -362,16 +362,16 @@ final class ChecksumWindow: ToolWindow {
 @MainActor
 final class DuplicatesWindow: ToolWindow {
     private unowned let main: MainWindow
-    private let table = TextTable([.init(title: "Name", width: 260), .init(title: "Folder", width: 460), .init(title: "Size", width: 90, right: true)])
-    private let status = label("Searching…", size: 12, color: .secondaryLabelColor)
+    private let table = TextTable([.init(title: tr("Name"), width: 260), .init(title: tr("Folder"), width: 460), .init(title: tr("Size"), width: 90, right: true)])
+    private let status = label(tr("Searching…"), size: 12, color: .secondaryLabelColor)
     private var rows: [(String, Int64, Int)] = []
     private var job: Job?
     init(_ root: String, _ m: MainWindow) {
         main = m
         let v = NSView()
-        super.init("Duplicates in “\((root as NSString).lastPathComponent)”", size: .init(width: 880, height: 520), content: v)
-        let show = ActionButton("Show in Panel") { [weak self] in self.map { $0.reveal($0.table.table.selectedRow) } }
-        let trash = ActionButton("Move Selected to Trash…") { [weak self] in self?.trash() }
+        super.init(tr("Duplicates in “{}”", (root as NSString).lastPathComponent), size: .init(width: 880, height: 520), content: v)
+        let show = ActionButton(tr("Show in Panel")) { [weak self] in self.map { $0.reveal($0.table.table.selectedRow) } }
+        let trash = ActionButton(tr("Move Selected to Trash…")) { [weak self] in self?.trash() }
         v.fill(column([table, stack([status, spacer(), show, trash])]))
         table.table.usesAlternatingRowBackgroundColors = false
         table.text = { [weak self] r, c in
@@ -393,7 +393,7 @@ final class DuplicatesWindow: ToolWindow {
                     waste += s * Int64(p.count - 1)
                 }
                 table.rows = rows.count
-                status.stringValue = g.isEmpty ? "There are no duplicates." : "\(count(g.count, "group")) of identical files, \(bytes(waste)) could be freed. Neighbouring groups alternate in colour."
+                status.stringValue = g.isEmpty ? tr("There are no duplicates.") : tr("{} of identical files, {} could be freed. Neighbouring groups alternate in colour.", count(g.count, "group"), bytes(waste))
             case .failure(let e): status.stringValue = e.message
             }
         }
@@ -410,12 +410,12 @@ final class DuplicatesWindow: ToolWindow {
         guard !sel.isEmpty else { return NSSound.beep() }
         // Never let every copy of something disappear in one go.
         for g in Set(sel.map { rows[$0].2 }) where rows.indices.filter({ rows[$0].2 == g }).allSatisfy(sel.contains) {
-            return Sheet.show(on: window, "Keep at least one copy", "All copies of “\((rows.first { $0.2 == g }!.0 as NSString).lastPathComponent)” are selected. Deselect the one you want to keep.", buttons: ["OK"], symbol: "exclamationmark.triangle") { _ in }
+            return Sheet.show(on: window, tr("Keep at least one copy"), tr("All copies of “{}” are selected. Deselect the one you want to keep.", (rows.first { $0.2 == g }!.0 as NSString).lastPathComponent), buttons: ["OK"], symbol: "exclamationmark.triangle") { _ in }
         }
         let paths = sel.map { rows[$0].0 }
-        Sheet.show(on: window, "Move \(count(paths.count, "file")) to the Trash?", "At least one copy of each file is kept.", buttons: ["Move to Trash", "Cancel"], symbol: "trash") { [self] in
+        Sheet.show(on: window, tr("Move {} to the Trash?", count(paths.count, "file")), tr("At least one copy of each file is kept."), buttons: [tr("Move to Trash"), tr("Cancel")], symbol: "trash") { [self] in
             guard $0 == 0 else { return }
-            OperationManager.shared.run("Move \(count(paths.count, "duplicate")) to Trash", "delete", ["paths": paths, "permanent": false], window: self.window, retry: nil) { [weak self] _ in
+            OperationManager.shared.run(tr("Move {} to Trash", count(paths.count, "duplicate")), "delete", ["paths": paths, "permanent": false], window: self.window, retry: nil) { [weak self] _ in
                 guard let self else { return }
                 rows.removeAll { !FileManager.default.fileExists(atPath: $0.0) }
                 table.rows = rows.count
@@ -433,8 +433,8 @@ final class InfoWindow: ToolWindow {
     private unowned let main: MainWindow
     private let path: String
     private var boxes: [NSButton] = []
-    private let hidden = check("Hidden"), modified = NSDatePicker()
-    private let size = label("Calculating…")
+    private let hidden = check(tr("Hidden")), modified = NSDatePicker()
+    private let size = label(tr("Calculating…"))
     private var job: Job?
     private var before: (UInt32, Bool, Date) = (0, false, .distantPast)
 
@@ -442,7 +442,7 @@ final class InfoWindow: ToolWindow {
         (main, path) = (m, paths[0])
         let v = NSView()
         let one = paths.count == 1
-        super.init(one ? (path as NSString).lastPathComponent : count(paths.count, "Item"), size: .init(width: 460, height: one ? 470 : 200), content: v)
+        super.init(one ? (path as NSString).lastPathComponent : count(paths.count, "item"), size: .init(width: 460, height: one ? 470 : 200), content: v)
         let icon = NSImageView(image: one ? NSWorkspace.shared.icon(forFile: path) : NSWorkspace.shared.icon(for: .folder))
         icon.widthAnchor.constraint(equalToConstant: 48).isActive = true
         icon.heightAnchor.constraint(equalToConstant: 48).isActive = true
@@ -452,40 +452,41 @@ final class InfoWindow: ToolWindow {
         let mode = UInt32((a[.posixPermissions] as? NSNumber)?.intValue ?? 0)
         let when = a[.modificationDate] as? Date ?? Date()
         before = (mode, r?.isHidden ?? false, when)
-        let head = stack([icon, stack([label(window.title, size: 16, weight: .semibold), label(one ? r?.localizedTypeDescription ?? "" : "Several items", color: .secondaryLabelColor)], .vertical, spacing: 2)], spacing: 12)
+        modified.locale = Language.locale
+        let head = stack([icon, stack([label(window.title, size: 16, weight: .semibold), label(one ? r?.localizedTypeDescription ?? "" : tr("Several items"), color: .secondaryLabelColor)], .vertical, spacing: 2)], spacing: 12)
         size.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
-        var rows: [(String, NSView)] = [("Size:", size)]
+        var rows: [(String, NSView)] = [(tr("Size:"), size)]
         if one {
             let where_ = label((path as NSString).deletingLastPathComponent)
             where_.isSelectable = true
-            rows.append(("Where:", where_))
-            if let t = try? FileManager.default.destinationOfSymbolicLink(atPath: path) { rows.append(("Links to:", label(t))) }
-            rows.append(("Created:", label((a[.creationDate] as? Date).map { date(Int64($0.timeIntervalSince1970)) } ?? "–")))
+            rows.append((tr("Where:"), where_))
+            if let t = try? FileManager.default.destinationOfSymbolicLink(atPath: path) { rows.append((tr("Links to:"), label(t))) }
+            rows.append((tr("Created:"), label((a[.creationDate] as? Date).map { date(Int64($0.timeIntervalSince1970)) } ?? "–")))
             modified.datePickerElements = [.yearMonthDay, .hourMinuteSecond]
             modified.dateValue = when
-            rows.append(("Modified:", modified))
-            rows.append(("Owner:", label("\(a[.ownerAccountName] as? String ?? "–") · group \(a[.groupOwnerAccountName] as? String ?? "–")")))
+            rows.append((tr("Modified:"), modified))
+            rows.append((tr("Owner:"), label(tr("{} · group {}", a[.ownerAccountName] as? String ?? "–", a[.groupOwnerAccountName] as? String ?? "–"))))
             func caption(_ t: String) -> NSTextField {
                 let l = label(t, size: 11, color: .secondaryLabelColor)
                 l.setContentCompressionResistancePriority(.required, for: .horizontal)
                 return l
             }
-            let grid = NSGridView(views: [["", "Read", "Write", "Run / open"].map { caption($0) }] + ["Owner", "Group", "Everyone"].enumerated().map { i, who in
+            let grid = NSGridView(views: [["", tr("Read"), tr("Write"), tr("Run / open")].map { caption($0) }] + [tr("Owner"), tr("Group"), tr("Everyone")].enumerated().map { i, who in
                 [caption(who)] + (0..<3).map { k in
                     let b = check("", mode & (0o400 >> UInt32(i * 3 + k)) != 0)
-                    b.setAccessibilityLabel("\(who) \(["read", "write", "run"][k])")
+                    b.setAccessibilityLabel("\(who), \([tr("Read"), tr("Write"), tr("Run / open")][k])")
                     boxes.append(b)
                     return b
                 }
             })
             grid.rowSpacing = 4
             grid.columnSpacing = 14
-            rows.append(("Permissions:", grid))
+            rows.append((tr("Permissions:"), grid))
             hidden.state = before.1 ? .on : .off
             rows.append(("", hidden))
         }
         let f = form(rows)
-        let apply = ActionButton("Apply") { [weak self] in self?.apply() }
+        let apply = ActionButton(tr("Apply")) { [weak self] in self?.apply() }
         apply.isHidden = !one
         let gap = NSView()
         gap.setContentHuggingPriority(.init(1), for: .vertical)
@@ -496,7 +497,7 @@ final class InfoWindow: ToolWindow {
                 return
             }
             let items = n.reduce(0) { $0 + $1[0].intValue }, total = n.reduce(Int64(0)) { $0 + $1[1].int64Value }
-            self?.size.stringValue = bytes(total) + (total >= 1000 ? " (\(total.formatted()) bytes)" : "") + (items > 1 ? " in \(count(items, "item"))" : "")
+            self?.size.stringValue = bytes(total) + (total >= 1000 ? " (" + count(Int(total), "byte") + ")" : "") + (items > 1 ? " · " + count(items, "item") : "")
         }
     }
     private func apply() {
@@ -509,7 +510,7 @@ final class InfoWindow: ToolWindow {
             try Engine.call("set_attributes", ["path": path, "change": c])
             main.refresh()
             window.close()
-        } catch { Sheet.error(on: window, "The changes were not applied", error) }
+        } catch { Sheet.error(on: window, tr("The changes were not applied"), error) }
     }
     override func closing() { job?.cancel() }
 }

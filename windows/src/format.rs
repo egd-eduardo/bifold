@@ -1,5 +1,6 @@
 //! Numbers and dates for people.
 
+use bifold_core::i18n;
 use chrono::{Local, TimeZone};
 
 pub fn bytes(n: u64) -> String {
@@ -10,7 +11,10 @@ pub fn bytes(n: u64) -> String {
     }
     match u {
         0 => count(n, "byte"),
-        _ => format!("{v:.*} {}", if v < 10.0 { 1 } else { 0 }, ["", "KB", "MB", "GB", "TB", "PB"][u]),
+        _ => {
+            let s = format!("{v:.*} {}", if v < 10.0 { 1 } else { 0 }, ["", "KB", "MB", "GB", "TB", "PB"][u]);
+            if i18n::current().code == "en" { s } else { s.replace('.', ",") }
+        }
     }
 }
 pub fn count(n: u64, what: &str) -> String {
@@ -22,7 +26,7 @@ pub fn count(n: u64, what: &str) -> String {
         }
         s.push(c);
     }
-    format!("{s} {what}{}", if n == 1 { "" } else { "s" })
+    i18n::count(n, &s, what)
 }
 pub fn date(t: i64) -> String {
     if t <= 0 {

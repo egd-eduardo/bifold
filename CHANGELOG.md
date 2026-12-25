@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- French, German, Lithuanian, Portuguese, Spanish and Ukrainian on macOS, Windows and Linux. Bifold follows the language of the computer; choose another one in Settings
+- Mac: dates, sizes and numbers follow the language too
+
 ## 0.3.0 – 2026-12-24
 
 - First version for Linux, on Intel/AMD and ARM: panels, lockable tabs, buttons you arrange, archives, viewer, search, comparing, batch rename, servers and cloud storage. As a `.deb`, and as an archive that installs without an administrator

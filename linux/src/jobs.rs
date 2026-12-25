@@ -1,5 +1,7 @@
 //! Work in the background, with progress, pause, cancel and questions.
 
+use bifold_core::i18n::tr;
+use bifold_core::t;
 use crate::form;
 use crate::format::{bytes, count, date};
 use crate::ui::{self, row};
@@ -64,6 +66,7 @@ impl Show {
 }
 
 pub fn run<T: Any + Send>(title: &str, how: Show, work: impl FnOnce(&JobCtl) -> Result<T> + Send + 'static, done: impl FnOnce(Result<T>) + 'static) -> Arc<JobCtl> {
+    let title = tr(title);
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     let ctl = Arc::new(JobCtl::new(move |e| tell_ui(id, News::Event(e))));
@@ -110,9 +113,9 @@ fn receive(id: u64, n: News) {
                 let outcome = match &r {
                     Ok(v) => match v.downcast_ref::<Report>() {
                         Some(r) if !r.errors.is_empty() => count(r.errors.len() as u64, "problem"),
-                        _ => "Completed".into(),
+                        _ => t!("Completed"),
                     },
-                    Err(e) if e.is_cancelled() => "Cancelled".into(),
+                    Err(e) if e.is_cancelled() => t!("Cancelled"),
                     Err(e) => e.message.clone(),
                 };
                 HISTORY.with_borrow_mut(|h| h.insert(0, [date(chrono::Utc::now().timestamp()), j.title.clone(), outcome]));
@@ -129,10 +132,9 @@ fn question(owner: &gtk::Window, q: &Question) -> Answer {
     let cancel = Answer { action: Action::Cancel, all: false };
     match q.kind {
         "conflict" => {
-            let side = |s: u64, t: i64| format!("{}, changed {}", bytes(s), date(t));
-            let what = format!(
-                "{}\n\nExisting:  {}\nNew:  {}{}", q.target, side(q.target_size, q.target_mtime), side(q.source_size, q.source_mtime),
-                if q.source_mtime > q.target_mtime { "  (newer)" } else if q.source_mtime < q.target_mtime { "  (older)" } else { "" }
+            let side = |s: u64, t: i64| t!("{}, changed {}", bytes(s), date(t));
+            let what = t!("{}\n\nExisting:  {}\nNew:  {}{}", q.target, side(q.target_size, q.target_mtime), side(q.source_size, q.source_mtime),
+                if q.source_mtime > q.target_mtime { t!("  (newer)") } else if q.source_mtime < q.target_mtime { t!("  (older)") } else { String::new() }
             );
             let acts: &[(&str, Action)] = if q.can_replace {
                 &[("Keep Both", Action::KeepBoth), ("Replace", Action::Replace), ("Replace If Newer", Action::ReplaceOlder), ("Skip", Action::Skip)]
@@ -140,11 +142,11 @@ fn question(owner: &gtk::Window, q: &Question) -> Answer {
                 &[("Keep Both", Action::KeepBoth), ("Skip", Action::Skip)]
             };
             let names: Vec<_> = acts.iter().map(|a| a.0).chain(["Cancel"]).collect();
-            form::ask(owner, &format!("“{name}” already exists"), &what, vec![form::check("Do this for all that follow", false)], &names)
+            form::ask(owner, &t!("“{}” already exists", name), &what, vec![form::check("Do this for all that follow", false)], &names)
                 .map_or(cancel, |a| Answer { action: acts[a.button].1, all: all(&a) })
         }
         "space" => form::ask(owner, "There is not enough space", &q.message, vec![], &["Cancel", "Try Anyway"]).map_or(cancel, |_| Answer { action: Action::Retry, all: true }),
-        _ => form::ask(owner, &format!("There is a problem with “{name}”"), &format!("{}\n\n{}", q.message, q.source), vec![form::check("Do this for all that follow", false)], &["Try Again", "Skip", "Cancel"])
+        _ => form::ask(owner, &t!("There is a problem with “{}”", name), &format!("{}\n\n{}", q.message, q.source), vec![form::check("Do this for all that follow", false)], &["Try Again", "Skip", "Cancel"])
             .map_or(cancel, |a| Answer { action: [Action::Retry, Action::Skip][a.button], all: all(&a) }),
     }
 }
@@ -157,7 +159,7 @@ pub fn report(owner: &gtk::Window, title: &str, r: &Result<Report>) {
         Ok(r) if !r.errors.is_empty() => {
             let mut t: Vec<_> = r.errors.iter().take(8).map(|e| e.to_string()).collect();
             if r.errors.len() > 8 {
-                t.push(format!("… and {} more", r.errors.len() - 8));
+                t.push(t!("… and {} more", r.errors.len() - 8));
             }
             form::tell(owner, title, &t.join("\n"));
         }
@@ -177,9 +179,9 @@ impl ProgressWindow {
     fn open(title: &str, ctl: Arc<JobCtl>, owner: &gtk::Window) -> Rc<ProgressWindow> {
         let window = gtk::Window::builder().title(title).transient_for(owner).resizable(false).build();
         let line = |t: &str, e| gtk::Label::builder().label(t).xalign(0.0).ellipsize(e).width_chars(52).max_width_chars(52).build();
-        let (name, note) = (line("Preparing…", pango::EllipsizeMode::Middle), line("", pango::EllipsizeMode::End));
+        let (name, note) = (line(tr("Preparing…"), pango::EllipsizeMode::Middle), line("", pango::EllipsizeMode::End));
         let bar = gtk::ProgressBar::new();
-        let (pause, stop) = (gtk::Button::with_label("Pause"), gtk::Button::with_label("Cancel"));
+        let (pause, stop) = (gtk::Button::with_label(tr("Pause")), gtk::Button::with_label(tr("Cancel")));
         let buttons = row(8);
         buttons.set_halign(gtk::Align::End);
         buttons.append(&pause);
@@ -192,7 +194,7 @@ impl ProgressWindow {
         pause.connect_clicked(move |b| {
             paused.set(!paused.get());
             if paused.get() { c.pause() } else { c.resume() }
-            b.set_label(if paused.get() { "Resume" } else { "Pause" });
+            b.set_label(tr(if paused.get() { "Resume" } else { "Pause" }));
         });
         let c = ctl.clone();
         stop.connect_clicked(move |_| c.cancel());
@@ -216,7 +218,7 @@ impl ProgressWindow {
         self.bar.set_fraction(share.min(1.0));
         let mut t = vec![];
         if p.bytes_total > 0 {
-            t.push(format!("{} of {}", bytes(p.bytes_done), bytes(p.bytes_total)));
+            t.push(t!("{} of {}", bytes(p.bytes_done), bytes(p.bytes_total)));
         } else if p.items_done > 0 {
             t.push(count(p.items_done, "item"));
         }
@@ -224,7 +226,7 @@ impl ProgressWindow {
             t.push(format!("{}/s", bytes(p.bytes_per_sec)));
         }
         if let Some(s) = p.eta_secs {
-            t.push(if s < 60 { format!("{s} s left") } else { format!("{} min left", s.div_ceil(60)) });
+            t.push(if s < 60 { t!("{} s left", s) } else { t!("{} min left", s.div_ceil(60)) });
         }
         self.note.set_text(&t.join("  ·  "));
     }

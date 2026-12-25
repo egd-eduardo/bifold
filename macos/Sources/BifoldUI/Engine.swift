@@ -10,7 +10,7 @@ public struct EngineError: LocalizedError {
     init(_ any: Any?) {
         let d = any as? JSON ?? [:]
         kind = d["kind"] as? String ?? "io"
-        message = d["message"] as? String ?? "Unknown error"
+        message = d["message"] as? String ?? tr("Unknown error")
         path = d["path"] as? String
     }
     init(kind: String = "io", message: String) {
@@ -28,7 +28,7 @@ private func decode(_ p: UnsafePointer<CChar>) -> Any? {
     try? JSONSerialization.jsonObject(with: Data(bytes: p, count: strlen(p)), options: [.fragmentsAllowed])
 }
 private func unwrap(_ p: UnsafeMutablePointer<CChar>?) throws -> Any {
-    guard let p else { throw EngineError(message: "No reply from the engine") }
+    guard let p else { throw EngineError(message: tr("No reply from the engine")) }
     defer { bf_free(p) }
     let d = decode(p) as? JSON ?? [:]
     if let e = d["err"] { throw EngineError(e) }
@@ -49,7 +49,7 @@ public enum Engine {
     /// Lets the engine use the system Trash without linking AppKit itself.
     public static func start() {
         bf_set_trash { path in
-            guard let path else { return strdup("Invalid path") }
+            guard let path else { return strdup(tr("Invalid path")) }
             do {
                 try FileManager.default.trashItem(at: URL(fileURLWithPath: String(cString: path)), resultingItemURL: nil)
                 return nil
@@ -143,7 +143,7 @@ public struct Location: Sendable, Codable, Equatable {
     /// An ordinary folder on this Mac.
     var isLocal: Bool { !isArchive && !isRemote }
     var name: String {
-        if isServerList { return "Servers" }
+        if isServerList { return tr("Servers") }
         if let inner, !inner.isEmpty { return (inner as NSString).lastPathComponent }
         return path == "/" ? FileManager.default.displayName(atPath: "/") : (path as NSString).lastPathComponent
     }

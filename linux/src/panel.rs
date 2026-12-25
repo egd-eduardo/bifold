@@ -7,6 +7,7 @@ use crate::jobs::{self, Show};
 use crate::rows::Rows;
 use crate::settings::{self, PanelState};
 use crate::ui::{self, class, popup};
+use bifold_core::{i18n, t};
 use bifold_core::criteria::Criteria;
 use bifold_core::error::{Error, Kind};
 use bifold_core::listing::{BROKEN, DIR, ENCRYPTED, HIDDEN, Listing, Location, PARENT, SIZE_KNOWN, SortKey};
@@ -119,7 +120,7 @@ impl Panel {
         let tab_bar = ui::row(2);
         let scroll = gtk::ScrolledWindow::builder().child(&tab_bar).hscrollbar_policy(gtk::PolicyType::External).vscrollbar_policy(gtk::PolicyType::Never).hexpand(true).build();
         let flat = |t: &str, name: &str| {
-            let b = gtk::Button::builder().label(t).has_frame(false).can_focus(false).tooltip_text(name).build();
+            let b = gtk::Button::builder().label(t).has_frame(false).can_focus(false).tooltip_text(i18n::tr(name)).build();
             b.add_css_class("bifold-tool");
             b
         };
@@ -131,7 +132,7 @@ impl Panel {
         let places = flat("▾", "Places and favourites");
         let path = gtk::Entry::builder().hexpand(true).build();
         path.add_css_class("bifold-path");
-        path.update_property(&[gtk::accessible::Property::Label("Folder")]);
+        path.update_property(&[gtk::accessible::Property::Label(i18n::tr("Folder"))]);
         let line = ui::row(2);
         line.append(&places);
         line.append(&path);
@@ -152,7 +153,7 @@ impl Panel {
                 p.draw(i, x);
             });
             f.connect_unbind(move |_, x| app().panels[side].cells[i].borrow_mut().retain(|c| c.upcast_ref::<glib::Object>() != x));
-            let c = gtk::ColumnViewColumn::new(Some(t), Some(f));
+            let c = gtk::ColumnViewColumn::new(Some(i18n::tr(t)), Some(f));
             c.set_resizable(true);
             if i == 0 { c.set_expand(true) } else { c.set_fixed_width(widths[i].clamp(40, 1000)) }
             // The engine sorts; this makes the header react and show how.
@@ -161,7 +162,7 @@ impl Panel {
         }
         let scroll = gtk::ScrolledWindow::builder().child(&view).vexpand(true).hscrollbar_policy(gtk::PolicyType::Automatic).build();
         root.append(&scroll);
-        let filter = gtk::Entry::builder().placeholder_text("Show only names that contain…").visible(false).build();
+        let filter = gtk::Entry::builder().placeholder_text(i18n::tr("Show only names that contain…")).visible(false).build();
         root.append(&filter);
         let status = gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(pango::EllipsizeMode::End).build();
         let space = gtk::Label::builder().xalign(1.0).ellipsize(pango::EllipsizeMode::End).build();
@@ -480,7 +481,7 @@ impl Panel {
     }
     fn tab_menu(&self, i: usize, w: &gtk::Box, x: f64, y: f64) {
         let Some((locked, only)) = self.tabs.borrow().get(i).map(|t| (t.locked, self.tabs.borrow().len() == 1)) else { return };
-        let m = [(if locked { "Unlock Tab" } else { "Lock Tab" }.to_string(), true, false), ("Close Tab".into(), !locked && !only, false), ("New Tab".into(), true, false)];
+        let m = [(i18n::tr(if locked { "Unlock Tab" } else { "Lock Tab" }).to_string(), true, false), (t!("Close Tab"), !locked && !only, false), (t!("New Tab"), true, false)];
         let side = self.side;
         popup(w, x, y, &m, move |k| {
             let a = app();
@@ -574,9 +575,9 @@ impl Panel {
         let l = self.at();
         let h = &app().window;
         if matches!(e.kind, Kind::PasswordRequired | Kind::WrongPassword) {
-            let title = format!("“{}” needs a password", name_of(&folder(&l.path)));
+            let title = t!("“{}” needs a password", name_of(&folder(&l.path)));
             let message = if e.kind == Kind::WrongPassword { "That password is not right." } else { "" };
-            if let Some(a) = form::ask(h, &title, message, vec![form::Field::Text { label: "Password:", value: String::new(), secret: true }], &["Open", "Cancel"]) {
+            if let Some(a) = form::ask(h, &title, message, vec![form::Field::Text { label: i18n::tr("Password:"), value: String::new(), secret: true }], &["Open", "Cancel"]) {
                 PASSWORDS.with_borrow_mut(|p| p.insert(l.path, a.text(0).into()));
                 return self.load(true);
             }
@@ -600,7 +601,7 @@ impl Panel {
         }
         self.update_status();
         if !e.is_cancelled() && !matches!(e.kind, Kind::PasswordRequired | Kind::WrongPassword) {
-            form::tell(h, &format!("“{}” cannot be opened", name_of(&l)), &e.to_string());
+            form::tell(h, &t!("“{}” cannot be opened", name_of(&l)), &e.to_string());
         }
     }
     /// Notice changes made by other programs.
@@ -781,7 +782,7 @@ impl Panel {
         let t = self.listing.borrow().as_ref().map(|x| {
             let s = x.stats();
             if s.selected_files + s.selected_dirs > 0 {
-                return format!("{} selected · {}", count(s.selected_files + s.selected_dirs, "item"), bytes(s.selected_bytes));
+                return t!("{} selected · {}", count(s.selected_files + s.selected_dirs, "item"), bytes(s.selected_bytes));
             }
             let mut p = vec![];
             if s.dirs > 0 {
@@ -790,13 +791,13 @@ impl Panel {
             p.push(count(s.files, "file"));
             p.push(bytes(s.bytes));
             if s.hidden_by_filter > 0 {
-                p.push(format!("{} not shown", s.hidden_by_filter));
+                p.push(t!("{} not shown", s.hidden_by_filter));
             }
             p.join(" · ")
         });
         self.status.set_text(&t.unwrap_or_default());
         let free = if l.inner.is_none() && !remote::is_remote(&l.path) { platform::free_space(&l.path) } else { None };
-        self.space.set_text(&free.map(|f| format!("{} free", bytes(f))).unwrap_or_default());
+        self.space.set_text(&free.map(|f| t!("{} free", bytes(f))).unwrap_or_default());
     }
     pub fn show_places(&self) {
         let mut m: Vec<ui::Line> = vec![];
@@ -806,7 +807,7 @@ impl Panel {
             to.push(p);
         };
         let home = crate::app::home();
-        add("Home".into(), Some(home.clone()));
+        add(t!("Home"), Some(home.clone()));
         use glib::UserDirectory::*;
         for d in [Desktop, Documents, Downloads, Pictures, Music, Videos] {
             if let Some(p) = glib::user_special_dir(d).filter(|p| *p != home && p.is_dir()) {
@@ -814,7 +815,7 @@ impl Panel {
             }
         }
         add(String::new(), None);
-        add("Whole Computer  /".into(), Some("/".into()));
+        add(t!("Whole Computer  /"), Some("/".into()));
         for (name, p) in crate::app::drives() {
             add(format!("{name}  {}", p.display()), Some(p));
         }
@@ -823,7 +824,7 @@ impl Panel {
             add(String::new(), None);
         }
         for s in servers {
-            add(format!("Server: {s}"), Some(format!("remote://{s}").into()));
+            add(t!("Server: {}", s), Some(format!("remote://{s}").into()));
         }
         if !favourites.is_empty() {
             add(String::new(), None);

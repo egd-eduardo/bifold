@@ -168,7 +168,7 @@ impl JobCtl {
     }
 
     pub fn phase(&self, name: &str) {
-        self.meter.lock().unwrap().p.phase = name.into();
+        self.meter.lock().unwrap().p.phase = crate::i18n::tr(name).into();
         self.flush();
     }
     pub fn totals(&self, items: u64, bytes: u64) {

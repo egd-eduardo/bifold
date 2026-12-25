@@ -8,6 +8,8 @@ Bug reports, ideas and pull requests are welcome.
 - Tests work in temporary folders only. Never call delete on a real path.
 - Run the tests in [docs/building.md](docs/building.md).
 - Priorities, in order: data safety, user experience, performance, native integration.
+- A new or changed text needs its translations in `engine/core/languages`. `cargo test -p bifold-core --test languages` names what is missing.
+- To add a language, copy one of the files there, translate the right-hand side, and add a line to `LANGUAGES` in `engine/core/src/i18n.rs`. `BIFOLD_LANGUAGE=fr` starts Bifold in a language without changing the settings.
 - New dependencies need a permissive licence and a reason.
 - Do not bring in code, icons or text from proprietary file managers.
 

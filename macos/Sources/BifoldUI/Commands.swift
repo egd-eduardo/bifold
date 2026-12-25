@@ -67,7 +67,8 @@ enum Command: String, CaseIterable {
     case mark, markAll, unmarkAll, invert, selectGroup, unselectGroup, filter, folderSizes
     case toggleHidden, toggleToolbar, toggleCentre, find, compareFolders, compareFiles, duplicates, usage, operations, shortcuts
 
-    var title: String {
+    var title: String { tr(english) }
+    private var english: String {
         switch self {
         case .view: "View"
         case .edit: "Edit"
@@ -254,7 +255,7 @@ enum Command: String, CaseIterable {
     /// For someone who does not know the icon: its name, key and what it does.
     @MainActor var tip: String {
         let name = title.replacingOccurrences(of: "…", with: "") + (shortcuts.first.map { "  \($0.display)" } ?? "")
-        return explanation.map { "\(name)\n\($0)" } ?? name
+        return explanation.map { "\(name)\n\(tr($0))" } ?? name
     }
     private var explanation: String? {
         switch self {

@@ -2,6 +2,8 @@
 //! which GNOME Keyring, KWallet and KeePassXC provide). Spoken over D-Bus
 //! directly, so that no library has to be installed for it.
 
+use bifold_core::i18n::tr;
+use bifold_core::t;
 use bifold_core::error::{Error, Kind, Result};
 use gtk::glib::variant::{ObjectPath, Variant};
 use gtk::prelude::*;
@@ -14,7 +16,7 @@ const ROOT: &str = "/org/freedesktop/secrets";
 const PATIENCE: i32 = 120_000;
 
 fn refused(why: &str) -> Error {
-    Error::new(Kind::PermissionDenied, format!("Bifold keeps the key to your connections in your desktop's password store, which did not open. {why}"))
+    Error::new(Kind::PermissionDenied, t!("Bifold keeps the key to your connections in your desktop's password store, which did not open. {}", why))
 }
 struct Safe {
     bus: gio::DBusConnection,
@@ -47,13 +49,13 @@ impl Safe {
             #[allow(deprecated)]
             self.bus.signal_unsubscribe(id);
             r?;
-            if dismissed == Some(false) { Ok(()) } else { Err(refused("Nobody unlocked it.")) }
+            if dismissed == Some(false) { Ok(()) } else { Err(refused(tr("Nobody unlocked it."))) }
         }).map_err(|e| refused(&e.to_string()))?
     }
 }
 fn call(bus: &gio::DBusConnection, path: &str, interface: &str, method: &str, args: &Variant) -> Result<Variant> {
     bus.call_sync(Some(NAME), path, interface, method, Some(args), None, gio::DBusCallFlags::NONE, PATIENCE, gio::Cancellable::NONE).map_err(|e| {
-        refused(if e.matches(gio::DBusError::ServiceUnknown) { "None is running: install and start GNOME Keyring, KWallet or KeePassXC." } else { e.message() })
+        refused(if e.matches(gio::DBusError::ServiceUnknown) { tr("None is running: install and start GNOME Keyring, KWallet or KeePassXC.") } else { e.message() })
     })
 }
 fn paths(v: &Variant) -> Vec<String> {
@@ -79,15 +81,15 @@ pub fn key() -> Result<String> {
     if let Some(p) = open.first() {
         let v = safe.call(p, "org.freedesktop.Secret.Item", "GetSecret", &(&safe.session,).to_variant())?;
         let secret = v.child_value(0).child_value(2).get::<Vec<u8>>().unwrap_or_default();
-        return String::from_utf8(secret).ok().filter(|s| s.len() >= 16).ok_or_else(|| refused("The saved key cannot be read."));
+        return String::from_utf8(secret).ok().filter(|s| s.len() >= 16).ok_or_else(|| refused(tr("The saved key cannot be read.")));
     }
     let mut random = [0u8; 32];
-    std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut random)).map_err(|_| refused("There is no source of random numbers."))?;
+    std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut random)).map_err(|_| refused(tr("There is no source of random numbers.")))?;
     let new: String = random.iter().map(|b| format!("{b:02x}")).collect();
     let v = safe.call(ROOT, "org.freedesktop.Secret.Service", "ReadAlias", &("default",).to_variant())?;
     let home = v.child_value(0).str().unwrap_or("/").to_string();
     if home == "/" {
-        return Err(refused("It has no default store yet. Create one in the password program of your desktop."));
+        return Err(refused(tr("It has no default store yet. Create one in the password program of your desktop.")));
     }
     let object = ObjectPath::try_from(home.as_str()).map_err(|_| refused(""))?;
     let v = safe.call(ROOT, "org.freedesktop.Secret.Service", "Unlock", &(vec![object],).to_variant())?;

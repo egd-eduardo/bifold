@@ -41,6 +41,7 @@ Or [build it yourself](docs/building.md).
 - **See what fills the disk**, as a picture and a list
 - **Compare and synchronise** folders, with every change shown before anything happens
 - **Batch rename** with live preview, checksums, duplicate finder, split and join
+- **Seven languages**: English, French, German, Lithuanian, Portuguese, Spanish and Ukrainian
 - **Your own programs** for viewing and editing by file type, your own shortcuts; light and dark on macOS and Linux
 
 ![Compare and synchronise](docs/images/synchronise-dark.png)

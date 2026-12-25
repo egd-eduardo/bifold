@@ -15,10 +15,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         let n = OperationManager.shared.active.count
         if n > 0 {
             let a = NSAlert()
-            a.messageText = "\(count(n, "operation")) still running"
-            a.informativeText = "If you quit now, the work stops. Files already finished stay in place and no half-written files are left behind."
-            a.addButton(withTitle: "Keep Working")
-            a.addButton(withTitle: "Stop and Quit")
+            a.messageText = tr("{} still running", count(n, "operation"))
+            a.informativeText = tr("If you quit now, the work stops. Files already finished stay in place and no half-written files are left behind.")
+            a.addButton(withTitle: tr("Keep Working"))
+            a.addButton(withTitle: tr("Stop and Quit"))
             if a.runModal() == .alertFirstButtonReturn { return .terminateCancel }
             OperationManager.shared.active.forEach { $0.job?.cancel() }
             // Give the engine a moment to remove temporary files.
@@ -42,7 +42,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func about(_: Any?) {
         let style = NSMutableParagraphStyle()
         style.alignment = .center
-        let text = NSAttributedString(string: "Created by Eduardo Dias.\nMany parts were made using AI.", attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor, .paragraphStyle: style])
+        let text = NSAttributedString(string: tr("Created by Eduardo Dias.\nMany parts were made using AI."), attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor, .paragraphStyle: style])
         NSApp.orderFrontStandardAboutPanel(options: [.credits: text])
     }
     public func applicationSupportsSecureRestorableState(_: NSApplication) -> Bool { true }
@@ -52,6 +52,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 enum AppMenu {
     static func install(_ m: MainWindow) {
         let bar = NSMenu()
+        // The other systems underline a letter of these; “_” stands before it.
+        func menuTitle(_ t: String) -> String { tr(t).replacingOccurrences(of: "_", with: "") }
         func add(_ t: String, _ items: [NSMenuItem]) -> NSMenu {
             let s = NSMenu(title: t)
             items.forEach(s.addItem)
@@ -65,7 +67,7 @@ enum AppMenu {
             i.keyEquivalentModifierMask = mods
             return i
         }
-        let services = NSMenuItem(title: "Services", action: nil, keyEquivalent: "")
+        let services = NSMenuItem(title: tr("Services"), action: nil, keyEquivalent: "")
         services.submenu = NSMenu()
         NSApp.servicesMenu = services.submenu
         // ⌘, and ⌘Q are what people look for here, whatever comes first in the list.
@@ -75,27 +77,27 @@ enum AppMenu {
             return i
         }
         _ = add("Bifold", [
-            std("About Bifold", #selector(AppDelegate.about(_:))), .separator(), app(.settings), .separator(), services, .separator(),
-            std("Hide Bifold", #selector(NSApplication.hide(_:)), "h"), std("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
-            std("Show All", #selector(NSApplication.unhideAllApplications(_:))), .separator(), app(.quit),
+            std(tr("About Bifold"), #selector(AppDelegate.about(_:))), .separator(), app(.settings), .separator(), services, .separator(),
+            std(tr("Hide Bifold"), #selector(NSApplication.hide(_:)), "h"), std(tr("Hide Others"), #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
+            std(tr("Show All"), #selector(NSApplication.unhideAllApplications(_:))), .separator(), app(.quit),
         ])
         for (t, items) in Command.menus {
-            let s = add(t, items.map { $0.map(m.menuItem) ?? .separator() })
+            let s = add(menuTitle("_" + t), items.map { $0.map(m.menuItem) ?? .separator() })
             if t == "File" {
-                _ = add("Edit", [
-                    std("Undo", Selector(("undo:")), "z"), std("Redo", Selector(("redo:")), "z", [.command, .shift]), .separator(),
-                    std("Cut", #selector(NSText.cut(_:)), "x"), std("Copy", #selector(NSText.copy(_:)), "c"), std("Paste", #selector(NSText.paste(_:)), "v"),
-                    std("Move Copied Items Here", #selector(FileTable.pasteAndMove(_:)), "v", [.command, .option]), .separator(),
-                    find("Find Next", 2, "g"),
+                _ = add(menuTitle(tr("_Edit")), [
+                    std(tr("Undo"), Selector(("undo:")), "z"), std(tr("Redo"), Selector(("redo:")), "z", [.command, .shift]), .separator(),
+                    std(tr("Cut"), #selector(NSText.cut(_:)), "x"), std(tr("Copy"), #selector(NSText.copy(_:)), "c"), std(tr("Paste"), #selector(NSText.paste(_:)), "v"),
+                    std(tr("Move Copied Items Here"), #selector(FileTable.pasteAndMove(_:)), "v", [.command, .option]), .separator(),
+                    find(tr("Find Next"), 2, "g"),
                 ])
             }
             if t == "View" {
                 s.addItem(.separator())
-                s.addItem(std("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]))
+                s.addItem(std(tr("Enter Full Screen"), #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]))
             }
         }
-        NSApp.windowsMenu = add("Window", [std("Minimise", #selector(NSWindow.performMiniaturize(_:)), "m"), std("Zoom", #selector(NSWindow.performZoom(_:))), .separator(), std("Close", #selector(NSWindow.performClose(_:)), "w")])
-        NSApp.helpMenu = add("Help", [m.menuItem(.shortcuts)])
+        NSApp.windowsMenu = add(menuTitle(tr("_Window")), [std(tr("Minimise"), #selector(NSWindow.performMiniaturize(_:)), "m"), std(tr("Zoom"), #selector(NSWindow.performZoom(_:))), .separator(), std(tr("Close"), #selector(NSWindow.performClose(_:)), "w")])
+        NSApp.helpMenu = add(menuTitle(tr("_Help")), [m.menuItem(.shortcuts)])
         NSApp.mainMenu = bar
     }
     private static func find(_ t: String, _ tag: Int, _ k: String) -> NSMenuItem {
@@ -108,6 +110,7 @@ enum AppMenu {
 @MainActor
 public enum Main {
     public static func run() {
+        Language.start()
         let app = NSApplication.shared
         let d = AppDelegate()
         app.delegate = d

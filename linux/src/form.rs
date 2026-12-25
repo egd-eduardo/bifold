@@ -1,6 +1,7 @@
 //! Questions to the person: a title, a message, some fields and buttons.
 
 use crate::ui::{self, class, column, label, paragraph, row};
+use bifold_core::i18n::tr;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use std::cell::RefCell;
@@ -13,13 +14,13 @@ pub enum Field {
     Choice { label: &'static str, items: Vec<String>, at: usize },
 }
 pub fn text(label: &'static str, value: impl Into<String>) -> Field {
-    Field::Text { label, value: value.into(), secret: false }
+    Field::Text { label: tr(label), value: value.into(), secret: false }
 }
-pub fn check(label: impl Into<String>, on: bool) -> Field {
-    Field::Check { label: label.into(), on }
+pub fn check(label: &str, on: bool) -> Field {
+    Field::Check { label: tr(label).into(), on }
 }
 pub fn choice(label: &'static str, items: &[&str], at: usize) -> Field {
-    Field::Choice { label, items: items.iter().map(|s| s.to_string()).collect(), at }
+    Field::Choice { label: tr(label), items: items.iter().map(|s| tr(s).into()).collect(), at }
 }
 /// The pressed button and the content of every field.
 pub struct Answer {
@@ -79,9 +80,11 @@ impl Form {
     }
 }
 
+/// Text is given in English and shown in the person's language.
 /// Ask, and wait for the answer. `None` when the person cancels. A button
 /// called "Cancel" or "Close" answers Escape; the first answers Return.
 pub fn ask(owner: &gtk::Window, title: &str, message: &str, fields: Vec<Field>, buttons: &[&str]) -> Option<Answer> {
+    let (title, message) = (tr(title), tr(message));
     let window = gtk::Window::builder().title("Bifold").modal(true).transient_for(owner).resizable(false).destroy_with_parent(true).build();
     let all = column(12);
     ui::margin(&all, 18);
@@ -139,7 +142,7 @@ pub fn ask(owner: &gtk::Window, title: &str, message: &str, fields: Vec<Field>, 
     line.set_margin_top(6);
     // The answer people mostly want is at the right, as elsewhere on Linux.
     for (i, b) in buttons.iter().enumerate().rev() {
-        let w = gtk::Button::with_label(b);
+        let w = gtk::Button::with_label(tr(b));
         let d = done.clone();
         let out = *b == "Cancel" || i > 0 && *b == "Close";
         w.connect_clicked(move |_| _ = d.replace(Some((!out).then_some(i))));

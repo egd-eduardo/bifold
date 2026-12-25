@@ -20,7 +20,7 @@ final class ButtonBar: NSView {
     private var ids: [String] = []
     private var items: [NSView] = []
     private(set) var hiddenCommands: [Command] = []
-    private lazy var more = IconButton(NSImage(systemSymbolName: "chevron.right.2", accessibilityDescription: nil), "More buttons") { [weak self] in self?.showMore() }
+    private lazy var more = IconButton(NSImage(systemSymbolName: "chevron.right.2", accessibilityDescription: nil), tr("More buttons")) { [weak self] in self?.showMore() }
     private static let button = NSSize(width: 30, height: 26), gap: CGFloat = 11, margin: CGFloat = 8
 
     init(upright: Bool = false, _ run: @escaping (Command) -> Void) {
@@ -30,7 +30,7 @@ final class ButtonBar: NSView {
         setContentHuggingPriority(.init(1), for: .horizontal)
         setAccessibilityElement(true)
         setAccessibilityRole(.toolbar)
-        setAccessibilityLabel(upright ? "Centre buttons" : "Toolbar")
+        setAccessibilityLabel(upright ? tr("Centre buttons") : tr("Toolbar"))
         addSubview(more)
     }
     required init?(coder: NSCoder) { nil }
@@ -243,17 +243,17 @@ final class ButtonBar: NSView {
             Store.shared.update { $0[keyPath: self.saved] = new }
         }
         let free = !locked
-        let lock = item("Lock Buttons") { Store.shared.update { $0.lockBars = free } }
+        let lock = item(tr("Lock Buttons")) { Store.shared.update { $0.lockBars = free } }
         lock.state = free ? .off : .on
         m.addItem(lock)
-        if free { m.addItem(item("Drag buttons to arrange them", enabled: false) {}) }
+        if free { m.addItem(item(tr("Drag buttons to arrange them"), enabled: false) {}) }
         m.addItem(.separator())
         if let i = index {
-            let name = Command(rawValue: ids[i]).map { "“\($0.title.replacingOccurrences(of: "…", with: ""))”" } ?? "Separator"
-            m.addItem(item("Remove \(name)", enabled: free) { change { $0.remove(at: i) } })
-            m.addItem(item(upright ? "Move Up" : "Move Left", enabled: free && i > 0) { change { $0.swapAt(i, i - 1) } })
-            m.addItem(item(upright ? "Move Down" : "Move Right", enabled: free && i < ids.count - 1) { change { $0.swapAt(i, i + 1) } })
-            m.addItem(item("Insert Separator", enabled: free) { change { $0.insert(Self.separator, at: i) } })
+            let name = Command(rawValue: ids[i]).map { tr("“{}”", $0.title.replacingOccurrences(of: "…", with: "")) } ?? tr("Separator")
+            m.addItem(item(tr("Remove {}", name), enabled: free) { change { $0.remove(at: i) } })
+            m.addItem(item(upright ? tr("Move Up") : tr("Move Left"), enabled: free && i > 0) { change { $0.swapAt(i, i - 1) } })
+            m.addItem(item(upright ? tr("Move Down") : tr("Move Right"), enabled: free && i < ids.count - 1) { change { $0.swapAt(i, i + 1) } })
+            m.addItem(item(tr("Insert Separator"), enabled: free) { change { $0.insert(Self.separator, at: i) } })
             m.addItem(.separator())
         }
         let add = NSMenu()
@@ -261,13 +261,13 @@ final class ButtonBar: NSView {
         for c in Self.available where !ids.contains(c.rawValue) {
             add.addItem(item(c.title.replacingOccurrences(of: "…", with: ""), image: c.icon(16)) { change { $0.insert(c.rawValue, at: index.map { $0 + 1 } ?? $0.count) } })
         }
-        let sub = NSMenuItem(title: "Add Button", action: nil, keyEquivalent: "")
+        let sub = NSMenuItem(title: tr("Add Button"), action: nil, keyEquivalent: "")
         sub.submenu = add
         sub.isEnabled = free && add.numberOfItems > 0
         m.addItem(sub)
-        m.addItem(item("Use Standard Buttons", enabled: free) { Store.shared.update { $0[keyPath: self.saved] = self.upright ? Self.centre : Self.standard } })
+        m.addItem(item(tr("Use Standard Buttons"), enabled: free) { Store.shared.update { $0[keyPath: self.saved] = self.upright ? Self.centre : Self.standard } })
         m.addItem(.separator())
-        m.addItem(item(upright ? "Hide Centre Buttons" : "Hide Toolbar") { Store.shared.update { if self.upright { $0.showCentre = false } else { $0.showToolbar = false } } })
+        m.addItem(item(upright ? tr("Hide Centre Buttons") : tr("Hide Toolbar")) { Store.shared.update { if self.upright { $0.showCentre = false } else { $0.showToolbar = false } } })
         return m
     }
 }

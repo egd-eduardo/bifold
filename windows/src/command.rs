@@ -1,6 +1,7 @@
 //! Everything a person can do, with its name, explanation and keys.
 
 use crate::win::*;
+use bifold_core::i18n::tr;
 use std::collections::HashMap;
 
 macro_rules! commands {
@@ -11,8 +12,8 @@ macro_rules! commands {
         impl Command {
             /// Names, also for icons and settings, are the same on every system.
             pub fn name(self) -> &'static str { match self { $(Command::$id => $name),* } }
-            pub fn title(self) -> &'static str { match self { $(Command::$id => $title),* } }
-            pub fn explanation(self) -> &'static str { match self { $(Command::$id => $tip),* } }
+            pub fn title(self) -> &'static str { tr(match self { $(Command::$id => $title),* }) }
+            pub fn explanation(self) -> &'static str { tr(match self { $(Command::$id => $tip),* }) }
             fn standard_keys(self) -> &'static str { match self { $(Command::$id => $keys),* } }
         }
     };
@@ -85,13 +86,13 @@ commands! {
 use Command::*;
 
 pub const MENUS: &[(&str, &[Option<Command>])] = &[
-    ("&File", &[Some(OpenItem), Some(View), Some(Edit), None, Some(Copy), Some(Move), Some(Rename), Some(MultiRename), None, Some(MakeDir), Some(NewFile), None, Some(Trash), Some(DeletePermanently), None, Some(ClipCopy), Some(ClipPaste), Some(CopyPath), None, Some(Properties), Some(Reveal), Some(Terminal), None, Some(Quit)]),
-    ("&Select", &[Some(Mark), Some(MarkAll), Some(UnmarkAll), Some(Invert), None, Some(SelectGroup), Some(DeselectGroup), None, Some(Filter), Some(FolderSizes)]),
-    ("&Go", &[Some(Back), Some(Forward), Some(Up), Some(Home), None, Some(GoTo), Some(Places), Some(AddFavourite), None, Some(SwitchPanel), Some(OpenInOther), Some(SamePath), Some(SwapPanels)]),
-    ("Ta&b", &[Some(NewTab), Some(CloseTab), Some(LockTab), None, Some(NextTab), Some(PreviousTab)]),
-    ("&Tools", &[Some(Find), Some(Duplicates), Some(Usage), None, Some(CompareFolders), Some(CompareFiles), None, Some(Pack), Some(Unpack), Some(TestArchive), None, Some(Checksums), Some(VerifyChecksums), None, Some(Split), Some(Join)]),
-    ("&View", &[Some(ToggleToolbar), Some(ToggleCentre), Some(ToggleHidden), None, Some(Refresh), Some(Operations), None, Some(Settings)]),
-    ("&Help", &[Some(Shortcuts), Some(Website), Some(About)]),
+    ("_File", &[Some(OpenItem), Some(View), Some(Edit), None, Some(Copy), Some(Move), Some(Rename), Some(MultiRename), None, Some(MakeDir), Some(NewFile), None, Some(Trash), Some(DeletePermanently), None, Some(ClipCopy), Some(ClipPaste), Some(CopyPath), None, Some(Properties), Some(Reveal), Some(Terminal), None, Some(Quit)]),
+    ("_Select", &[Some(Mark), Some(MarkAll), Some(UnmarkAll), Some(Invert), None, Some(SelectGroup), Some(DeselectGroup), None, Some(Filter), Some(FolderSizes)]),
+    ("_Go", &[Some(Back), Some(Forward), Some(Up), Some(Home), None, Some(GoTo), Some(Places), Some(AddFavourite), None, Some(SwitchPanel), Some(OpenInOther), Some(SamePath), Some(SwapPanels)]),
+    ("Ta_b", &[Some(NewTab), Some(CloseTab), Some(LockTab), None, Some(NextTab), Some(PreviousTab)]),
+    ("_Tools", &[Some(Find), Some(Duplicates), Some(Usage), None, Some(CompareFolders), Some(CompareFiles), None, Some(Pack), Some(Unpack), Some(TestArchive), None, Some(Checksums), Some(VerifyChecksums), None, Some(Split), Some(Join)]),
+    ("_View", &[Some(ToggleToolbar), Some(ToggleCentre), Some(ToggleHidden), None, Some(Refresh), Some(Operations), None, Some(Settings)]),
+    ("_Help", &[Some(Shortcuts), Some(Website), Some(About)]),
 ];
 pub const TOOLBAR: &[&str] = &[
     "refresh", "|", "back", "forward", "up", "home", "|", "view", "edit", "copy", "move", "makeDir", "newFile", "trash", "|", "pack", "unpack", "|", "find", "multiRename",

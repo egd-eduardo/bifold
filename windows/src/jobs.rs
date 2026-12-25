@@ -1,5 +1,7 @@
 //! Work in the background, with progress, pause, cancel and questions.
 
+use bifold_core::i18n::tr;
+use bifold_core::t;
 use crate::form;
 use crate::format::{bytes, count, date};
 use crate::win::*;
@@ -78,6 +80,7 @@ impl Default for HWND2 {
 }
 
 pub fn run<T: Any + Send>(title: &str, how: Show, work: impl FnOnce(&JobCtl) -> Result<T> + Send + 'static, done: impl FnOnce(Result<T>) + 'static) -> Arc<JobCtl> {
+    let title = tr(title);
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     let ctl = Arc::new(JobCtl::new(move |e| tell_ui(id, News::Event(e))));
@@ -132,9 +135,9 @@ fn receive(id: u64, n: News) {
                 let outcome = match &r {
                     Ok(v) => match v.downcast_ref::<Report>() {
                         Some(r) if !r.errors.is_empty() => count(r.errors.len() as u64, "problem"),
-                        _ => "Completed".into(),
+                        _ => t!("Completed"),
                     },
-                    Err(e) if e.is_cancelled() => "Cancelled".into(),
+                    Err(e) if e.is_cancelled() => t!("Cancelled"),
                     Err(e) => e.message.clone(),
                 };
                 HISTORY.with_borrow_mut(|h| h.insert(0, [date(chrono::Utc::now().timestamp()), j.title.clone(), outcome]));
@@ -163,10 +166,9 @@ fn question(owner: HWND, q: &Question) -> Answer {
     let cancel = Answer { action: Action::Cancel, all: false };
     match q.kind {
         "conflict" => {
-            let side = |s: u64, t: i64| format!("{}, changed {}", bytes(s), date(t));
-            let what = format!(
-                "{}\r\n\r\nExisting:  {}\r\nNew:  {}{}", q.target, side(q.target_size, q.target_mtime), side(q.source_size, q.source_mtime),
-                if q.source_mtime > q.target_mtime { "  (newer)" } else if q.source_mtime < q.target_mtime { "  (older)" } else { "" }
+            let side = |s: u64, t: i64| t!("{}, changed {}", bytes(s), date(t));
+            let what = t!("{}\n\nExisting:  {}\nNew:  {}{}", q.target, side(q.target_size, q.target_mtime), side(q.source_size, q.source_mtime),
+                if q.source_mtime > q.target_mtime { t!("  (newer)") } else if q.source_mtime < q.target_mtime { t!("  (older)") } else { String::new() }
             );
             let acts: &[(&str, Action)] = if q.can_replace {
                 &[("Keep Both", Action::KeepBoth), ("Replace", Action::Replace), ("Replace If Newer", Action::ReplaceOlder), ("Skip", Action::Skip)]
@@ -174,11 +176,11 @@ fn question(owner: HWND, q: &Question) -> Answer {
                 &[("Keep Both", Action::KeepBoth), ("Skip", Action::Skip)]
             };
             let names: Vec<_> = acts.iter().map(|a| a.0).chain(["Cancel"]).collect();
-            form::ask(owner, &format!("“{name}” already exists"), &what, vec![form::check("Do this for all that follow", false)], &names)
+            form::ask(owner, &t!("“{}” already exists", name), &what, vec![form::check("Do this for all that follow", false)], &names)
                 .map_or(cancel, |a| Answer { action: acts[a.button].1, all: all(&a) })
         }
         "space" => form::ask(owner, "There is not enough space", &q.message, vec![], &["Cancel", "Try Anyway"]).map_or(cancel, |_| Answer { action: Action::Retry, all: true }),
-        _ => form::ask(owner, &format!("There is a problem with “{name}”"), &format!("{}\r\n\r\n{}", q.message, q.source), vec![form::check("Do this for all that follow", false)], &["Try Again", "Skip", "Cancel"])
+        _ => form::ask(owner, &t!("There is a problem with “{}”", name), &format!("{}\n\n{}", q.message, q.source), vec![form::check("Do this for all that follow", false)], &["Try Again", "Skip", "Cancel"])
             .map_or(cancel, |a| Answer { action: [Action::Retry, Action::Skip][a.button], all: all(&a) }),
     }
 }
@@ -191,7 +193,7 @@ pub fn report(owner: HWND, title: &str, r: &Result<Report>) {
         Ok(r) if !r.errors.is_empty() => {
             let mut t: Vec<_> = r.errors.iter().take(8).map(|e| e.to_string()).collect();
             if r.errors.len() > 8 {
-                t.push(format!("… and {} more", r.errors.len() - 8));
+                t.push(t!("… and {} more", r.errors.len() - 8));
             }
             form::tell(owner, title, &t.join("\r\n"));
         }
@@ -214,12 +216,12 @@ impl ProgressWindow {
         let h = open(x.clone(), title, WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, WS_EX_CONTROLPARENT, owner, (460, 172));
         let p = |v| px(h, v);
         let wide = client(h).right - p(32);
-        let name = create("STATIC", "Preparing…", SS_NOPREFIX | SS_PATHELLIPSIS, 0, h, 0);
+        let name = create("STATIC", tr("Preparing…"), SS_NOPREFIX | SS_PATHELLIPSIS, 0, h, 0);
         let bar = create("msctls_progress32", "", PBS_SMOOTH, 0, h, 0);
         send(bar, PBM_SETRANGE32, 0, 1000);
         let note = create("STATIC", "", SS_NOPREFIX | SS_ENDELLIPSIS, 0, h, 0);
-        let pause = create("BUTTON", "Pause", WS_TABSTOP, 0, h, 10);
-        let stop = create("BUTTON", "Cancel", WS_TABSTOP, 0, h, IDCANCEL as usize);
+        let pause = create("BUTTON", tr("Pause"), WS_TABSTOP, 0, h, 10);
+        let stop = create("BUTTON", tr("Cancel"), WS_TABSTOP, 0, h, IDCANCEL as usize);
         place(name, p(16), p(14), wide, p(18));
         place(bar, p(16), p(38), wide, p(16));
         place(note, p(16), p(62), wide, p(18));
@@ -240,7 +242,7 @@ impl ProgressWindow {
         send(bar, PBM_SETPOS, (share.min(1.0) * 1000.0) as usize, 0);
         let mut t = vec![];
         if p.bytes_total > 0 {
-            t.push(format!("{} of {}", bytes(p.bytes_done), bytes(p.bytes_total)));
+            t.push(t!("{} of {}", bytes(p.bytes_done), bytes(p.bytes_total)));
         } else if p.items_done > 0 {
             t.push(count(p.items_done, "item"));
         }
@@ -248,7 +250,7 @@ impl ProgressWindow {
             t.push(format!("{}/s", bytes(p.bytes_per_sec)));
         }
         if let Some(s) = p.eta_secs {
-            t.push(if s < 60 { format!("{s} s left") } else { format!("{} min left", s.div_ceil(60)) });
+            t.push(if s < 60 { t!("{} s left", s) } else { t!("{} min left", s.div_ceil(60)) });
         }
         set_text(note, &t.join("  ·  "));
     }
@@ -264,7 +266,7 @@ impl Handler for ProgressWindow {
             WM_COMMAND if w & 0xffff == 10 => {
                 self.paused.set(!self.paused.get());
                 if self.paused.get() { self.ctl.pause() } else { self.ctl.resume() }
-                set_text(self.parts.get()[3], if self.paused.get() { "Resume" } else { "Pause" });
+                set_text(self.parts.get()[3], tr(if self.paused.get() { "Resume" } else { "Pause" }));
             }
             // The window goes when the work has really stopped.
             WM_CLOSE => self.ctl.cancel(),

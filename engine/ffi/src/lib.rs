@@ -8,6 +8,7 @@ use bifold_core::{
     archive, compare,
     criteria::Criteria,
     error::{Error, Kind, Result},
+    i18n,
     job::{Answer, Event, JobCtl},
     listing::{Listing, Location, SortKey},
     ops, platform, remote, search, store, tools, view,
@@ -83,6 +84,9 @@ enum Call {
     SaveSettings { path: PathBuf, value: Value },
     ImportSettings { path: PathBuf },
     ConfigureRemotes { program: PathBuf, dir: PathBuf, secret: String },
+    Languages,
+    /// The first of these that exists; answers with everything it says.
+    UseLanguage { wanted: Vec<String> },
     Version,
 }
 fn call(c: Call) -> Result<Value> {
@@ -106,6 +110,11 @@ fn call(c: Call) -> Result<Value> {
         SaveSettings { path, value } => out(store::save(&path, &value)?),
         ImportSettings { path } => store::import(&path),
         ConfigureRemotes { program, dir, secret } => out(remote::configure(program, dir, secret)?),
+        Languages => Ok(i18n::LANGUAGES.iter().map(|l| json!({ "code": l.code, "name": l.name })).collect()),
+        UseLanguage { wanted } => {
+            i18n::choose(wanted);
+            Ok(json!({ "code": i18n::current().code, "texts": i18n::catalog() }))
+        }
         Version => out(env!("CARGO_PKG_VERSION")),
     }
 }

@@ -1,6 +1,8 @@
 //! Connections to servers and cloud storage. The engine does the work with
 //! rclone, which is fetched once, when somebody first asks for a connection.
 
+use bifold_core::i18n::tr;
+use bifold_core::t;
 use crate::app::{app, home, program};
 use crate::form::{self, Field, choice, confirm, tell, text};
 use crate::jobs::{self, Show};
@@ -166,7 +168,7 @@ pub fn connect() {
     jobs::run("", Show::quietly(&app().window), |_| prepare(), |r| match r {
         Ok(()) => choose(),
         Err(e) if e.kind == Kind::Unsupported && !BUILD.0.is_empty() => {
-            let about = format!("Bifold connects with rclone {VERSION}, a free, open source program. It is downloaded once from rclone.org (about 30 MB) and checked before use. Bifold downloads nothing else.");
+            let about = t!("Bifold connects with rclone {}, a free, open source program. It is downloaded once from rclone.org (about 30 MB) and checked before use. Bifold downloads nothing else.", VERSION);
             if form::ask(&app().window, "Set up connections to servers?", &about, vec![], &["Download", "Cancel"]).is_some() {
                 jobs::run("Download rclone", Show::over(&app().window), install, |r| match r {
                     Ok(()) => connect(),
@@ -190,7 +192,7 @@ fn fill(s: &'static Service, before: Vec<String>) {
     let was = |i: usize, d: &str| before.get(i).cloned().unwrap_or_else(|| d.to_string());
     let mut f = vec![text("Name in Bifold:", was(0, ""))];
     for (i, a) in s.asks.iter().enumerate() {
-        f.push(if a.choices.is_empty() { Field::Text { label: a.label, value: was(i + 1, a.value), secret: a.secret } } else { choice(a.label, &a.choices.iter().map(|c| c.1).collect::<Vec<_>>(), was(i + 1, "0").parse().unwrap_or(0)) });
+        f.push(if a.choices.is_empty() { Field::Text { label: tr(a.label), value: was(i + 1, a.value), secret: a.secret } } else { choice(a.label, &a.choices.iter().map(|c| c.1).collect::<Vec<_>>(), was(i + 1, "0").parse().unwrap_or(0)) });
     }
     let Some(a) = form::ask(h, s.title, s.note, f, &["Connect", "Cancel"]) else { return };
     let now: Vec<String> = (0..=s.asks.len()).map(|i| a.text(i).to_string()).collect();
@@ -204,7 +206,7 @@ fn fill(s: &'static Service, before: Vec<String>) {
             p.insert(q.key.into(), json!(q.choices[a.at(i + 1).min(q.choices.len() - 1)].0));
         } else if v.is_empty() || v == "https://" {
             if !q.optional {
-                return again(&format!("{} is missing", q.label.trim_end_matches(':')), "Fill it in to connect.");
+                return again(&t!("{} is missing", tr(q.label).trim_end_matches(':')), "Fill it in to connect.");
             }
         } else if q.key == "folder" {
             start = v.into();
@@ -229,16 +231,16 @@ fn fill(s: &'static Service, before: Vec<String>) {
         p.insert("key_use_agent".into(), json!("true"));
     }
     let x = host.clone();
-    jobs::run(&format!("Ask “{host}” who it is"), Show::over(h), move |_| remote::host_key(&x, port), move |r| match r {
+    jobs::run(&t!("Ask “{}” who it is", host), Show::over(h), move |_| remote::host_key(&x, port), move |r| match r {
         Err(e) => {
-            if form::ask(&app().window, &format!("“{host}” did not answer"), &e.to_string(), vec![], &["Go Back", "Cancel"]).is_some() {
+            if form::ask(&app().window, &t!("“{}” did not answer", host), &e.to_string(), vec![], &["Go Back", "Cancel"]).is_some() {
                 fill(s, now);
             }
         }
         Ok(k) => {
             p.insert("host_keys".into(), json!(k.key));
             p.insert("host_key_algorithms".into(), json!(k.algorithms));
-            let m = format!("“{host}” identifies itself with this key:\n\n{}\n\nCompare it with what the server’s owner told you. Bifold remembers it, and refuses to connect if it ever changes.", k.fingerprint);
+            let m = t!("“{}” identifies itself with this key:\n\n{}\n\nCompare it with what the server’s owner told you. Bifold remembers it, and refuses to connect if it ever changes.", host, k.fingerprint);
             if confirm(&app().window, "Is this the right server?", &m, "Trust and Connect") {
                 go(s, name, p, start, now);
             }
@@ -257,7 +259,7 @@ pub fn readable(url: &str) -> bool {
     !["localhost", "127.0.0.1", "::1"].contains(&host)
 }
 fn go(s: &'static Service, name: String, p: Map<String, Value>, start: String, now: Vec<String>) {
-    let title = if s.browser { format!("Waiting for you to sign in to {} in your browser", s.title) } else { format!("Connect to “{name}”") };
+    let title = if s.browser { t!("Waiting for you to sign in to {} in your browser", s.title) } else { t!("Connect to “{}”", name) };
     let n = name.clone();
     jobs::run(&title, Show::over(&app().window), move |c| remote::connect(c, &n, s.kind, p, &start), move |r| match r {
         Ok(path) => {
@@ -266,7 +268,7 @@ fn go(s: &'static Service, name: String, p: Map<String, Value>, start: String, n
         }
         Err(e) if e.is_cancelled() => {}
         Err(e) => {
-            if form::ask(&app().window, &format!("“{name}” could not be connected"), &e.to_string(), vec![], &["Go Back", "Cancel"]).is_some() {
+            if form::ask(&app().window, &t!("“{}” could not be connected", name), &e.to_string(), vec![], &["Go Back", "Cancel"]).is_some() {
                 fill(s, now);
             }
         }

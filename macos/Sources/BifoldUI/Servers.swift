@@ -16,7 +16,7 @@ enum Servers {
     nonisolated(unsafe) static var sha256 = build.sha256
     nonisolated(unsafe) static var secret: () throws -> String = keychainSecret
     nonisolated(unsafe) static var installed = ["/opt/homebrew/bin/rclone", "/usr/local/bin/rclone"]
-    static var folder: String { ((Store.file as NSString).deletingLastPathComponent as NSString).appendingPathComponent("Servers") }
+    static var folder: String { ((Store.file as NSString).deletingLastPathComponent as NSString).appendingPathComponent(tr("Servers")) }
     private static var own: String { "\(folder)/rclone-\(version)/rclone" }
 
     private static let lock = NSLock()
@@ -28,7 +28,7 @@ enum Servers {
         lock.lock()
         defer { lock.unlock() }
         guard !ready else { return }
-        var last = EngineError(kind: notSetUp, message: "Connections to servers are not set up yet.\nChoose Go › Connect to Server to begin.")
+        var last = EngineError(kind: notSetUp, message: tr("Connections to servers are not set up yet.\nChoose Go › Connect to Server to begin."))
         for p in [own] + installed where FileManager.default.isExecutableFile(atPath: p) {
             do {
                 try Engine.call("configure_remotes", ["program": p, "dir": folder, "secret": try secret()])
@@ -45,7 +45,7 @@ enum Servers {
             var failure: EngineError?
             do {
                 if let error { throw error }
-                guard let file, (reply as? HTTPURLResponse)?.statusCode ?? 200 == 200 else { throw EngineError(message: "The download is not available at the moment.") }
+                guard let file, (reply as? HTTPURLResponse)?.statusCode ?? 200 == 200 else { throw EngineError(message: tr("The download is not available at the moment.")) }
                 try unpack(file, sha256: sha256)
             } catch { failure = error as? EngineError ?? EngineError(kind: (error as? URLError)?.code == .cancelled ? "cancelled" : "io", message: error.localizedDescription) }
             DispatchQueue.main.async { [failure] in MainActor.assumeIsolated { done(failure) } }
@@ -56,7 +56,7 @@ enum Servers {
     static func unpack(_ zip: URL, sha256: String) throws {
         let data = try Data(contentsOf: zip, options: .mappedIfSafe)
         guard SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == sha256 else {
-            throw EngineError(kind: "unsafe", message: "The download is not the expected file, so it was not used.")
+            throw EngineError(kind: "unsafe", message: tr("The download is not the expected file, so it was not used."))
         }
         let fm = FileManager.default, work = "\(folder)/unpack-\(UUID().uuidString)"
         try fm.createDirectory(atPath: work, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -67,7 +67,7 @@ enum Servers {
         try p.run()
         p.waitUntilExit()
         guard p.terminationStatus == 0, let inner = try fm.contentsOfDirectory(atPath: work).first(where: { fm.fileExists(atPath: "\(work)/\($0)/rclone") }) else {
-            throw EngineError(message: "The download could not be unpacked.")
+            throw EngineError(message: tr("The download could not be unpacked."))
         }
         let home = (own as NSString).deletingLastPathComponent
         try fm.createDirectory(atPath: home, withIntermediateDirectories: true)
@@ -84,14 +84,14 @@ enum Servers {
         if s == errSecSuccess, let d = found as? Data { return String(decoding: d, as: UTF8.self) }
         guard s == errSecItemNotFound else { throw refused(s) }
         var random = [UInt8](repeating: 0, count: 32)
-        guard SecRandomCopyBytes(kSecRandomDefault, random.count, &random) == errSecSuccess else { throw EngineError(message: "No secure random number is available.") }
+        guard SecRandomCopyBytes(kSecRandomDefault, random.count, &random) == errSecSuccess else { throw EngineError(message: tr("No secure random number is available.")) }
         let new = Data(random).base64EncodedString()
         let a = SecItemAdd(item.merging([kSecValueData as String: Data(new.utf8), kSecAttrLabel as String: "Bifold server connections"]) { a, _ in a } as CFDictionary, nil)
         guard a == errSecSuccess else { throw refused(a) }
         return new
     }
     private static func refused(_ s: OSStatus) -> EngineError {
-        EngineError(kind: "permission_denied", message: "Bifold needs its entry in your keychain to open your connections. \(SecCopyErrorMessageString(s, nil) as String? ?? "")")
+        EngineError(kind: "permission_denied", message: tr("Bifold needs its entry in your keychain to open your connections. {}", SecCopyErrorMessageString(s, nil) as String? ?? ""))
     }
 
     /// Cloud folders that their own apps keep on this Mac. They need no connection.
@@ -117,31 +117,31 @@ struct Service {
 
     static let all = [
         Service(id: "sftp", title: "SFTP (SSH server)", kind: "sftp", fields: [
-            Field(key: "host", title: "Server", hint: "server.example.com"), Field(key: "port", title: "Port", value: "22"), Field(key: "user", title: "User name"),
-            Field(key: "pass", title: "Password", hint: "Empty to use a key", secret: true, optional: true),
-            Field(key: "key_file", title: "Key file", hint: "~/.ssh/id_ed25519, or empty for the SSH agent", optional: true), Field(key: "key_file_pass", title: "Key passphrase", secret: true, optional: true),
-            Field(key: "folder", title: "Start in", hint: "Your home folder; / for the whole server", optional: true),
+            Field(key: "host", title: tr("Server"), hint: "server.example.com"), Field(key: "port", title: tr("Port"), value: "22"), Field(key: "user", title: tr("User name")),
+            Field(key: "pass", title: tr("Password"), hint: tr("Empty to use a key"), secret: true, optional: true),
+            Field(key: "key_file", title: tr("Key file"), hint: tr("~/.ssh/id_ed25519, or empty for the SSH agent"), optional: true), Field(key: "key_file_pass", title: tr("Key passphrase"), secret: true, optional: true),
+            Field(key: "folder", title: tr("Start in"), hint: tr("Your home folder; / for the whole server"), optional: true),
         ]),
         Service(id: "drive", title: "Google Drive", kind: "drive", fields: [
-            Field(key: "client_id", title: "Own client ID", hint: "Optional", optional: true), Field(key: "client_secret", title: "Client secret", hint: "Optional", secret: true, optional: true),
+            Field(key: "client_id", title: tr("Own client ID"), hint: tr("Optional"), optional: true), Field(key: "client_secret", title: tr("Client secret"), hint: tr("Optional"), secret: true, optional: true),
         ], fixed: ["scope": "drive"], browser: true),
         Service(id: "onedrive", title: "OneDrive", kind: "onedrive", browser: true),
         Service(id: "dropbox", title: "Dropbox", kind: "dropbox", browser: true),
-        Service(id: "s3", title: "S3 storage", kind: "s3", fields: [
-            Field(key: "provider", title: "Provider", choices: [("AWS", "Amazon S3"), ("Cloudflare", "Cloudflare R2"), ("Wasabi", "Wasabi"), ("DigitalOcean", "DigitalOcean Spaces"), ("Minio", "MinIO"), ("Other", "Other")]),
-            Field(key: "endpoint", title: "Endpoint", hint: "Empty for Amazon", optional: true), Field(key: "region", title: "Region", hint: "eu-west-1", optional: true),
-            Field(key: "access_key_id", title: "Access key ID"), Field(key: "secret_access_key", title: "Secret access key", secret: true),
-            Field(key: "folder", title: "Bucket", hint: "Empty to list all buckets", optional: true),
+        Service(id: "s3", title: tr("S3 storage"), kind: "s3", fields: [
+            Field(key: "provider", title: tr("Provider"), choices: [("AWS", "Amazon S3"), ("Cloudflare", "Cloudflare R2"), ("Wasabi", "Wasabi"), ("DigitalOcean", "DigitalOcean Spaces"), ("Minio", "MinIO"), (tr("Other"), tr("Other"))]),
+            Field(key: "endpoint", title: tr("Endpoint"), hint: tr("Empty for Amazon"), optional: true), Field(key: "region", title: tr("Region"), hint: "eu-west-1", optional: true),
+            Field(key: "access_key_id", title: tr("Access key ID")), Field(key: "secret_access_key", title: tr("Secret access key"), secret: true),
+            Field(key: "folder", title: tr("Bucket"), hint: tr("Empty to list all buckets"), optional: true),
         ], fixed: ["directory_markers": "true", "no_check_bucket": "true"]),
-        Service(id: "webdav", title: "WebDAV and Nextcloud", kind: "webdav", fields: [
-            Field(key: "url", title: "Address", hint: "https://cloud.example.com/remote.php/dav/files/name"),
-            Field(key: "vendor", title: "Server type", choices: [("nextcloud", "Nextcloud"), ("owncloud", "ownCloud"), ("other", "Other")]),
-            Field(key: "user", title: "User name"), Field(key: "pass", title: "Password", secret: true),
+        Service(id: "webdav", title: tr("WebDAV and Nextcloud"), kind: "webdav", fields: [
+            Field(key: "url", title: tr("Address"), hint: "https://cloud.example.com/remote.php/dav/files/name"),
+            Field(key: "vendor", title: tr("Server type"), choices: [("nextcloud", "Nextcloud"), ("owncloud", "ownCloud"), ("other", tr("Other"))]),
+            Field(key: "user", title: tr("User name")), Field(key: "pass", title: tr("Password"), secret: true),
         ]),
         Service(id: "ftp", title: "FTP", kind: "ftp", fields: [
-            Field(key: "host", title: "Server", hint: "ftp.example.com"), Field(key: "port", title: "Port", value: "21"), Field(key: "user", title: "User name"), Field(key: "pass", title: "Password", secret: true),
-            Field(key: "explicit_tls", title: "Encryption", choices: [("true", "Required (TLS)"), ("false", "None – password is sent readable")]),
-            Field(key: "folder", title: "Start in", optional: true),
+            Field(key: "host", title: tr("Server"), hint: "ftp.example.com"), Field(key: "port", title: tr("Port"), value: "21"), Field(key: "user", title: tr("User name")), Field(key: "pass", title: tr("Password"), secret: true),
+            Field(key: "explicit_tls", title: tr("Encryption"), choices: [("true", tr("Required (TLS)")), ("false", tr("None – password is sent readable"))]),
+            Field(key: "folder", title: tr("Start in"), optional: true),
         ]),
     ]
 }
@@ -150,7 +150,7 @@ struct Service {
 @MainActor
 final class ConnectSheet: NSObject {
     private let main: MainWindow
-    private let kind: NSPopUpButton, name = field("", "How it is called in Bifold")
+    private let kind: NSPopUpButton, name = field("", tr("How it is called in Bifold"))
     private let box = NSView()
     private(set) var inputs: [String: NSControl] = [:]
     private(set) static var current: ConnectSheet?
@@ -162,25 +162,25 @@ final class ConnectSheet: NSObject {
                 switch r {
                 case .success: ConnectSheet(m, service, values).present()
                 case .failure(let e as EngineError) where e.kind == Servers.notSetUp: offerSetup(m) { show(m, service, values: values) }
-                case .failure(let e): Sheet.error(on: m.window, "Connections are not available", e)
+                case .failure(let e): Sheet.error(on: m.window, tr("Connections are not available"), e)
                 }
             } }
         }
     }
     private static func offerSetup(_ m: MainWindow, _ then: @escaping () -> Void) {
-        Sheet.show(on: m.window, "Set up connections to servers?", "Bifold connects with rclone \(Servers.version), a free, open source program. It is downloaded once from rclone.org (33 MB) and checked before use. Bifold downloads nothing else.",
-                   buttons: ["Download", "Cancel"], symbol: "network") { b in
+        Sheet.show(on: m.window, tr("Set up connections to servers?"), tr("Bifold connects with rclone {}, a free, open source program. It is downloaded once from rclone.org (33 MB) and checked before use. Bifold downloads nothing else.", Servers.version),
+                   buttons: [tr("Download"), tr("Cancel")], symbol: "network") { b in
             guard b == 0 else { return }
             let bar = NSProgressIndicator()
             bar.isIndeterminate = true
             bar.startAnimation(nil)
             var task: URLSessionTask?
-            Sheet.show(on: m.window, "Downloading rclone…", content: bar, buttons: ["Cancel"], symbol: "arrow.down.circle") { _ in task?.cancel() }
+            Sheet.show(on: m.window, tr("Downloading rclone…"), content: bar, buttons: [tr("Cancel")], symbol: "arrow.down.circle") { _ in task?.cancel() }
             let sheet = Sheet.current
             task = Servers.install { e in
                 task = nil
                 if Sheet.current === sheet { sheet?.end(0) }
-                if let e { if e.kind != "cancelled" { Sheet.error(on: m.window, "Connections could not be set up", e) } } else { then() }
+                if let e { if e.kind != "cancelled" { Sheet.error(on: m.window, tr("Connections could not be set up"), e) } } else { then() }
             }
         }
     }
@@ -208,7 +208,7 @@ final class ConnectSheet: NSObject {
     private func rebuild() {
         box.subviews.forEach { $0.removeFromSuperview() }
         inputs = [:]
-        var rows: [(String, NSView)] = [("Service:", kind), ("Name:", name)]
+        var rows: [(String, NSView)] = [(tr("Service:"), kind), (tr("Name:"), name)]
         for f in service.fields {
             let v: NSControl
             if !f.choices.isEmpty { v = popup(f.choices, f.choices[0].0) } else if f.secret { v = NSSecureTextField(string: "") } else { v = field(f.value, f.hint) }
@@ -218,9 +218,9 @@ final class ConnectSheet: NSObject {
         }
         var all: [NSView] = [form(rows)]
         let note: String? = switch service.id {
-        case "drive": "Your browser opens to sign in at Google. Without a client ID of your own, access goes through one that all rclone users share. Google has announced that it will stop working, and it can be slow."
-        case "onedrive", "dropbox": "Your browser opens to sign in. Bifold never sees your password."
-        case "ftp": "FTP is old and often unprotected. Prefer SFTP where the server offers it."
+        case "drive": tr("Your browser opens to sign in at Google. Without a client ID of your own, access goes through one that all rclone users share. Google has announced that it will stop working, and it can be slow.")
+        case "onedrive", "dropbox": tr("Your browser opens to sign in. Bifold never sees your password.")
+        case "ftp": tr("FTP is old and often unprotected. Prefer SFTP where the server offers it.")
         default: nil
         }
         if let note { all.append(label(note, size: 11, color: .secondaryLabelColor, wrap: true)) }
@@ -230,13 +230,13 @@ final class ConnectSheet: NSObject {
     }
     private func present() {
         Self.current = self
-        Sheet.show(on: main.window, "Connect to Server", content: box, buttons: ["Connect", "Cancel"], width: 520, symbol: "network", focus: name) { b in
+        Sheet.show(on: main.window, tr("Connect to Server"), content: box, buttons: [tr("Connect"), tr("Cancel")], width: 520, symbol: "network", focus: name) { b in
             Self.current = nil
             if b == 0 { self.start() }
         }
     }
     private func again(_ title: String, _ message: String) {
-        Sheet.show(on: main.window, title, message, buttons: ["Go Back", "Cancel"], symbol: "exclamationmark.triangle") { if $0 == 0 { self.present() } }
+        Sheet.show(on: main.window, title, message, buttons: [tr("Go Back"), tr("Cancel")], symbol: "exclamationmark.triangle") { if $0 == 0 { self.present() } }
     }
     private func start() {
         let s = service
@@ -246,28 +246,28 @@ final class ConnectSheet: NSObject {
             if !f.secret { v = v.trimmingCharacters(in: .whitespaces) }
             if v.isEmpty {
                 if f.optional { continue }
-                return again("\(f.title) is missing", "Fill it in to connect.")
+                return again(tr("{} is missing", f.title), tr("Fill it in to connect."))
             }
             if f.key == "folder" { folder = v } else { p[f.key] = f.key == "key_file" ? (v as NSString).expandingTildeInPath : v }
         }
         var title = name.stringValue.trimmingCharacters(in: .whitespaces)
         if title.isEmpty { title = p["host"] as? String ?? s.title.components(separatedBy: " (")[0] }
         if Self.readable(p) {
-            return Sheet.show(on: main.window, "Send the password unprotected?", "The address begins with http://, so everyone on the way to the server can read your password and files. Use https:// if the server offers it.", buttons: ["Go Back", "Connect Anyway"], symbol: "lock.open") {
+            return Sheet.show(on: main.window, tr("Send the password unprotected?"), tr("The address begins with http://, so everyone on the way to the server can read your password and files. Use https:// if the server offers it."), buttons: [tr("Go Back"), tr("Connect Anyway")], symbol: "lock.open") {
                 if $0 == 0 { self.present() } else { self.connect(title, s, p, folder) }
             }
         }
         guard s.id == "sftp" else { return connect(title, s, p, folder) }
-        guard let host = p["host"] as? String, let port = Int(p["port"] as? String ?? ""), (1 ... 65535).contains(port) else { return again("The port is not valid", "It is a number, usually 22.") }
+        guard let host = p["host"] as? String, let port = Int(p["port"] as? String ?? ""), (1 ... 65535).contains(port) else { return again(tr("The port is not valid"), tr("It is a number, usually 22.")) }
         if p["pass"] == nil, p["key_file"] == nil { p["key_use_agent"] = "true" }
         _ = Job("host_key", ["host": host, "port": port]) { r in
             switch r {
-            case .failure(let e): self.again("“\(host)” did not answer", e.message)
+            case .failure(let e): self.again(tr("“{}” did not answer", host), e.message)
             case .success(let v):
                 let k = v as? JSON ?? [:]
                 (p["host_keys"], p["host_key_algorithms"]) = (k["key"], k["algorithms"])
-                Sheet.show(on: self.main.window, "Is this the right server?", "“\(host)” identifies itself with this key:\n\n\(k["fingerprint"] as? String ?? "")\n\nCompare it with what the server’s owner told you. Bifold remembers it, and refuses to connect if it ever changes.",
-                           buttons: ["Trust and Connect", "Cancel"], symbol: "key") { if $0 == 0 { self.connect(title, s, p, folder) } }
+                Sheet.show(on: self.main.window, tr("Is this the right server?"), tr("“{}” identifies itself with this key:\n\n{}\n\nCompare it with what the server’s owner told you. Bifold remembers it, and refuses to connect if it ever changes.", host, k["fingerprint"] as? String ?? ""),
+                           buttons: [tr("Trust and Connect"), tr("Cancel")], symbol: "key") { if $0 == 0 { self.connect(title, s, p, folder) } }
             }
         }
     }
@@ -277,9 +277,9 @@ final class ConnectSheet: NSObject {
         return !["localhost", "127.0.0.1", "::1", "[::1]"].contains(u.host ?? "")
     }
     private func connect(_ name: String, _ s: Service, _ p: JSON, _ folder: String) {
-        let title = s.browser ? "Waiting for you to sign in to \(s.title) in your browser" : "Connect to “\(name)”"
+        let title = s.browser ? tr("Waiting for you to sign in to {} in your browser", s.title) : tr("Connect to “{}”", name)
         OperationManager.shared.run(title, "connect", ["name": name, "kind": s.kind, "params": p, "folder": folder], window: main.window, retry: { e in
-            self.again("“\(name)” could not be connected", e.message)
+            self.again(tr("“{}” could not be connected", name), e.message)
             return true
         }) { v in
             guard let path = v as? String else { return }

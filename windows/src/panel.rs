@@ -1,5 +1,6 @@
 //! One side of the window: tabs, path, list, filter and status.
 
+use bifold_core::{i18n, t};
 use crate::app::app;
 use crate::form;
 use crate::format::{bytes, count, date};
@@ -63,7 +64,7 @@ fn icon(name: &str, dir: bool) -> i32 {
     ICONS.with_borrow_mut(|m| {
         *m.entry(key.clone()).or_insert_with(|| unsafe {
             let mut i: SHFILEINFOW = std::mem::zeroed();
-            let n = w(&if dir { "folder".into() } else { format!("x.{key}") });
+            let n = w(&if dir { t!("folder") } else { format!("x.{key}") });
             // By type only, so that a slow disk does not hold up the list.
             SHGetFileInfoW(n.as_ptr(), if dir { FILE_ATTRIBUTE_DIRECTORY } else { FILE_ATTRIBUTE_NORMAL }, &mut i, size_of::<SHFILEINFOW>() as u32, SHGFI_SYSICONINDEX | SHGFI_SMALLICON | SHGFI_USEFILEATTRIBUTES);
             i.iIcon
@@ -111,13 +112,13 @@ impl Panel {
         let status = create("STATIC", "", SS_NOPREFIX | SS_ENDELLIPSIS, 0, h, 0);
         let space = create("STATIC", "", SS_NOPREFIX | 2, 0, h, 0);
         show(filter, false);
-        send(filter, EM_SETCUEBANNER, 1, w("Show only names that contain…").as_ptr() as isize);
+        send(filter, EM_SETCUEBANNER, 1, w(i18n::tr("Show only names that contain…")).as_ptr() as isize);
         style(list, "Explorer");
         send(list, LVM_SETEXTENDEDLISTVIEWSTYLE, 0, (LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_LABELTIP) as isize);
         let mut widths = settings::with(|s| s.columns);
         widths.iter_mut().for_each(|c| *c = (*c).clamp(40, 2000));
         for (i, t) in ["Name", "Size", "Date modified"].iter().enumerate() {
-            add_column(list, i, t, widths[i], i == 1);
+            add_column(list, i, i18n::tr(t), widths[i], i == 1);
         }
         unsafe {
             let mut i: SHFILEINFOW = std::mem::zeroed();
@@ -298,7 +299,7 @@ impl Panel {
     pub fn tab_menu(&self) {
         let Some(i) = self.tab_at_cursor() else { return };
         let (locked, only) = (self.tabs.borrow()[i].locked, self.tabs.borrow().len() == 1);
-        let m = [(if locked { "Unlock Tab" } else { "Lock Tab" }.to_string(), true, false), ("Close Tab".into(), !locked && !only, false), ("New Tab".into(), true, false)];
+        let m = [(i18n::tr(if locked { "Unlock Tab" } else { "Lock Tab" }).to_string(), true, false), (t!("Close Tab"), !locked && !only, false), (t!("New Tab"), true, false)];
         match popup(app().window.get(), &m, cursor()) {
             Some(0) => self.toggle_lock(i),
             Some(1) => self.close_tab(i),
@@ -387,9 +388,9 @@ impl Panel {
         let l = self.at();
         let h = app().window.get();
         if matches!(e.kind, Kind::PasswordRequired | Kind::WrongPassword) {
-            let title = format!("“{}” needs a password", name_of(&folder(&l.path)));
+            let title = t!("“{}” needs a password", name_of(&folder(&l.path)));
             let message = if e.kind == Kind::WrongPassword { "That password is not right." } else { "" };
-            if let Some(a) = form::ask(h, &title, message, vec![form::Field::Text { label: "Password:", value: String::new(), secret: true }], &["Open", "Cancel"]) {
+            if let Some(a) = form::ask(h, &title, message, vec![form::Field::Text { label: i18n::tr("Password:"), value: String::new(), secret: true }], &["Open", "Cancel"]) {
                 PASSWORDS.with_borrow_mut(|p| p.insert(l.path, a.text(0).into()));
                 return self.load(true);
             }
@@ -413,7 +414,7 @@ impl Panel {
         }
         self.update_status();
         if !e.is_cancelled() && !matches!(e.kind, Kind::PasswordRequired | Kind::WrongPassword) {
-            form::tell(h, &format!("“{}” cannot be opened", name_of(&l)), &e.to_string());
+            form::tell(h, &t!("“{}” cannot be opened", name_of(&l)), &e.to_string());
         }
     }
     /// Notice changes made by other programs.
@@ -568,7 +569,7 @@ impl Panel {
         let t = self.listing.borrow().as_ref().map(|x| {
             let s = x.stats();
             if s.selected_files + s.selected_dirs > 0 {
-                return format!("{} selected · {}", count(s.selected_files + s.selected_dirs, "item"), bytes(s.selected_bytes));
+                return t!("{} selected · {}", count(s.selected_files + s.selected_dirs, "item"), bytes(s.selected_bytes));
             }
             let mut p = vec![];
             if s.dirs > 0 {
@@ -577,13 +578,13 @@ impl Panel {
             p.push(count(s.files, "file"));
             p.push(bytes(s.bytes));
             if s.hidden_by_filter > 0 {
-                p.push(format!("{} hidden by the filter", s.hidden_by_filter));
+                p.push(t!("{} hidden by the filter", s.hidden_by_filter));
             }
             p.join(" · ")
         });
         set_text(self.status, &t.unwrap_or_default());
         let free = if l.inner.is_none() { platform::free_space(&l.path) } else { None };
-        set_text(self.space, &free.map(|f| format!("{} free", bytes(f))).unwrap_or_default());
+        set_text(self.space, &free.map(|f| t!("{} free", bytes(f))).unwrap_or_default());
     }
     // ------------------------------------------------------------ messages
 
@@ -678,10 +679,10 @@ impl Panel {
         }
         add(String::new(), None);
         let home = crate::app::home();
-        add("Home".into(), Some(home.clone()));
+        add(t!("Home"), Some(home.clone()));
         for n in ["Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos"] {
             if home.join(n).is_dir() {
-                add(n.into(), Some(home.join(n)));
+                add(i18n::tr(n).into(), Some(home.join(n)));
             }
         }
         if let Some(o) = std::env::var_os("OneDrive").map(PathBuf::from).filter(|p| p.is_dir()) {

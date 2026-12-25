@@ -1,5 +1,7 @@
 //! Windows with results: search, duplicates, rename, compare, space, checksums.
 
+use bifold_core::i18n::tr;
+use bifold_core::t;
 use crate::app::{app, finished, home, set_clipboard, shell};
 use crate::command::ALL;
 use crate::form::{self, Answer, check, choice, confirm, tell, text};
@@ -50,6 +52,7 @@ impl Handler for Shell {
 impl ListWindow {
     /// Columns: title, width, right-aligned.
     fn new(title: &str, columns: &[(&str, i32, bool)], buttons: Vec<(&str, Act)>, open_row: Act) -> Rc<ListWindow> {
+        let title = tr(title);
         let slot = Rc::new(RefCell::new(None));
         let wide = columns.iter().map(|c| c.1).sum::<i32>() + 70;
         let h = open(Rc::new(Shell(slot.clone())), title, WS_OVERLAPPEDWINDOW, WS_EX_CONTROLPARENT, app().window.get(), (wide.clamp(560, 1100), 520));
@@ -57,10 +60,10 @@ impl ListWindow {
         style(list, "Explorer");
         send(list, LVM_SETEXTENDEDLISTVIEWSTYLE, 0, (LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER) as isize);
         for (i, c) in columns.iter().enumerate() {
-            add_column(list, i, c.0, c.1, c.2);
+            add_column(list, i, tr(c.0), c.1, c.2);
         }
         let status = create("STATIC", "", SS_NOPREFIX | SS_ENDELLIPSIS, 0, h, 0);
-        let buttons = buttons.into_iter().enumerate().map(|(i, (t, a))| (create("BUTTON", t, WS_TABSTOP, 0, h, 100 + i), a)).collect();
+        let buttons = buttons.into_iter().enumerate().map(|(i, (t, a))| (create("BUTTON", tr(t), WS_TABSTOP, 0, h, 100 + i), a)).collect();
         let x = Rc::new(ListWindow { window: Cell::new(h), list: Cell::new(list), status: Cell::new(status), rows: RefCell::default(), bars: Cell::new(None), buttons, open: open_row, job: RefCell::default(), me: RefCell::default() });
         x.me.replace(Rc::downgrade(&x));
         slot.replace(Some(x.clone()));
@@ -99,7 +102,7 @@ impl ListWindow {
         send(self.list.get(), LVM_SETITEMCOUNT, self.rows.borrow().len(), LVSICF_NOSCROLL as isize);
     }
     pub fn note(&self, s: &str) {
-        set_text(self.status.get(), s);
+        set_text(self.status.get(), tr(s));
     }
     fn selected(&self) -> Vec<usize> {
         let mut v = vec![];
@@ -264,14 +267,14 @@ pub fn find(root: PathBuf) {
             let p = Path::new(&h.path);
             let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
             let up = p.parent().unwrap_or(p).display().to_string();
-            let line = h.inner.map(|i| format!("in the archive: {i}")).or_else(|| h.snippet.map(|s| format!("{}: {}", h.line.unwrap_or(0), s.trim())));
+            let line = h.inner.map(|i| t!("in the archive: {}", i)).or_else(|| h.snippet.map(|s| format!("{}: {}", h.line.unwrap_or(0), s.trim())));
             vec![name, up, if h.is_dir { String::new() } else { bytes(h.size) }, date(h.mtime), line.unwrap_or_default()]
         }).collect());
     });
     x.work(Some(items), move |c| bifold_core::search::search(c, &q), |x, s| {
-        let mut t = format!("{} found, {} looked at", count(s.hits, "item"), s.scanned);
+        let mut t = t!("{} found, {} looked at", count(s.hits, "item"), s.scanned);
         if s.unreadable > 0 {
-            t += &format!(", {} could not be read", s.unreadable);
+            t += &t!(", {} could not be read", s.unreadable);
         }
         x.note(&t);
     });
@@ -291,7 +294,7 @@ pub fn duplicates(root: PathBuf) {
             return tell(h, "Keep at least one copy", "All copies of a file are selected. Leave out the one you want to keep.");
         }
         let paths: Vec<_> = sel.iter().map(|i| row_path(x, *i)).collect();
-        if confirm(h, &format!("Move {} to the Recycle Bin?", count(paths.len() as u64, "file")), "At least one copy of each file stays.", "Move to Recycle Bin") {
+        if confirm(h, &t!("Move {} to the Recycle Bin?", count(paths.len() as u64, "file")), "At least one copy of each file stays.", "Move to Recycle Bin") {
             let (x, s) = (x.clone(), s.clone());
             app().job("Recycle duplicates", move |c| ops::delete(c, &paths, false, &Options::default()), move |r| {
                 let keep: Vec<bool> = (0..x.rows.borrow().len()).map(|i| row_path(&x, i).exists()).collect();
@@ -304,7 +307,7 @@ pub fn duplicates(root: PathBuf) {
             });
         }
     });
-    let x = ListWindow::new(&format!("Duplicates in “{}”", name_of(&folder(&root))), &[("Name", 240, false), ("Folder", 420, false), ("Size", 90, true), ("Group", 60, true)], vec![("Move to Recycle Bin…", recycle), ("Go to File", reveal_row())], reveal_row());
+    let x = ListWindow::new(&t!("Duplicates in “{}”", name_of(&folder(&root))), &[("Name", 240, false), ("Folder", 420, false), ("Size", 90, true), ("Group", 60, true)], vec![("Move to Recycle Bin…", recycle), ("Go to File", reveal_row())], reveal_row());
     let hidden = settings::with(|s| s.show_hidden);
     x.work(None, move |c| core::duplicates(c, &[root], 1, hidden), move |x, v| {
         let waste: u64 = v.iter().map(|d| d.size * (d.paths.len() as u64 - 1)).sum();
@@ -317,7 +320,7 @@ pub fn duplicates(root: PathBuf) {
             }
         }
         x.set(rows);
-        x.note(&if v.is_empty() { "There are no duplicates.".into() } else { format!("{} of identical files. {} could be freed.", count(v.len() as u64, "group"), bytes(waste)) });
+        x.note(&if v.is_empty() { t!("There are no duplicates.") } else { t!("{} of identical files. {} could be freed.", count(v.len() as u64, "group"), bytes(waste)) });
     });
 }
 
@@ -340,7 +343,7 @@ pub fn usage(root: PathBuf) {
         }
         x.set(v);
         x.select(0);
-        x.note(&format!("{}: {} in {}{}", path(all, &f.1).display(), bytes(u.size), count(u.files, "file"), if u.unreadable > 0 { format!(". {} could not be read", count(u.unreadable, "folder")) } else { String::new() }));
+        x.note(&format!("{}: {} in {}{}", path(all, &f.1).display(), bytes(u.size), count(u.files, "file"), if u.unreadable > 0 { t!(". {} could not be read", count(u.unreadable, "folder")) } else { String::new() }));
     }
     fn path(all: &Usage, way: &[usize]) -> PathBuf {
         let (mut p, mut u) = (PathBuf::from(&all.name), all);
@@ -374,7 +377,7 @@ pub fn usage(root: PathBuf) {
         };
         reveal(&p);
     });
-    let x = ListWindow::new(&format!("Space used by “{}”", name_of(&folder(&root))), &[("Name", 300, false), ("Size", 90, true), ("Share", 230, false), ("Files", 80, true)], vec![("Enclosing Folder", up), ("Go to Item", go)], enter);
+    let x = ListWindow::new(&t!("Space used by “{}”", name_of(&folder(&root))), &[("Name", 300, false), ("Size", 90, true), ("Share", 230, false), ("Files", 80, true)], vec![("Enclosing Folder", up), ("Go to Item", go)], enter);
     x.bars.set(Some(2));
     x.work(None, move |c| bifold_core::usage::usage(c, &root), move |x, u| {
         d.replace((Some(u), vec![]));
@@ -385,7 +388,7 @@ pub fn usage(root: PathBuf) {
 // ---------------------------------------------------------------- compare
 
 pub fn compare(left: PathBuf, right: PathBuf) {
-    let message = format!("Left:  {}\r\nRight:  {}\r\n\r\nNothing changes until you have seen the list.", left.display(), right.display());
+    let message = t!("Left:  {}\nRight:  {}\n\nNothing changes until you have seen the list.", left.display(), right.display());
     let f = vec![
         choice("Afterwards:", &["Newer files go both ways", "Right is identical to left", "Left is identical to right", "Right has everything from left", "Left has everything from right"], 0),
         check("Include subfolders", true), check("Compare content, not only size and date", false), check("Include hidden files", false),
@@ -395,14 +398,14 @@ pub fn compare(left: PathBuf, right: PathBuf) {
     let o = CompareOptions { recursive: a.on(1), content: a.on(2), include_hidden: a.on(3), ..CompareOptions::default() };
     let steps: Rc<RefCell<Vec<Step>>> = Rc::default();
     fn rows(v: &[Step]) -> Vec<Vec<String>> {
-        let side = |s: &Option<cmp::Side>| s.as_ref().map(|s| if s.is_dir { "folder".into() } else { format!("{}, {}", bytes(s.size), date(s.mtime)) }).unwrap_or_default();
+        let side = |s: &Option<cmp::Side>| s.as_ref().map(|s| if s.is_dir { t!("folder") } else { format!("{}, {}", bytes(s.size), date(s.mtime)) }).unwrap_or_default();
         v.iter().map(|s| {
             let c = match s.change {
                 Change::None => "–",
-                Change::CopyRight => "→ copy",
-                Change::CopyLeft => "← copy",
-                Change::DeleteLeft => "delete left",
-                Change::DeleteRight => "delete right",
+                Change::CopyRight => tr("→ copy"),
+                Change::CopyLeft => tr("← copy"),
+                Change::DeleteLeft => tr("delete left"),
+                Change::DeleteRight => tr("delete right"),
             };
             vec![s.pair.rel.replace('/', "\\"), side(&s.pair.left), c.into(), side(&s.pair.right)]
         }).collect()
@@ -422,7 +425,7 @@ pub fn compare(left: PathBuf, right: PathBuf) {
         if v.is_empty() {
             return tell(h, "There is nothing to do", "The folders match, or every item is skipped.");
         }
-        let m = format!("{} will be copied, replacing older versions.\r\n{} will go to the Recycle Bin.", count(copies, "item"), count(deletes, "item"));
+        let m = t!("{} will be copied, replacing older versions.\n{} will go to the Recycle Bin.", count(copies, "item"), count(deletes, "item"));
         if confirm(h, "Synchronise the folders?", &m, "Synchronise") {
             let (l, r, x) = (l.clone(), r.clone(), x.clone());
             app().job("Synchronise", move |c| cmp::synchronise(c, &l, &r, &v, false), move |r| {
@@ -436,7 +439,7 @@ pub fn compare(left: PathBuf, right: PathBuf) {
         let total = v.len() as u64;
         let list: Vec<_> = v.into_iter().filter(|p| p.state != State::Same).map(|p| Step { change: cmp::propose(p.state, direction), pair: p }).collect();
         x.set(rows(&list));
-        x.note(&format!("{} compared, {} differ", count(total, "item"), list.len()));
+        x.note(&t!("{} compared, {} differ", count(total, "item"), list.len()));
         u.replace(list);
     });
 }
@@ -457,7 +460,7 @@ pub fn batch_rename(paths: Vec<PathBuf>, r: RenameRule) {
         choice("Letters:", &["Keep", "lower case", "UPPER CASE", "Title Case"], r.case as usize), text("Counter starts at:", r.start.to_string()), text("Step:", r.step.to_string()), text("Digits:", r.digits.to_string()),
     ];
     let help = "[N] name, [N1-5] part of it, [E] extension, [C] counter, [P] folder, [Y] [M] [D] [h] [m] [s] date and time of change.";
-    let Some(a) = form::ask(app().window.get(), &format!("Rename {}", count(paths.len() as u64, "item")), help, f, &["Preview", "Cancel"]) else { return };
+    let Some(a) = form::ask(app().window.get(), &t!("Rename {}", count(paths.len() as u64, "item")), help, f, &["Preview", "Cancel"]) else { return };
     let values = |a: &Answer| (0..9).map(|i| a.text(i).to_string()).collect::<Vec<_>>();
     let r = rule(&values(&a));
     let v = match core::preview_rename(&paths, &r) {
@@ -479,7 +482,7 @@ pub fn batch_rename(paths: Vec<PathBuf>, r: RenameRule) {
     });
     let x = ListWindow::new("Rename Preview", &[("Old name", 300, false), ("New name", 300, false), ("Problem", 200, false)], vec![("Change Rule…", again), ("Rename", go)], nothing());
     x.set(v.into_iter().map(|r| vec![r.old, r.new, r.error.unwrap_or_default()]).collect());
-    x.note(&if bad > 0 { format!("{} cannot be renamed like this.", count(bad as u64, "item")) } else { "Nothing has been renamed yet.".into() });
+    x.note(&if bad > 0 { t!("{} cannot be renamed like this.", count(bad as u64, "item")) } else { t!("Nothing has been renamed yet.") });
     enable(x.buttons[1].0, bad == 0);
 }
 
@@ -492,7 +495,7 @@ fn sum_rows(v: Vec<core::Sum>) -> Vec<Vec<String>> {
     v.into_iter().map(|s| {
         let p = Path::new(&s.path);
         let result = s.error.unwrap_or_else(|| match s.ok {
-            Some(true) => "matches".into(),
+            Some(true) => t!("matches"),
             Some(false) => "DIFFERENT".into(),
             None => String::new(),
         });
@@ -525,17 +528,17 @@ pub fn checksums(paths: Vec<PathBuf>) {
         }
         app().refresh();
     });
-    let x = sums(&format!("{} checksums", kinds[a.at(0)].0), vec![("Copy", copy), ("Save…", save)]);
+    let x = sums(&t!("{} checksums", kinds[a.at(0)].0), vec![("Copy", copy), ("Save…", save)]);
     x.work(None, move |c| core::checksums(c, &paths, algorithm), |x, v| {
         x.note(&count(v.len() as u64, "file"));
         x.set(sum_rows(v));
     });
 }
 pub fn verify(list: PathBuf) {
-    let x = sums(&format!("Verify “{}”", name_of(&folder(&list))), vec![]);
+    let x = sums(&t!("Verify “{}”", name_of(&folder(&list))), vec![]);
     x.work(None, move |c| core::verify(c, &list), |x, v| {
         let bad = v.iter().filter(|s| s.ok != Some(true)).count();
-        x.note(&if bad == 0 { format!("All {} match.", count(v.len() as u64, "file")) } else { format!("{bad} of {} do not match or are missing.", count(v.len() as u64, "file")) });
+        x.note(&if bad == 0 { t!("All {} match.", count(v.len() as u64, "file")) } else { t!("{} of {} do not match or are missing.", bad, count(v.len() as u64, "file")) });
         x.set(sum_rows(v));
     });
 }

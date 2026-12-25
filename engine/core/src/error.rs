@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use crate::t;
 use std::{fmt, io, path::Path};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -13,6 +14,8 @@ pub enum Kind {
     Unsupported,
     /// Refused because carrying on could harm the user's data or system.
     Unsafe,
+    /// An archive that unpacks to far more than its size; allowed when asked for.
+    Expands,
     Corrupt,
     NoSpace,
     Invalid,
@@ -32,7 +35,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 impl Error {
     pub fn new(kind: Kind, message: impl Into<String>) -> Self {
-        Self { kind, message: message.into(), path: None }
+        Self { kind, message: crate::i18n::tr(&message.into()).into(), path: None }
     }
     pub fn invalid(message: impl Into<String>) -> Self {
         Self::new(Kind::Invalid, message)
@@ -66,15 +69,15 @@ impl From<io::Error> for Error {
             return inner.clone();
         }
         let (kind, message) = match e.kind() {
-            io::ErrorKind::NotFound => (Kind::NotFound, "The item no longer exists".into()),
-            io::ErrorKind::PermissionDenied => (Kind::PermissionDenied, "Permission denied".into()),
-            io::ErrorKind::AlreadyExists => (Kind::AlreadyExists, "An item with this name already exists".into()),
-            io::ErrorKind::StorageFull => (Kind::NoSpace, "There is not enough free space".into()),
-            io::ErrorKind::ReadOnlyFilesystem => (Kind::PermissionDenied, "The volume is read-only".into()),
-            io::ErrorKind::FileTooLarge => (Kind::NoSpace, "The file is too large for the destination file system".into()),
-            io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => (Kind::Corrupt, format!("The data is damaged: {e}")),
+            io::ErrorKind::NotFound => (Kind::NotFound, t!("The item no longer exists")),
+            io::ErrorKind::PermissionDenied => (Kind::PermissionDenied, t!("Permission denied")),
+            io::ErrorKind::AlreadyExists => (Kind::AlreadyExists, t!("An item with this name already exists")),
+            io::ErrorKind::StorageFull => (Kind::NoSpace, t!("There is not enough free space")),
+            io::ErrorKind::ReadOnlyFilesystem => (Kind::PermissionDenied, t!("The volume is read-only")),
+            io::ErrorKind::FileTooLarge => (Kind::NoSpace, t!("The file is too large for the destination file system")),
+            io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => (Kind::Corrupt, t!("The data is damaged: {}", e)),
             // Sharing and lock violations
-            _ if cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33)) => (Kind::Io, "Another program is using this file".into()),
+            _ if cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33)) => (Kind::Io, t!("Another program is using this file")),
             _ => (Kind::Io, e.to_string()),
         };
         Self::new(kind, message)
@@ -87,7 +90,7 @@ impl From<Error> for io::Error {
 }
 impl From<regex::Error> for Error {
     fn from(e: regex::Error) -> Self {
-        Self::invalid(format!("Invalid regular expression: {e}"))
+        Self::invalid(t!("Invalid regular expression: {}", e))
     }
 }
 

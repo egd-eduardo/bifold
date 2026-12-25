@@ -15,7 +15,7 @@ final class TabBar: NSView {
         b.symbolConfiguration = .init(pointSize: 11, weight: .medium)
         b.contentTintColor = .secondaryLabelColor
         b.refusesFirstResponder = true
-        b.setAccessibilityLabel("New tab")
+        b.setAccessibilityLabel(tr("New tab"))
         b.widthAnchor.constraint(equalToConstant: 24).isActive = true
         return b
     }()
@@ -59,17 +59,17 @@ final class TabItem: NSView {
         x.refusesFirstResponder = true
         x.symbolConfiguration = .init(pointSize: t.locked ? 10 : 8, weight: .bold)
         x.contentTintColor = t.locked ? .systemOrange : .secondaryLabelColor
-        x.toolTip = t.locked ? "Unlock this tab" : "Close this tab"
-        x.setAccessibilityLabel(t.locked ? "Unlock \(name)" : "Close \(name)")
+        x.toolTip = t.locked ? tr("Unlock this tab") : tr("Close this tab")
+        x.setAccessibilityLabel(t.locked ? tr("Unlock {}", name) : tr("Close {}", name))
         x.isHidden = only && !t.locked
         let l = label(name, size: 12, weight: on ? .medium : .regular, color: on ? .labelColor : .secondaryLabelColor)
         l.alignment = .center
         l.setContentHuggingPriority(.init(1), for: .horizontal)
         fill(stack([x, l], spacing: 4), .init(top: 2, left: 8, bottom: 2, right: 10))
-        toolTip = t.location.display + (t.locked ? "\nLocked: other folders open in a new tab" : "\nRight-click to lock this tab")
+        toolTip = t.location.display + "\n" + (t.locked ? tr("Locked: other folders open in a new tab") : tr("Right-click to lock this tab"))
         setAccessibilityElement(true)
         setAccessibilityRole(.radioButton)
-        setAccessibilityLabel(name + (t.locked ? ", locked" : ""))
+        setAccessibilityLabel(name + (t.locked ? ", " + "locked" : ""))
         setAccessibilityValue(on)
     }
     required init?(coder: NSCoder) { nil }
@@ -83,8 +83,8 @@ final class TabItem: NSView {
     func menu() -> NSMenu {
         let m = NSMenu()
         m.autoenablesItems = false
-        m.addItem(ActionItem(locked ? "Unlock Tab" : "Lock Tab") { [weak self] in self?.lock() })
-        let c = ActionItem("Close Tab") { [weak self] in self?.close() }
+        m.addItem(ActionItem(locked ? tr("Unlock Tab") : tr("Lock Tab")) { [weak self] in self?.lock() })
+        let c = ActionItem(tr("Close Tab")) { [weak self] in self?.close() }
         c.isEnabled = !locked && !only
         m.addItem(c)
         return m
@@ -111,13 +111,13 @@ final class PathBar: NSView, NSTextFieldDelegate {
     init() {
         super.init(frame: .zero)
         places.isBordered = false
-        places.toolTip = "Volumes and favourites"
-        places.setAccessibilityLabel("Volumes and favourites")
+        places.toolTip = tr("Volumes and favourites")
+        places.setAccessibilityLabel(tr("Volumes and favourites"))
         let pen = ActionButton("", symbol: "character.cursor.ibeam") { [weak self] in self?.beginEditing() }
         pen.isBordered = false
         pen.contentTintColor = .tertiaryLabelColor
-        pen.toolTip = "Type a path (⌘L)"
-        pen.setAccessibilityLabel("Type a path")
+        pen.toolTip = tr("Type a path (⌘L)")
+        pen.setAccessibilityLabel(tr("Type a path"))
         edit.isHidden = true
         edit.delegate = self
         edit.focusRingType = .none
@@ -162,7 +162,7 @@ final class PathBar: NSView, NSTextFieldDelegate {
         var shown: [NSView] = []
         for (i, l) in chain.enumerated().reversed() {
             let last = i == chain.count - 1
-            let b = ActionButton(l.path == NSHomeDirectory() && !l.isArchive ? "Home" : l.name) { [weak self] in self?.go(l) }
+            let b = ActionButton(l.path == NSHomeDirectory() && !l.isArchive ? tr("Home") : l.name) { [weak self] in self?.go(l) }
             b.isBordered = false
             b.font = .systemFont(ofSize: 12, weight: last ? .semibold : .regular)
             b.contentTintColor = last ? .labelColor : .secondaryLabelColor
@@ -227,7 +227,7 @@ final class PathBar: NSView, NSTextFieldDelegate {
 final class FunctionBar: NSView {
     init(_ run: @escaping (Command) -> Void) {
         super.init(frame: .zero)
-        let items: [(Command, String)] = [(.view, "View"), (.edit, "Edit"), (.copy, "Copy"), (.move, "Move"), (.makeDir, "New Folder"), (.trash, "Trash")]
+        let items: [(Command, String)] = [(.view, tr("View")), (.edit, tr("Edit")), (.copy, tr("Copy")), (.move, tr("Move")), (.makeDir, tr("New Folder")), (.trash, tr("Trash"))]
         let row = stack([], spacing: 6)
         row.distribution = .fillEqually
         for (c, t) in items {
@@ -237,7 +237,7 @@ final class FunctionBar: NSView {
             s.append(.init(string: t, attributes: [.foregroundColor: NSColor.labelColor, .font: NSFont.systemFont(ofSize: 12)]))
             b.attributedTitle = s
             b.bezelStyle = .texturedRounded
-            b.toolTip = c.shortcuts.map(\.display).joined(separator: " or ")
+            b.toolTip = c.shortcuts.map(\.display).joined(separator: " / ")
             b.setAccessibilityLabel(t)
             b.refusesFirstResponder = true
             row.addArrangedSubview(b)

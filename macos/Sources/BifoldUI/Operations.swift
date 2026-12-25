@@ -64,10 +64,10 @@ final class OperationManager {
             let d = v as? JSON
             o.errors = (d?["errors"] as? [Any] ?? []).map(EngineError.init)
             let skipped = (d?["skipped"] as? Int ?? 0) + o.errors.count
-            o.outcome = skipped == 0 ? "Completed" : "Completed, \(count(skipped, "item")) skipped"
-        case .failure(let e) where e.kind == "cancelled": o.outcome = "Cancelled"
+            o.outcome = skipped == 0 ? tr("Completed") : tr("Completed, {} skipped", count(skipped, "item"))
+        case .failure(let e) where e.kind == "cancelled": o.outcome = tr("Cancelled")
         case .failure(let e):
-            o.outcome = "Failed"
+            o.outcome = tr("Failed")
             o.errors = [e]
             if retry?(e) == true { return }
         }
@@ -76,24 +76,24 @@ final class OperationManager {
         historyChanged()
         then(value)
         if case .failure(let e) = r, e.kind != "cancelled" {
-            Sheet.error(on: window, "\(o.title) did not finish", e)
+            Sheet.error(on: window, tr("{} did not finish", o.title), e)
         } else if !o.errors.isEmpty {
             let list = o.errors.prefix(8).map { "• \($0.path.map { ($0 as NSString).lastPathComponent + ": " } ?? "")\($0.message)" }
-            Sheet.show(on: window, "\(count(o.errors.count, "item")) could not be processed",
-                       list.joined(separator: "\n") + (o.errors.count > 8 ? "\n…and more in Operation History" : ""), buttons: ["OK"], symbol: "exclamationmark.triangle") { _ in }
+            Sheet.show(on: window, tr("{} could not be processed", count(o.errors.count, "item")),
+                       list.joined(separator: "\n") + (o.errors.count > 8 ? "\n" + tr("…and more in Operation History") : ""), buttons: ["OK"], symbol: "exclamationmark.triangle") { _ in }
         }
     }
 
     static func warnOfSpace(needed: Int64, free: Int64, on window: NSWindow, _ answer: @escaping (String) -> Void) {
-        Sheet.show(on: window, "There may not be enough space", "This needs \(bytes(needed)), but only \(bytes(free)) is free at the destination. Free up \(bytes(needed - free)) or more and check again. If you continue, items that do not fit are not copied, and their originals stay where they are.",
-                   buttons: ["Check Again", "Continue Anyway", "Cancel"], symbol: "externaldrive.badge.exclamationmark") { answer(["retry", "replace", "cancel"][$0]) }
+        Sheet.show(on: window, tr("There may not be enough space"), tr("This needs {}, but only {} is free at the destination. Free up {} or more and check again. If you continue, items that do not fit are not copied, and their originals stay where they are.", bytes(needed), bytes(free), bytes(needed - free)),
+                   buttons: [tr("Check Again"), tr("Continue Anyway"), tr("Cancel")], symbol: "externaldrive.badge.exclamationmark") { answer(["retry", "replace", "cancel"][$0]) }
     }
 
     private func askNext(_ window: NSWindow) {
         guard !asking, let (o, q) = questions.first else { return }
         questions.removeFirst()
         asking = true
-        let all = check("Do the same for all remaining \(q.isConflict ? "conflicts" : "errors")")
+        let all = check(q.isConflict ? tr("Do the same for all remaining conflicts") : tr("Do the same for all remaining errors"))
         let answer: (String) -> Void = { a in
             o.job?.answer(a, all: all.on)
             self.asking = false
@@ -108,21 +108,21 @@ final class OperationManager {
                 img.widthAnchor.constraint(equalToConstant: 36).isActive = true
                 img.heightAnchor.constraint(equalToConstant: 36).isActive = true
                 return stack([img, stack([
-                    label(t + (newer ? " · newer" : ""), size: 12, weight: .semibold),
+                    label(t + (newer ? " · " + "newer" : ""), size: 12, weight: .semibold),
                     label("\(bytes(size)) · \(date(time))", size: 12, color: .secondaryLabelColor),
                     label((path as NSString).deletingLastPathComponent, size: 11, color: .tertiaryLabelColor),
                 ], .vertical, spacing: 2)], spacing: 12)
             }
             let body = stack([
-                card("Existing item", q.target, q.targetSize, q.targetTime, newer: q.targetTime > q.sourceTime),
-                card("New item", q.source, q.sourceSize, q.sourceTime, newer: q.sourceTime > q.targetTime), all,
+                card(tr("Existing item"), q.target, q.targetSize, q.targetTime, newer: q.targetTime > q.sourceTime),
+                card(tr("New item"), q.source, q.sourceSize, q.sourceTime, newer: q.sourceTime > q.targetTime), all,
             ], .vertical, spacing: 12)
-            let choices: [(String, String)] = (q.canReplace ? [("Replace", "replace")] : []) + [("Keep Both", "keep_both"), ("Skip", "skip")]
-                + (q.canReplace ? [("If Newer", "replace_older")] : []) + [("Cancel", "cancel")]
-            Sheet.show(on: window, "“\(name)” already exists", content: body, buttons: choices.map(\.0), width: 540, symbol: "doc.on.doc") { answer(choices[$0].1) }
+            let choices: [(String, String)] = (q.canReplace ? [(tr("Replace"), "replace")] : []) + [(tr("Keep Both"), "keep_both"), (tr("Skip"), "skip")]
+                + (q.canReplace ? [(tr("If Newer"), "replace_older")] : []) + [(tr("Cancel"), "cancel")]
+            Sheet.show(on: window, tr("“{}” already exists", name), content: body, buttons: choices.map(\.0), width: 590, symbol: "doc.on.doc") { answer(choices[$0].1) }
         } else {
-            Sheet.show(on: window, "“\((q.source as NSString).lastPathComponent)” could not be processed", q.message, content: all,
-                       buttons: ["Retry", "Skip", "Cancel"], symbol: "exclamationmark.triangle") { answer(["retry", "skip", "cancel"][$0]) }
+            Sheet.show(on: window, tr("“{}” could not be processed", (q.source as NSString).lastPathComponent), q.message, content: all,
+                       buttons: [tr("Retry"), tr("Skip"), tr("Cancel")], symbol: "exclamationmark.triangle") { answer(["retry", "skip", "cancel"][$0]) }
         }
     }
 }
@@ -142,7 +142,7 @@ final class OperationRow: NSView {
         bar.controlSize = .small
         bar.maxValue = 1
         let stop = ActionButton("", symbol: "xmark") { [weak self] in self?.op?.job?.cancel() }
-        for (b, t) in [(pause, "Pause or resume"), (stop, "Cancel")] {
+        for (b, t) in [(pause, tr("Pause or resume")), (stop, tr("Cancel"))] {
             b.bezelStyle = .circular
             b.controlSize = .small
             b.toolTip = t
@@ -161,11 +161,11 @@ final class OperationRow: NSView {
         name.stringValue = o.title + (p.current.isEmpty ? "" : " — \((p.current as NSString).lastPathComponent)")
         bar.isIndeterminate = p.fraction == nil
         if let f = p.fraction { bar.doubleValue = f } else if !paused { bar.startAnimation(nil) }
-        var parts = [paused ? "Paused" : p.phase]
-        if p.itemsTotal > 1 { parts.append("\(p.itemsDone.formatted()) of \(p.itemsTotal.formatted()) items") }
-        if p.bytesTotal > 0 { parts.append("\(bytes(p.bytesDone)) of \(bytes(p.bytesTotal))") }
+        var parts = [paused ? tr("Paused") : p.phase]
+        if p.itemsTotal > 1 { parts.append(tr("{} of {} items", number(p.itemsDone), number(p.itemsTotal))) }
+        if p.bytesTotal > 0 { parts.append(tr("{} of {}", bytes(p.bytesDone), bytes(p.bytesTotal))) }
         if !paused, p.speed > 0 { parts.append("\(bytes(p.speed))/s") }
-        if !paused, let e = p.eta, e > 0, let t = Self.time.string(from: TimeInterval(e)) { parts.append("\(t) left") }
+        if !paused, let e = p.eta, e > 0, let t = Self.time.string(from: TimeInterval(e)) { parts.append(tr("{} left", t)) }
         detail.stringValue = parts.joined(separator: " · ")
         pause.image = NSImage(systemSymbolName: paused ? "play.fill" : "pause.fill", accessibilityDescription: nil)
     }
@@ -180,15 +180,15 @@ final class OperationRow: NSView {
 @MainActor
 final class HistoryWindow: ToolWindow {
     private static var shared: HistoryWindow?
-    private let table = TextTable([.init(title: "Started", width: 150), .init(title: "Operation", width: 300), .init(title: "Result", width: 180)])
-    private let details = label("Select an operation to see its problems.", size: 12, color: .secondaryLabelColor, wrap: true)
+    private let table = TextTable([.init(title: tr("Started"), width: 150), .init(title: tr("Operation"), width: 300), .init(title: tr("Result"), width: 180)])
+    private let details = label(tr("Select an operation to see its problems."), size: 12, color: .secondaryLabelColor, wrap: true)
     static func show() {
         if shared == nil { shared = HistoryWindow() }
         shared?.present()
     }
     private init() {
         let v = stack([table, details], .vertical, spacing: 12)
-        super.init("Operation History", size: .init(width: 700, height: 380), content: v)
+        super.init(tr("Operation History"), size: .init(width: 700, height: 380), content: v)
         table.widthAnchor.constraint(equalTo: v.widthAnchor).isActive = true
         let m = OperationManager.shared
         table.text = { r, c in
@@ -203,7 +203,7 @@ final class HistoryWindow: ToolWindow {
     }
     @objc private func picked() {
         guard let o = OperationManager.shared.history[safe: table.table.selectedRow] else { return }
-        details.stringValue = o.errors.isEmpty ? "No problems." : o.errors.prefix(20).map { "\($0.path ?? ""): \($0.message)" }.joined(separator: "\n")
+        details.stringValue = o.errors.isEmpty ? tr("No problems.") : o.errors.prefix(20).map { "\($0.path ?? ""): \($0.message)" }.joined(separator: "\n")
     }
     override func closing() {
         OperationManager.shared.historyChanged = {}

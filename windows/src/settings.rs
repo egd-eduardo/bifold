@@ -3,7 +3,7 @@
 
 use crate::command;
 use bifold_core::listing::{Location, SortKey};
-use bifold_core::store;
+use bifold_core::{i18n, store};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -36,6 +36,8 @@ pub struct Settings {
     pub lock_bars: bool,
     pub favourites: Vec<String>,
     pub shortcuts: HashMap<String, Vec<String>>,
+    /// Such as "pt"; empty for the language of the computer.
+    pub language: String,
     pub editor: String,
     pub viewer: String,
     pub verify: bool,
@@ -48,7 +50,7 @@ impl Default for Settings {
         Settings {
             left: PanelState::default(), right: PanelState::default(), split: 0.5, window: None, maximised: false,
             show_hidden: false, show_toolbar: true, show_centre: true, toolbar: own(command::TOOLBAR), centre: own(command::CENTRE), lock_bars: true,
-            favourites: vec![], shortcuts: HashMap::new(), editor: "notepad.exe".into(), viewer: String::new(),
+            favourites: vec![], shortcuts: HashMap::new(), language: String::new(), editor: "notepad.exe".into(), viewer: String::new(),
             verify: false, confirm_trash: true, columns: [260, 90, 130],
         }
     }
@@ -68,6 +70,8 @@ pub fn file() -> PathBuf {
 pub fn load() {
     // A damaged value falls back to the standard; the store keeps the old file.
     NOW.set(serde_json::from_value(store::load(&file())).unwrap_or_default());
+    let own = std::env::var("BIFOLD_LANGUAGE").unwrap_or_else(|_| with(|s| s.language.clone()));
+    if own.is_empty() { i18n::choose(system_languages()) } else { i18n::choose([own]) }
 }
 pub fn get() -> Settings {
     NOW.with_borrow(Clone::clone)
@@ -83,4 +87,14 @@ pub fn update(f: impl FnOnce(&mut Settings)) {
         let _ = std::fs::create_dir_all(d);
     }
     let _ = store::save(&p, &v);
+}
+fn system_languages() -> Vec<String> {
+    use windows_sys::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
+    let (mut n, mut b) = (0, [0u16; 512]);
+    let mut size = b.len() as u32;
+    // Names one after another, each with a zero behind it
+    if unsafe { GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut n, b.as_mut_ptr(), &mut size) } == 0 {
+        return vec![];
+    }
+    b.split(|c| *c == 0).take(n as usize).map(String::from_utf16_lossy).collect()
 }
