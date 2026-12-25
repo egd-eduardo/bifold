@@ -1,0 +1,175 @@
+1
+00:00:00,720 --> 00:00:06,280
+Bifold is a free, open source file manager with two panels, for Mac, Windows and Linux.
+
+2
+00:00:06,640 --> 00:00:11,560
+This tutorial shows how to install it, and the handful of keys you need to feel at home.
+
+3
+00:00:12,800 --> 00:00:16,760
+Download the file for your computer from the releases page on GitHub.
+
+4
+00:00:17,120 --> 00:00:28,320
+On a Mac, open the disk image and drag Bifold to Applications. The first time, macOS blocks it: open System Settings, Privacy and Security, and choose Open Anyway.
+
+5
+00:00:28,680 --> 00:00:36,160
+On Windows, run the setup file. If Windows warns you, choose More info, then Run anyway. You do not need an administrator.
+
+6
+00:00:36,520 --> 00:00:43,960
+On Ubuntu or Debian, install the deb package. On other Linux systems, unpack the archive and run the install script.
+
+7
+00:00:45,200 --> 00:00:49,200
+The three apps look at home on their own system, but they work the same way.
+
+8
+00:00:49,560 --> 00:00:52,080
+What you learn on one, you can use on the others.
+
+9
+00:00:53,320 --> 00:00:58,800
+There are always two folders side by side. The highlighted panel is the one you are working in.
+
+10
+00:00:59,160 --> 00:01:03,280
+The bar above each list shows where you are. Click it to go somewhere else.
+
+11
+00:01:03,640 --> 00:01:08,800
+The toolbar holds the most used commands. Rest the pointer on a button to see what it does.
+
+12
+00:01:09,160 --> 00:01:14,000
+The strip in the middle has more, for selecting files and working between the two sides.
+
+13
+00:01:14,360 --> 00:01:17,520
+And the buttons at the bottom remind you of the main keys.
+
+14
+00:01:18,760 --> 00:01:23,200
+Use the arrow keys to move up and down, and press Return to open a folder.
+
+15
+00:01:23,560 --> 00:01:26,360
+Backspace goes back up to the enclosing folder.
+
+16
+00:01:26,720 --> 00:01:31,440
+Tab jumps to the other panel. You can also just start typing a name to find it.
+
+17
+00:01:32,680 --> 00:01:35,200
+Press Space to select the items you want.
+
+18
+00:01:35,560 --> 00:01:40,240
+F5 copies them to the folder in the other panel, and F6 moves them there.
+
+19
+00:01:40,600 --> 00:01:47,200
+If the top row of your Mac controls brightness and sound, hold fn, or use Command with the numbers 3 to 8.
+
+20
+00:01:47,560 --> 00:01:52,920
+F7 makes a new folder, and F8 moves items to the Trash, or the Recycle Bin.
+
+21
+00:01:54,160 --> 00:01:58,400
+If a file with the same name is already there, Bifold stops and asks.
+
+22
+00:01:58,760 --> 00:02:06,080
+You can keep both, replace, skip, or replace only when yours is newer. Tick the box to give the same answer for all that follow.
+
+23
+00:02:07,320 --> 00:02:12,400
+F3 shows what is in a file without opening another program, and never runs it.
+
+24
+00:02:12,760 --> 00:02:15,080
+F4 opens it in your editor.
+
+25
+00:02:16,320 --> 00:02:19,960
+Each side can have several tabs, for folders you use often.
+
+26
+00:02:20,320 --> 00:02:26,600
+Lock a tab, and it keeps its folder and cannot be closed by accident. Other folders then open beside it.
+
+27
+00:02:27,840 --> 00:02:32,640
+Press Return on a ZIP, 7z or TAR file, and it opens like any folder.
+
+28
+00:02:33,000 --> 00:02:35,320
+Copy files out of it with F5.
+
+29
+00:02:35,680 --> 00:02:43,880
+To make a new archive, select items and press Alt F5. That is Option F5 on a Mac. ZIP and 7z can have a password.
+
+30
+00:02:45,120 --> 00:02:49,880
+Find Files searches by name, by the text inside, by size and by date.
+
+31
+00:02:50,240 --> 00:02:53,560
+From the results, one click takes you to the file in its folder.
+
+32
+00:02:54,800 --> 00:02:58,680
+To make two folders match, open one on each side and compare them.
+
+33
+00:02:59,040 --> 00:03:04,560
+Bifold lists every difference and what it would do. Nothing changes until you press Synchronise.
+
+34
+00:03:05,800 --> 00:03:10,880
+Select some files and press Control M. This is the Control key on a Mac, too.
+
+35
+00:03:11,240 --> 00:03:16,640
+Type a pattern, such as Trip and a counter. The new names appear before anything is renamed.
+
+36
+00:03:17,880 --> 00:03:23,800
+On Mac and Linux, a server can be one of your panels. Choose Connect to Server, and fill in the details.
+
+37
+00:03:24,160 --> 00:03:29,640
+Then copy to and from it with the same keys. Bifold for Windows does not have this yet.
+
+38
+00:03:30,000 --> 00:03:36,400
+Google Drive, OneDrive and Dropbox are on the list as well, but signing in to them has not been tested so far.
+
+39
+00:03:37,640 --> 00:03:43,280
+In the Tools menu, Show What Takes Up Space adds up a folder and puts the largest items first.
+
+40
+00:03:43,640 --> 00:03:48,200
+On a Mac you also see it as a picture. On Windows and Linux it is a list.
+
+41
+00:03:49,440 --> 00:03:55,960
+Right-click a bar and untick Lock Buttons. Now you can drag buttons to a new place, or from one bar to the other.
+
+42
+00:03:56,320 --> 00:03:58,280
+When you are happy, lock them again.
+
+43
+00:03:59,520 --> 00:04:02,360
+Press F1 in Bifold to see all the keys.
+
+44
+00:04:02,720 --> 00:04:09,080
+Bifold is free and collects no data. You will find it, and this tutorial in writing, on GitHub. Enjoy!

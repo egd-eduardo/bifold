@@ -23,6 +23,12 @@ Or [build it yourself](docs/building.md).
 
 ![Bifold on Linux](docs/images/linux.png)
 
+## Learn it in 4 minutes
+
+[![Watch the tutorial](docs/images/tutorial/video.jpg)](docs/video/bifold-tutorial.mp4)
+
+[Watch the video](docs/video/bifold-tutorial.mp4) or [read the illustrated tutorial](docs/tutorial.md), for Mac, Windows and Linux.
+
 ## What it does
 
 - **Buttons you arrange**: right-click a bar, untick Lock Buttons, and drag
@@ -62,7 +68,7 @@ No telemetry, no background service, no administrator password. Bifold uses the 
 
 ## Documentation
 
-[Architecture](docs/architecture.md) · [Technology decisions](docs/decisions.md) · [Building and testing](docs/building.md) · [Performance](docs/performance.md) · [Known limitations](docs/known-limitations.md) · [Roadmap](docs/roadmap.md) · [Releasing](docs/releasing.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
+[Tutorial](docs/tutorial.md) · [Architecture](docs/architecture.md) · [Technology decisions](docs/decisions.md) · [Building and testing](docs/building.md) · [Performance](docs/performance.md) · [Known limitations](docs/known-limitations.md) · [Roadmap](docs/roadmap.md) · [Releasing](docs/releasing.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
 
 ## Credits
 

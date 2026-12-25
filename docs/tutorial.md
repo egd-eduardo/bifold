@@ -1,0 +1,126 @@
+# Tutorial: Bifold in a few minutes
+
+[![Watch the tutorial](images/tutorial/video.jpg)](video/bifold-tutorial.mp4)
+
+**[Watch the video](video/bifold-tutorial.mp4)** (4 minutes, with captions in the picture), or follow the same steps below. Mac, Windows and Linux work the same way; where a key differs, both are given. The narration is a synthetic voice.
+
+[Install](#install) · [The window](#the-window) · [Move around](#move-around) · [Copy and move](#copy-and-move) · [View and edit](#view-and-edit) · [Tabs](#tabs) · [Archives](#archives) · [Find](#find-files) · [Synchronise](#compare-and-synchronise) · [Rename](#rename-many-files) · [Servers](#servers) · [Disk space](#what-fills-the-disk) · [Buttons](#arrange-the-buttons) · [All keys](#keys)
+
+## Install
+
+Download the file for your computer from [Releases](https://github.com/egd-eduardo/bifold/releases/latest).
+
+| | Which file | How |
+|---|---|---|
+| **Mac** (Apple silicon) | `.dmg` | Open it and drag Bifold to Applications. macOS blocks it the first time: open it once, then choose **System Settings › Privacy & Security › Open Anyway**. |
+| **Windows** | `setup.exe`: `x64` for Intel and AMD, `arm64` for ARM | Run it. If Windows warns you, choose **More info › Run anyway**. The portable ZIP needs no installation. |
+| **Linux** (GTK 4.12 or newer) | `.deb`: `amd64` for Intel and AMD, `arm64` for ARM | `sudo apt install ./Bifold-*.deb`. On other systems, unpack the `.tar.gz` and run `./install.sh`. |
+
+## The window
+
+![The same layout on Mac, Windows and Linux](images/tutorial/same.jpg)
+
+There are always two folders side by side, and the highlighted panel is the one you are working in. The bar above each list shows where you are; click it to go somewhere else. Rest the pointer on any button to see what it does. The main keys are at the bottom.
+
+## Move around
+
+- **Arrow keys** move up and down, **Return** opens a folder, **Backspace** goes up to the enclosing one.
+- **Tab** jumps to the other panel.
+- Start typing a name to jump to it.
+
+## Copy and move
+
+1. Open the folder you copy from in one panel and the folder you copy to in the other.
+2. Select items with **Space**. Without a selection, the item under the cursor is used.
+3. Press **F5** to copy or **F6** to move.
+
+**F7** makes a new folder, and **F8** moves items to the Trash or the Recycle Bin.
+
+> On a Mac whose top row controls brightness and sound, hold **fn**, or use **⌘3** to **⌘8** for F3 to F8.
+
+If a file with the same name is already there, Bifold asks. Tick the box to give the same answer for all that follow.
+
+![The question before replacing a file](images/tutorial/conflict.jpg)
+
+## View and edit
+
+**F3** shows what is in a file without opening another program, and never runs it. **F4** opens it in your editor.
+
+![The viewer](images/tutorial/view.jpg)
+
+## Tabs
+
+Each side can have several tabs: **⌘T** on a Mac, **Ctrl+T** on Windows and Linux. Lock one with **⌥⌘L** or **Ctrl+Shift+L**, and it keeps its folder and cannot be closed by accident. Other folders then open in a tab beside it.
+
+![Tabs on Mac and Windows](images/tutorial/tabs.jpg)
+
+## Archives
+
+Press **Return** on a ZIP, 7z or TAR file, and it opens like any folder. Copy files out of it with **F5**. To make a new archive, select items and press **⌥F5** on a Mac or **Alt+F5** on Windows and Linux. ZIP and 7z can have a password.
+
+![An opened archive, and making a new one](images/tutorial/archive.jpg)
+
+## Find files
+
+**⌘F** or **Ctrl+F** searches by name, by the text inside, by size and by date. From the results you can go straight to a file in its folder.
+
+![Find Files](images/tutorial/find.jpg)
+
+## Compare and synchronise
+
+Open one folder on each side and press **⇧⌘S** or **Ctrl+Shift+Y**. Bifold lists every difference and what it would do. Nothing changes until you press **Synchronise**.
+
+![Compare and Synchronise](images/tutorial/sync.jpg)
+
+## Rename many files
+
+Select the files and press **Ctrl+M**, also on a Mac. Type a pattern, such as `Trip [C]`, where `[C]` counts up. The new names appear before anything is renamed.
+
+![Rename with a pattern](images/tutorial/rename.jpg)
+
+## Servers
+
+On Mac and Linux, a server can be one of your panels. Press **⌘K** or **Ctrl+Shift+K**, choose the service and fill in the details. Then copy to and from it with the same keys. Bifold connects with the free program rclone, and offers to download it the first time. Deleting on a server is permanent.
+
+Bifold for Windows does not have this yet. Google Drive, OneDrive and Dropbox are on the list too, but [signing in to them has not been tested](known-limitations.md#servers-and-cloud-storage).
+
+![Connect to a server](images/tutorial/server.jpg)
+
+## What fills the disk
+
+Choose **Tools › Show What Takes Up Space**. The largest items come first. On a Mac you also see them as a picture.
+
+![What takes up space](images/tutorial/space.jpg)
+
+## Arrange the buttons
+
+Right-click a bar and untick **Lock Buttons**. Drag buttons to a new place, or from one bar to the other. Lock them again when you are happy.
+
+![The toolbar on Mac and Windows](images/tutorial/buttons.jpg)
+
+## Keys
+
+**F1** shows all keys in the app.
+
+| | Mac | Windows and Linux |
+|---|---|---|
+| View, edit | F3, F4 or ⌘3, ⌘4 | F3, F4 |
+| Copy, move | F5, F6 or ⌘5, ⌘6 | F5, F6 |
+| New folder | F7 or ⌘7 | F7 |
+| Trash or Recycle Bin | F8 or ⌘8 | F8 or Delete |
+| Delete permanently | ⇧⌘⌫ | Shift+Delete |
+| Rename one, rename many | F2, Ctrl+M | F2, Ctrl+M |
+| Other panel, swap panels | Tab, Ctrl+U | Tab, Ctrl+U |
+| Open, enclosing folder | Return, Backspace | Return, Backspace |
+| Type a path | ⌘L | Ctrl+L |
+| Drives and places | ⌘D | Ctrl+D |
+| Select an item, select all | Space, ⌘A | Space, Ctrl+A |
+| Select by pattern, deselect | Num +, Num − | Num +, Num − |
+| New, close, lock tab | ⌘T, ⌘W, ⌥⌘L | Ctrl+T, Ctrl+W, Ctrl+Shift+L |
+| Create, extract archive | ⌥F5, ⌥F9 | Alt+F5, Alt+F9 |
+| Find files | ⌘F | Ctrl+F |
+| Compare and synchronise | ⇧⌘S | Ctrl+Shift+Y |
+| Connect to server | ⌘K | Ctrl+Shift+K (Linux only) |
+| Hidden files | ⇧⌘. | Ctrl+H |
+| Settings | F9 or ⌘, | F9 or Ctrl+, |
+| Quit | ⌘Q | Alt+F4 |
