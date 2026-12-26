@@ -19,7 +19,7 @@ use crate::{platform, store, t};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::Ordering;
@@ -89,6 +89,41 @@ pub struct Entry {
     /// The replaced files were cleared away.
     #[serde(default)]
     cleared: bool,
+    /// Kept in a file of its own until the operation is complete.
+    #[serde(skip)]
+    pub(crate) plan: Option<Plan>,
+}
+/// What a copy or move was asked to do, so that the rest can follow later.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct Plan {
+    pub pairs: Vec<(PathBuf, PathBuf)>,
+    pub moving: bool,
+}
+/// What an interrupted copy or move has done already.
+#[derive(Debug, Default)]
+pub struct Done {
+    files: HashMap<PathBuf, (u64, i64)>,
+    folders: HashSet<PathBuf>,
+    /// Copies under another name, by their original.
+    renamed: HashMap<PathBuf, PathBuf>,
+}
+impl Done {
+    /// Where the finished copy of `src` is, if both are still as they were.
+    pub(crate) fn copy_of(&self, src: &Path, m: &fs::Metadata, dst: &Path) -> Option<PathBuf> {
+        let at = self.renamed.get(src).map_or(dst, PathBuf::as_path);
+        let (len, time) = *self.files.get(at)?;
+        let fits = if m.is_symlink() { fs::read_link(src).ok()? == fs::read_link(at).ok()? } else {
+            // Some drives keep times to two seconds.
+            m.len() == len && (mtime_secs(m) - time).abs() <= 2 && same(at, len, time)
+        };
+        fits.then(|| at.to_path_buf())
+    }
+    pub(crate) fn folder_of(&self, src: &Path) -> Option<PathBuf> {
+        self.renamed.get(src).filter(|p| self.folders.contains(*p) && p.is_dir()).cloned()
+    }
+    pub(crate) fn made(&self, folder: &Path) -> bool {
+        self.folders.contains(folder)
+    }
 }
 
 /// An operation as shown to people.
@@ -106,6 +141,8 @@ pub struct Shown {
     /// What undoing it is called: “Undo: Copy “a””
     pub undo_title: String,
     pub undone: bool,
+    /// Stopped before it was complete, and the rest can follow.
+    pub can_continue: bool,
     /// An undo, so that taking it back is a redo.
     pub is_undo: bool,
 }
@@ -116,9 +153,20 @@ enum Step {
     /// Renamed on the same drive.
     Moved { from: PathBuf, to: PathBuf },
     /// A folder was made.
-    Made { path: PathBuf },
+    Made {
+        path: PathBuf,
+        /// What it is a copy of, if that is not clear from the name.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        of: Option<PathBuf>,
+    },
     /// A file or link was written, and looked like this.
-    Wrote { path: PathBuf, len: u64, time: i64 },
+    Wrote {
+        path: PathBuf,
+        len: u64,
+        time: i64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        of: Option<PathBuf>,
+    },
     /// The original was removed after its copy was safe.
     Released { from: PathBuf, to: PathBuf },
     /// A folder was removed because everything in it had been moved.
@@ -191,9 +239,37 @@ impl Journal {
         // Tells other copies of the program that this is not an interrupted operation.
         let _ = steps.try_lock();
         RUNNING.lock().unwrap().push(entry.id);
+        if let Some(p) = &entry.plan {
+            let _ = fs::write(plan_file(&place.dir, entry.id), serde_json::to_vec(p).unwrap_or_default());
+        }
         let j = Journal { place, entry, steps, kept_files: 0, vacated: None };
         j.save();
         Some(j)
+    }
+    /// Go on with the record of an operation that was not completed.
+    fn reopen(mut entry: Entry, list: &[Step]) -> Result<Journal> {
+        let gone = || Error::invalid("This operation is no longer in the history");
+        let place = place().ok_or_else(gone)?;
+        let p = place.dir.join(format!("{}.steps", entry.id));
+        let mut steps = File::options().read(true).append(true).open(&p).at(&p)?;
+        if steps.try_lock().is_err() {
+            return Err(Error::invalid("This operation is still running"));
+        }
+        // A last line cut off by a crash must not swallow the next one.
+        let mut end = [b'\n'];
+        if steps.seek(SeekFrom::End(-1)).is_ok() {
+            let _ = steps.read_exact(&mut end);
+        }
+        if end != [b'\n'] {
+            let _ = steps.write_all(b"\n");
+        }
+        RUNNING.lock().unwrap().push(entry.id);
+        (entry.end, entry.skipped) = (None, 0);
+        entry.problems.clear();
+        let number = |s: &Step| if let Step::Kept { at, .. } = s { at.file_name()?.to_str()?.parse().ok() } else { None };
+        let j = Journal { kept_files: list.iter().filter_map(number).max().unwrap_or(0), place, entry, steps, vacated: None };
+        j.save();
+        Ok(j)
     }
     fn save(&self) {
         let _ = write(&self.place.dir, &self.entry);
@@ -209,12 +285,12 @@ impl Journal {
     fn arrived(&mut self, path: &Path) {
         match fs::symlink_metadata(path) {
             Ok(m) if m.is_dir() => {
-                self.log(&Step::Made { path: path.into() });
+                self.log(&Step::Made { path: path.into(), of: None });
                 for e in fs::read_dir(path).into_iter().flatten().flatten() {
                     self.arrived(&e.path());
                 }
             }
-            Ok(m) => self.log(&Step::Wrote { path: path.into(), len: m.len(), time: mtime_secs(&m) }),
+            Ok(m) => self.log(&Step::Wrote { path: path.into(), len: m.len(), time: mtime_secs(&m), of: None }),
             Err(_) => {}
         }
     }
@@ -275,7 +351,20 @@ impl JobCtl {
         });
     }
     pub(crate) fn made(&self, path: &Path) {
-        self.note(|j| j.log(&Step::Made { path: path.into() }));
+        self.made_from(path, None);
+    }
+    /// `of` only if the name does not say it.
+    pub(crate) fn made_from(&self, path: &Path, of: Option<&Path>) {
+        self.note(|j| j.log(&Step::Made { path: path.into(), of: of.map(Into::into) }));
+    }
+    pub(crate) fn wrote_from(&self, path: &Path, of: Option<&Path>) {
+        let Some(of) = of else { return self.wrote(path) };
+        self.note(|j| {
+            j.vacated = None;
+            if let Ok(m) = fs::symlink_metadata(path) {
+                j.log(&Step::Wrote { path: path.into(), len: m.len(), time: mtime_secs(&m), of: Some(of.into()) });
+            }
+        });
     }
     pub(crate) fn wrote(&self, path: &Path) {
         self.note(|j| {
@@ -314,7 +403,7 @@ pub(crate) fn describe(what: What, paths: &[&Path], to: Option<&Path>) -> Entry 
         id: 0, what, items: paths.len() as u64, name: one,
         from: from.map(text).unwrap_or_default(),
         to: to.filter(|t| Some(*t) != from).map(text).unwrap_or_default(),
-        undoes: None, end: None, skipped: 0, problems: vec![], undone: false, kept: 0, kept_in: vec![], far: false, cleared: false,
+        undoes: None, end: None, skipped: 0, problems: vec![], undone: false, kept: 0, kept_in: vec![], far: false, cleared: false, plan: None,
     }
 }
 /// Run `work` and record it. Inside another recorded operation it becomes part of that one.
@@ -323,6 +412,9 @@ pub(crate) fn record<T>(ctl: &JobCtl, entry: impl FnOnce() -> Entry, work: impl 
         return work();
     }
     let j = Journal::start(entry());
+    recording(ctl, j, work, report)
+}
+fn recording<T>(ctl: &JobCtl, j: Option<Journal>, work: impl FnOnce() -> Result<T>, report: impl FnOnce(&T) -> Option<&Report>) -> Result<T> {
     ctl.recorded.store(j.is_some(), Ordering::Relaxed);
     *ctl.journal.lock().unwrap() = j;
     let r = work();
@@ -343,6 +435,9 @@ pub(crate) fn record<T>(ctl: &JobCtl, entry: impl FnOnce() -> Entry, work: impl 
         });
         j.save();
         let (id, dir) = (j.entry.id, j.place.dir.clone());
+        if j.entry.end == Some(End::Done) {
+            let _ = fs::remove_file(plan_file(&dir, id));
+        }
         // Asking for the password is not an operation that failed.
         let asks = r.as_ref().is_err_and(|e| matches!(e.kind, Kind::PasswordRequired | Kind::WrongPassword));
         let nothing = asks.then(|| j.entry.clone());
@@ -378,6 +473,9 @@ pub fn note(title: &str, end: End, skipped: u64, problems: Vec<String>) {
 
 // ---------------------------------------------------------------- the list
 
+fn plan_file(dir: &Path, id: u64) -> PathBuf {
+    dir.join(format!("{id}.plan"))
+}
 fn write(dir: &Path, e: &Entry) -> Result<()> {
     store::write_atomic(&dir.join(format!("{}.json", e.id)), &serde_json::to_vec(e).unwrap_or_default())
 }
@@ -441,6 +539,7 @@ pub fn list() -> Vec<Shown> {
                 Some(End::Done) => t!("Completed"),
             },
             can_undo: !busy && !e.undone && has_steps(&dir, e.id),
+            can_continue: !busy && !e.undone && e.end != Some(End::Done) && plan_file(&dir, e.id).exists(),
             undone: e.undone,
             undo_title: undo_title(&e, &dir),
             is_undo: e.what == What::Undo,
@@ -516,7 +615,7 @@ fn clear_kept(_: &Path, e: &mut Entry) {
 }
 fn forget(dir: &Path, e: &Entry) {
     clear_kept(dir, &mut e.clone());
-    for x in ["json", "steps"] {
+    for x in ["json", "steps", "plan"] {
         let _ = fs::remove_file(dir.join(format!("{}.{x}", e.id)));
     }
 }
@@ -551,6 +650,59 @@ fn find(id: u64) -> Result<(PathBuf, Entry)> {
         return Err(Error::invalid("This operation cannot be undone"));
     }
     Ok((dir, e))
+}
+
+/// A copy or move that was cut off, by a power failure for example, if nothing
+/// was done since. Bifold offers to continue it when it starts.
+pub fn interrupted() -> Option<Shown> {
+    let dir = place()?.dir;
+    let first = list().into_iter().next()?;
+    (first.can_continue && read(&dir, first.id)?.end.is_none()).then_some(first)
+}
+/// Do not offer it again. It can still be continued from the history.
+pub fn leave_interrupted(id: u64) {
+    if let Some(p) = place()
+        && let Some(mut e) = read(&p.dir, id).filter(|e| e.end.is_none() && !running(&p.dir, id))
+    {
+        e.end = Some(End::Cancelled);
+        let _ = write(&p.dir, &e);
+    }
+}
+
+/// Do the rest of a copy or move that was cancelled, failed or cut off. Files
+/// that arrived are not copied again, and one undo takes back everything.
+pub fn resume(ctl: &JobCtl, id: u64, opts: &Options) -> Result<Report> {
+    let no = || Error::invalid("This operation cannot be continued");
+    let dir = place().ok_or_else(no)?.dir;
+    let e = read(&dir, id).filter(|e| !e.undone && e.end != Some(End::Done)).ok_or_else(no)?;
+    if running(&dir, id) {
+        return Err(Error::invalid("This operation is still running"));
+    }
+    let Plan { mut pairs, moving } = serde_json::from_slice(&fs::read(plan_file(&dir, id)).map_err(|_| no())?).map_err(|_| no())?;
+    let list = steps(&dir, id)?;
+    let (mut done, mut gone) = (Done::default(), HashSet::new());
+    for s in &list {
+        match s {
+            Step::Wrote { path, len, time, of } => {
+                done.files.insert(path.clone(), (*len, *time));
+                of.iter().for_each(|o| drop(done.renamed.insert(o.clone(), path.clone())));
+            }
+            Step::Made { path, of } => {
+                done.folders.insert(path.clone());
+                of.iter().for_each(|o| drop(done.renamed.insert(o.clone(), path.clone())));
+            }
+            Step::Moved { from, .. } | Step::Released { from, .. } | Step::Emptied { path: from, .. } => drop(gone.insert(from.as_path())),
+            _ => {}
+        }
+    }
+    // What has moved already is not missing.
+    pairs.retain(|(s, _)| exists(s) || !gone.contains(s.as_path()));
+    if moving {
+        pairs.iter().try_for_each(|(s, _)| ops::guard_destructive(s))?;
+    }
+    let opts = Options { done: Some(std::sync::Arc::new(done)), private: false, ..opts.clone() };
+    let j = Journal::reopen(e, &list)?;
+    recording(ctl, Some(j), || ops::into_places(ctl, &pairs, &opts, moving), |r| Some(r))
 }
 
 /// What undoing would do, in sentences, for the question before it.
@@ -642,8 +794,8 @@ impl Back<'_> {
         let mut released = false;
         for s in list {
             match s {
-                Step::Wrote { path, len, time } => drop(files.insert(path.as_path(), (*len, *time))),
-                Step::Made { path } => drop(folders.insert(path.as_path())),
+                Step::Wrote { path, len, time, .. } => drop(files.insert(path.as_path(), (*len, *time))),
+                Step::Made { path, .. } => drop(folders.insert(path.as_path())),
                 Step::Released { .. } | Step::Moved { .. } => released = true,
                 // Without the old version, taking away the new one would leave nothing.
                 Step::Kept { path, at } if !exists(at) => {
@@ -708,7 +860,7 @@ impl Back<'_> {
                     None => self.fail(Error::new(Kind::NotFound, "It is no longer in the Trash"), path),
                 }
             }
-            Step::Wrote { path, len, time } => {
+            Step::Wrote { path, len, time, .. } => {
                 if self.left.contains(path) || self.returned.contains(path) || self.inside_whole(path) || !exists(path) {
                 } else if !same(path, *len, *time) {
                     self.fail(Error::new(Kind::Unsafe, "This file changed after the operation, so it stays"), path);
@@ -716,7 +868,7 @@ impl Back<'_> {
                     self.trash(path);
                 }
             }
-            Step::Made { path } => {
+            Step::Made { path, .. } => {
                 if self.whole.contains(path) {
                     self.trash(path);
                 } else if !self.inside_whole(path) && exists(path) {

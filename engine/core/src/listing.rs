@@ -6,7 +6,7 @@ use crate::archive;
 use crate::criteria::{Criteria, Subject};
 use crate::error::{At, Result};
 use crate::ops::{mtime_secs, unix_secs};
-use crate::platform;
+use crate::{disguise, platform};
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
@@ -22,6 +22,8 @@ pub const BROKEN: u32 = 32;
 pub const ENCRYPTED: u32 = 64;
 pub const SIZE_KNOWN: u32 = 128;
 pub const EXECUTABLE: u32 = 256;
+/// The name was made to mislead; see [`crate::disguise`].
+pub const DISGUISED: u32 = 512;
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Entry {
@@ -168,6 +170,9 @@ pub fn entry_from(name: String, m: &fs::Metadata, follow: impl FnOnce() -> Optio
         if cfg!(unix) && mode & 0o111 != 0 {
             flags |= EXECUTABLE;
         }
+    }
+    if disguise::suspicious(&name) {
+        flags |= DISGUISED;
     }
     if platform::is_hidden(&name, m) {
         flags |= HIDDEN;

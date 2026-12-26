@@ -3,6 +3,7 @@
 
 use bifold_core::i18n::tr;
 use bifold_core::t;
+use crate::addons::{self, Button};
 use crate::command::{ALL, CENTRE, Command, TOOLBAR};
 use crate::settings;
 use crate::win::*;
@@ -68,13 +69,37 @@ fn picture(dc: HDC, name: &str, x: i32, y: i32, size: i32, alpha: u8) {
         }
     })
 }
+/// A picture, and on a tile the first letter of the person's own command.
+pub fn draw(dc: HDC, (name, letter): &(String, String), x: i32, y: i32, size: i32, alpha: u8) {
+    picture(dc, name, x, y, size, alpha);
+    if letter.is_empty() {
+        return;
+    }
+    unsafe {
+        let f = CreateFontW(-size * 11 / 18, 0, 0, 0, FW_BOLD as i32, 0, 0, 0, DEFAULT_CHARSET as u32, 0, 0, CLEARTYPE_QUALITY as u32, 0, w("Segoe UI").as_ptr());
+        let old = SelectObject(dc, f as HGDIOBJ);
+        let colour = SetTextColor(dc, rgb(255, 255, 255));
+        let mode = SetBkMode(dc, TRANSPARENT as i32);
+        let mut r = RECT { left: x, top: y, right: x + size, bottom: y + size };
+        DrawTextW(dc, w(letter).as_ptr(), -1, &mut r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        SetBkMode(dc, mode as i32);
+        SetTextColor(dc, colour);
+        SelectObject(dc, old);
+        DeleteObject(f as HGDIOBJ);
+    }
+}
+/// Buttons that a bar does not have yet.
+fn more(now: &[String]) -> Vec<Button> {
+    let own = settings::with(|s| s.addons.clone());
+    ALL.iter().filter(|c| PICTURES.with(|x| x.1.contains_key(c.name()))).map(|c| Button::Do(*c)).chain(own.into_iter().map(Button::Own)).filter(|b| !now.iter().any(|n| n == b.id())).collect()
+}
 
 pub struct Bar {
     pub window: Cell<HWND>,
     upright: bool,
     tips: Cell<HWND>,
     /// Buttons with their places; `None` is a line.
-    items: RefCell<Vec<(Option<Command>, RECT)>>,
+    items: RefCell<Vec<(Option<Button>, RECT)>>,
     hot: Cell<Option<usize>>,
     down: Cell<Option<usize>>,
     /// What the mouse went down on while the buttons are not locked, and where
@@ -83,12 +108,12 @@ pub struct Bar {
     dragged: Cell<Option<usize>>,
     /// Where it would go
     marker: Cell<Option<usize>>,
-    run: Box<dyn Fn(Command)>,
-    state: Box<dyn Fn(Command) -> (bool, bool)>,
+    run: Box<dyn Fn(Button)>,
+    state: Box<dyn Fn(&Button) -> (bool, bool)>,
 }
 impl Bar {
     /// `state` says whether a command can be used, and whether it is on.
-    pub fn new(parent: HWND, upright: bool, run: impl Fn(Command) + 'static, state: impl Fn(Command) -> (bool, bool) + 'static) -> Rc<Bar> {
+    pub fn new(parent: HWND, upright: bool, run: impl Fn(Button) + 'static, state: impl Fn(&Button) -> (bool, bool) + 'static) -> Rc<Bar> {
         let b = Rc::new(Bar { window: Cell::new(null_mut()), upright, tips: Cell::new(null_mut()), items: RefCell::default(), hot: Cell::new(None), down: Cell::new(None), held: Cell::new(None), dragged: Cell::new(None), marker: Cell::new(None), run: Box::new(run), state: Box::new(state) });
         let h = open(b.clone(), "", WS_CHILD | WS_VISIBLE, 0, parent, (10, 10));
         b.window.set(h);
@@ -108,13 +133,13 @@ impl Bar {
         px(h, 32)
     }
     pub fn commands(&self) -> Vec<Command> {
-        self.items.borrow().iter().filter_map(|i| i.0).collect()
+        self.buttons().iter().filter_map(|b| if let Button::Do(c) = b { Some(*c) } else { None }).collect()
     }
-    pub fn tip(&self, c: Command) -> String {
-        settings::with(|s| c.tip(&s.shortcuts))
+    pub fn buttons(&self) -> Vec<Button> {
+        self.items.borrow().iter().filter_map(|i| i.0.clone()).collect()
     }
     fn saved(&self) -> Vec<String> {
-        settings::with(|s| if self.upright { &s.centre } else { &s.toolbar }.iter().filter(|n| *n == "|" || Command::named(n).is_some()).cloned().collect())
+        settings::with(|s| if self.upright { &s.centre } else { &s.toolbar }.iter().filter(|n| *n == "|" || Button::named(n).is_some()).cloned().collect())
     }
     fn save(&self, v: Vec<String>) {
         settings::update(|s| if self.upright { s.centre = v } else { s.toolbar = v });
@@ -124,7 +149,7 @@ impl Bar {
         let h = self.window.get();
         let r = client(h);
         let (size, gap, room) = (px(h, 28), px(h, 9), if self.upright { r.bottom } else { r.right });
-        let list: Vec<_> = self.saved().iter().map(|n| Command::named(n)).collect();
+        let list: Vec<_> = self.saved().iter().map(|n| Button::named(n)).collect();
         let total: i32 = list.iter().map(|i| if i.is_some() { size } else { gap }).sum();
         let mut at = if self.upright { ((room - total) / 2).max(px(h, 2)) } else { px(h, 6) };
         let side = (if self.upright { r.right } else { r.bottom } - size) / 2;
@@ -143,8 +168,8 @@ impl Bar {
             if at > room {
                 break;
             }
-            if let Some(c) = c {
-                let mut text = w(&self.tip(c));
+            if let Some(c) = &c {
+                let mut text = w(&c.tip());
                 (info.uId, info.rect, info.lpszText) = (i, q, text.as_mut_ptr());
                 send(t, TTM_ADDTOOLW, 0, &raw const info as isize);
             }
@@ -156,12 +181,15 @@ impl Bar {
     fn hit(&self, p: POINT) -> Option<usize> {
         self.items.borrow().iter().position(|(c, r)| c.is_some() && p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom)
     }
-    fn command(&self, i: usize) -> Option<Command> {
-        self.items.borrow().get(i).and_then(|x| x.0)
+    fn button(&self, i: usize) -> Option<Button> {
+        self.items.borrow().get(i).and_then(|x| x.0.clone())
     }
     pub fn click(&self, c: Command) {
-        if self.commands().contains(&c) && (self.state)(c).0 {
-            (self.run)(c);
+        self.push(&Button::Do(c));
+    }
+    pub fn push(&self, b: &Button) {
+        if self.buttons().contains(b) && (self.state)(b).0 {
+            (self.run)(b.clone());
         }
     }
     fn paint(&self, h: HWND) {
@@ -182,7 +210,7 @@ impl Bar {
                     FillRect(dc, &l, line);
                     continue;
                 };
-                let (can, on) = (self.state)(*c);
+                let (can, on) = (self.state)(c);
                 let hot = can && self.hot.get() == Some(i);
                 if hot || on {
                     let e = px(h, 1);
@@ -192,7 +220,7 @@ impl Bar {
                     DeleteObject(fill as HGDIOBJ);
                 }
                 let n = px(h, 20);
-                picture(dc, c.name(), q.left + (q.right - q.left - n) / 2, q.top + (q.bottom - q.top - n) / 2, n, if can { 255 } else { 80 });
+                draw(dc, &c.picture(), q.left + (q.right - q.left - n) / 2, q.top + (q.bottom - q.top - n) / 2, n, if can { 255 } else { 80 });
             }
             if let Some(at) = self.marker.get() {
                 let items = self.items.borrow();
@@ -222,14 +250,18 @@ impl Bar {
         let at = self.place(p);
         let mut now = self.saved();
         let free = !settings::with(|s| s.lock_bars);
-        let more: Vec<_> = ALL.iter().filter(|c| PICTURES.with(|x| x.1.contains_key(c.name())) && !now.iter().any(|n| n == c.name())).collect();
-        let what = at.map(|i| Command::named(&now[i]).map_or(t!("Separator"), |c| t!("“{}”", c.title().trim_end_matches('…'))));
-        let m = [
+        let more = more(&now);
+        let what = at.map(|i| Button::named(&now[i]).map_or(t!("Separator"), |b| t!("“{}”", b.title())));
+        let own = at.and_then(|i| if let Some(Button::Own(a)) = Button::named(&now[i]) { Some(a) } else { None });
+        let mut m = vec![
             (t!("Lock Buttons"), true, !free), (String::new(), true, false),
-            (t!("Remove {}", what.as_deref().unwrap_or(tr("Button"))), free && at.is_some(), false), (t!("Add Button…"), free && !more.is_empty(), false),
+            (t!("Remove {}", what.as_deref().unwrap_or(tr("Button"))), free && at.is_some(), false), (t!("Add Button…"), free && !more.is_empty(), false), (t!("Add Your Own Command…"), free, false),
             (t!("Insert Separator"), free, false), (t!("Use Standard Buttons"), free, false), (String::new(), true, false),
             (tr(if self.upright { "Hide Centre Buttons" } else { "Hide Toolbar" }).into(), true, false),
         ];
+        if let Some(a) = &own {
+            m.extend([(String::new(), true, false), (t!("Edit “{}”…", a.name), true, false)]);
+        }
         match popup(h, &m, cursor()) {
             Some(0) => settings::update(|s| s.lock_bars = free),
             Some(2) => {
@@ -237,17 +269,19 @@ impl Bar {
                 self.save(now);
             }
             Some(3) => {
-                let names: Vec<_> = more.iter().map(|c| (c.title().trim_end_matches('…').to_string(), true, false)).collect();
+                let names: Vec<_> = more.iter().map(|b| (b.title().to_string(), true, false)).collect();
                 let Some(k) = popup(h, &names, cursor()) else { return };
-                now.insert(at.map_or(now.len(), |i| i + 1), more[k].name().into());
+                now.insert(at.map_or(now.len(), |i| i + 1), more[k].id().into());
                 self.save(now);
             }
-            Some(4) => {
+            Some(4) => addons::edit(crate::app::app().window.get(), None, self.upright),
+            Some(5) => {
                 now.insert(at.unwrap_or(now.len()), "|".into());
                 self.save(now);
             }
-            Some(5) => self.save(if self.upright { CENTRE } else { TOOLBAR }.iter().map(|s| s.to_string()).collect()),
-            Some(7) => (self.run)(if self.upright { Command::ToggleCentre } else { Command::ToggleToolbar }),
+            Some(6) => self.save(if self.upright { CENTRE } else { TOOLBAR }.iter().map(|s| s.to_string()).collect()),
+            Some(8) => (self.run)(Button::Do(if self.upright { Command::ToggleCentre } else { Command::ToggleToolbar })),
+            Some(10) => addons::edit(crate::app::app().window.get(), own, self.upright),
             _ => {}
         }
     }
@@ -396,8 +430,8 @@ impl Handler for Bar {
                 }
                 let (d, i) = (self.down.take(), self.hit(point(l)));
                 redraw(h);
-                if let Some(c) = i.filter(|_| d == i).and_then(|i| self.command(i))
-                    && (self.state)(c).0
+                if let Some(c) = i.filter(|_| d == i).and_then(|i| self.button(i))
+                    && (self.state)(&c).0
                 {
                     (self.run)(c);
                 }

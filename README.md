@@ -32,6 +32,9 @@ Or [build it yourself](docs/building.md).
 ## What it does
 
 - **Undo that lasts**: copies, moves, renames, extracted archives and synchronised folders can be undone, also after a restart. A file you replaced comes back. Bifold says first what will happen, never overwrites anything, and leaves alone what you changed since
+- **Continue** a copy or move that was interrupted, without copying again what arrived
+- **Command palette** (⇧⌘P, Ctrl+Shift+P) and **your own commands**: run any program on the selected files with a button or key
+- **Misleading names** such as `invoice.pdf.exe` stand out, and Bifold asks before opening them
 - **Buttons you arrange**: right-click a bar, untick Lock Buttons, and drag
 - **Workspaces**: keep both panels with all their tabs under a name, one for each project, and go back to what was open before
 - **Two panels with tabs** that can be locked, breadcrumbs, type-to-jump, quick filter, favourites, and columns you choose
@@ -72,7 +75,7 @@ No telemetry, no background service, no administrator password. Bifold uses the 
 
 ## Documentation
 
-[Tutorial](docs/tutorial.md) · [Architecture](docs/architecture.md) · [Technology decisions](docs/decisions.md) · [Building and testing](docs/building.md) · [Performance](docs/performance.md) · [Known limitations](docs/known-limitations.md) · [Roadmap](docs/roadmap.md) · [Releasing](docs/releasing.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
+[Tutorial](docs/tutorial.md) · [Architecture](docs/architecture.md) · [Technology decisions](docs/decisions.md) · [Building and testing](docs/building.md) · [Performance](docs/performance.md) · [Known limitations](docs/known-limitations.md) · [Roadmap](docs/roadmap.md) · [Assessment](docs/assessment.md) · [Releasing](docs/releasing.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
 
 ## Credits
 

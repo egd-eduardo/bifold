@@ -15,6 +15,9 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 use windows_sys::Win32::Storage::Xps::PrintWindow;
 
+#[path = "own_selftest.rs"]
+mod own;
+
 struct Test {
     start: Instant,
     passed: usize,
@@ -48,6 +51,34 @@ fn settle() {
 /// What to do with the next dialog.
 fn next(f: impl FnOnce(&Form) + 'static) {
     SCRIPT.with_borrow_mut(|s| s.as_mut().expect("the test has started").push_back(Box::new(f)));
+}
+/// Letters in the palette, and a real key message to it
+fn type_in(s: &str) {
+    crate::palette::NOW.with_borrow(Clone::clone).inspect(|x| set_text(x.field.get(), s));
+    settle();
+}
+fn press_in(s: &str) {
+    key(s);
+}
+fn bare(h: &std::cell::Cell<HWND>) -> HWND {
+    h.get()
+}
+/// A real click, which Windows gives to whatever lies under the pointer
+fn click_on(a: &App, id: &str) -> bool {
+    let Some(i) = settings::with(|s| s.toolbar.iter().position(|b| b == id)) else { return false };
+    let at = a.toolbar.middle(i);
+    let under = unsafe {
+        SetCursorPos(at.x, at.y);
+        WindowFromPoint(at)
+    };
+    // Never click into another program.
+    if under == a.toolbar.window.get() {
+        for f in [MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP] {
+            unsafe { mouse_event(f, 0, 0, 0, 0) };
+        }
+        settle();
+    }
+    under == a.toolbar.window.get()
 }
 fn read(p: impl AsRef<Path>) -> String {
     fs::read_to_string(p).unwrap_or_default()
@@ -319,7 +350,7 @@ impl Test {
             self.check(&format!("a mouse click on {:?}", c.title()), under == a.centre.window.get() && (p.targets().len() > 4) == all);
         }
         a.centre.click(Command::UnmarkAll);
-        self.check("every button explains itself", a.toolbar.commands().iter().chain(&a.centre.commands()).all(|c| a.toolbar.tip(*c).contains("\r\n")));
+        self.check("every button explains itself", a.toolbar.buttons().iter().chain(&a.centre.buttons()).all(|b| b.tip().contains("\r\n")));
         self.check("the toolbar is complete", a.toolbar.commands().len() == crate::command::TOOLBAR.iter().filter(|c| **c != "|").count());
         a.run(Command::ToggleCentre);
         self.check("the centre buttons can be hidden", unsafe { IsWindowVisible(a.centre.window.get()) } == 0);
@@ -447,7 +478,7 @@ impl Test {
         self.check("the history lists what was done", x.rows().len() > 8 && x.rows()[1][2] == "Undone");
         x.select(0);
         next(|f| f.press(1));
-        x.press(1);
+        x.press(2);
         x.close();
         // A file that another program has open
         let held = l.join("held.txt");
@@ -651,7 +682,7 @@ pub fn run(shots: Option<PathBuf>) -> i32 {
     unsafe { SetForegroundWindow(a.window.get()) };
     settle();
     a.activate(0);
-    let parts: [(&str, fn(&mut Test, &Rc<App>)); 6] = [("panels", Test::panels), ("tabs", Test::tabs), ("bars", Test::bars), ("files", Test::files), ("archives", Test::archives), ("tools", Test::tools)];
+    let parts: [(&str, fn(&mut Test, &Rc<App>)); 7] = [("panels", Test::panels), ("tabs", Test::tabs), ("bars", Test::bars), ("files", Test::files), ("archives", Test::archives), ("tools", Test::tools), ("addons", Test::addons)];
     for (name, f) in parts {
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut t, &a))).is_err() {
             t.check(&format!("{name}: the program failed"), false);

@@ -29,6 +29,17 @@ private struct Paint {
     static let night = Paint(0x4A5568, 0x1D2430, 0x10151D), teal = Paint(0x8FE6E0, 0x1FA8A6, 0x117775), pink = Paint(0xFFB3CF, 0xE8568F, 0xA82D60)
 }
 
+/// The ground for a command that has no picture of its own.
+enum Tile {
+    private static let paints: [Paint] = [.blue, .green, .orange, .purple, .teal, .pink]
+    static var count: Int { paints.count }
+    static func draw(_ i: Int, _ letter: String) {
+        Pen.fill(Pen.rect(1.2, 1.2, 15.6, 15.6, 3.6), paints[i % paints.count])
+        let t = NSAttributedString(string: letter, attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .bold), .foregroundColor: NSColor.white]), s = t.size()
+        t.draw(at: .init(x: 9 - s.width / 2, y: 9 - s.height / 2))
+    }
+}
+
 private enum Pen {
     // MARK: Strokes and fills
 
@@ -394,6 +405,26 @@ private enum Pen {
                 line([(3, y), (6, y)], Paint.blue.dark, 1)
                 line([(9.4, y), (12.4, y)], Paint.blue.dark, 1)
             }
+        case .palette:
+            fill(rect(1, 3.4, 16, 11.4, 1.6), .paper)
+            fill(rect(2.6, 10.2, 12.8, 3, 0.8), .blue, edge: 0.6)
+            line([(4, 11.7), (8, 11.7)], .white, 1.1)
+            fill(rect(2.6, 7.2, 12.8, 2, 0.5), .yellow, edge: 0.4)
+            line([(3.6, 5.4), (10, 5.4)], Paint.steel.edge, 1)
+        case .inspect:
+            sheet(1.4, 2, 10.6, 14.6)
+            lens(10.6, 7.8, 0.95)
+            line([(10.6, 7), (10.6, 9.6)], Paint.red.dark, 1.2)
+            line([(10.6, 5.7), (10.6, 5.8)], Paint.red.dark, 1.3)
+        case .addons:
+            let b = path([(2, 2), (2, 12), (5, 12)], closed: false)
+            b.appendArc(withCenter: .init(x: 7, y: 13.4), radius: 2.2, startAngle: 220, endAngle: -40, clockwise: true)
+            b.line(to: .init(x: 12, y: 12))
+            b.line(to: .init(x: 12, y: 9))
+            b.appendArc(withCenter: .init(x: 13.4, y: 7), radius: 2.2, startAngle: 130, endAngle: -130, clockwise: true)
+            b.line(to: .init(x: 12, y: 2))
+            b.close()
+            fill(b, .green)
         case .markAll: boxes([true, true, true])
         case .unmarkAll: boxes([false, false, false])
         case .invert: boxes([true, false, true])

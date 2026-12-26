@@ -47,6 +47,10 @@ The library in common use was unmaintained. Each front end hands the engine a fu
 
 Finder and Explorer offer undo to programs that let them do the copying, but both forget it when they close and neither brings back a replaced file. Bifold's engine does each step itself, so it can write the steps down. The price is a small file for each operation, which contains the names of your files and never leaves the computer.
 
+## Own commands before plugins
+
+A plugin inside the program can crash it and read everything it holds. A command is a separate process that people already understand: a program and its arguments. The same settings work on all three systems. Plugins can come later if people ask for something that commands cannot do.
+
 ## Donations
 
 None now. If the project ever accepts them, they will be voluntary, live in `FUNDING.yml` and one line in About, and unlock nothing. Candidates to compare then: GitHub Sponsors (no fee, fits the repository), Open Collective (public accounts, takes a share), Liberapay (small, recurring). The maintainer must open the account and check the tax side.

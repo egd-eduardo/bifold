@@ -381,3 +381,130 @@ fn to_another_drive_and_back() {
         let _ = fs::remove_dir_all(far.path().join("a"));
     }
 }
+
+// ---------------------------------------------------------------- continuing
+
+/// Cancels when the progress names this file.
+fn stop_at(name: &'static str) -> Arc<JobCtl> {
+    Arc::new_cyclic(|w: &std::sync::Weak<JobCtl>| {
+        let w = w.clone();
+        JobCtl::new(move |e| {
+            if let Event::Ask(q) = e && q.target.ends_with(name) {
+                w.upgrade().unwrap().cancel();
+            }
+        })
+    })
+}
+#[test]
+fn a_cancelled_copy_goes_on_where_it_stopped() {
+    let s = start();
+    let before = s.tree();
+    // The question about this one is where it stops.
+    put(s.t.path(), "b/a/sub/two.txt", "old");
+    let with_old = s.tree();
+    assert!(copy(&stop_at("two.txt"), &[s.p("a")], &s.p("b"), &Options::default()).unwrap_err().is_cancelled());
+    let e = last();
+    assert!(e.can_continue && e.can_undo, "{e:?}");
+    assert_eq!(get(s.p("b/a/one.txt")), "one");
+    // A copy that arrived is not made again.
+    let when = fs::metadata(s.p("b/a/one.txt")).unwrap().modified().unwrap();
+    let (c, asked) = answering(|_| (Action::Replace, false));
+    history::resume(&c, e.id, &Options::default()).unwrap();
+    assert_eq!(asked.lock().unwrap().len(), 1, "only the old question comes back");
+    assert_eq!(fs::metadata(s.p("b/a/one.txt")).unwrap().modified().unwrap(), when);
+    assert_eq!((get(s.p("b/a/sub/two.txt")), get(s.p("b/a/sub/deep/three.txt"))), ("two".into(), "three".into()));
+    let e = last();
+    assert!(!e.can_continue && e.result == "Completed" && history::list().len() == 1);
+    assert!(!s.file(e.id, "plan").exists());
+    assert!(history::resume(&quiet(), e.id, &Options::default()).is_err());
+    // One undo takes back both parts.
+    history::undo(&quiet(), e.id).unwrap();
+    assert_eq!(s.tree(), with_old);
+    fs::remove_dir_all(s.p("b/a")).unwrap();
+    assert_eq!(s.tree(), before);
+}
+#[test]
+fn an_interrupted_copy_goes_on_after_a_crash() {
+    let s = start();
+    copy(&quiet(), &[s.p("a")], &s.p("b"), &Options::default()).unwrap();
+    let whole = s.tree();
+    let id = last().id;
+    // As if the program had died: no end, half a line, and one file missing.
+    s.edit(id, "end", serde_json::Value::Null);
+    let plan = serde_json::json!({ "pairs": [[s.p("a"), s.p("b/a")]], "moving": false });
+    fs::write(s.file(id, "plan"), plan.to_string()).unwrap();
+    let f = s.file(id, "steps");
+    let mut lines: Vec<String> = get(&f).lines().map(String::from).collect();
+    lines.retain(|l| !l.contains("three.txt"));
+    fs::write(&f, format!("{}\n{{\"s\":\"wro", lines.join("\n"))).unwrap();
+    fs::remove_file(s.p("b/a/sub/deep/three.txt")).unwrap();
+    assert_eq!(last().result, "Interrupted");
+    assert_eq!(history::interrupted().map(|e| e.id), Some(id));
+    let (c, asked) = answering(|_| (Action::Skip, false));
+    let r = history::resume(&c, id, &Options::default()).unwrap();
+    assert!(asked.lock().unwrap().is_empty(), "{:?}", asked.lock().unwrap());
+    assert!(r.errors.is_empty());
+    assert_eq!(s.tree(), whole);
+    history::undo(&quiet(), id).unwrap();
+    assert!(!s.p("b/a").exists());
+}
+#[test]
+fn what_changed_since_is_asked_about() {
+    let s = start();
+    put(s.t.path(), "b/a/sub/two.txt", "old");
+    let _ = copy(&stop_at("two.txt"), &[s.p("a")], &s.p("b"), &Options::default());
+    // The finished copy was edited, so it is no longer ours to pass over or replace.
+    fs::write(s.p("b/a/one.txt"), "edited since").unwrap();
+    let (c, asked) = answering(|_| (Action::Skip, false));
+    history::resume(&c, last().id, &Options::default()).unwrap();
+    assert_eq!(asked.lock().unwrap().len(), 2);
+    assert_eq!(get(s.p("b/a/one.txt")), "edited since");
+}
+#[test]
+fn a_cancelled_move_goes_on() {
+    let s = start();
+    put(s.t.path(), "b/a/sub/two.txt", "old");
+    assert!(move_items(&stop_at("two.txt"), &[s.p("a"), s.p("b/keep.txt")], &s.p("b"), &Options::default()).is_err());
+    assert!(!s.p("a/one.txt").exists(), "the first one had moved");
+    let (c, _) = answering(|_| (Action::Replace, false));
+    history::resume(&c, last().id, &Options::default()).unwrap();
+    assert!(!s.p("a").exists());
+    assert_eq!((get(s.p("b/a/one.txt")), get(s.p("b/a/sub/two.txt")), get(s.p("b/a/sub/deep/three.txt"))), ("one".into(), "two".into(), "three".into()));
+}
+#[test]
+fn copies_under_another_name_are_recognised() {
+    let s = start();
+    put(s.t.path(), "a/zz.txt", "z");
+    put(s.t.path(), "b/one.txt", "other");
+    put(s.t.path(), "b/zz.txt", "other z");
+    let ctl = Arc::new_cyclic(|w: &std::sync::Weak<JobCtl>| {
+        let w = w.clone();
+        JobCtl::new(move |e| if let Event::Ask(q) = e {
+            let c = w.upgrade().unwrap();
+            if q.target.ends_with("zz.txt") { c.cancel() } else { c.answer(Answer { action: Action::KeepBoth, all: false }) }
+        })
+    });
+    let _ = copy(&ctl, &[s.p("a/one.txt"), s.p("a/zz.txt")], &s.p("b"), &Options::default());
+    assert_eq!(get(s.p("b/one copy.txt")), "one");
+    let (c, asked) = answering(|_| (Action::KeepBoth, false));
+    history::resume(&c, last().id, &Options::default()).unwrap();
+    assert_eq!(asked.lock().unwrap().len(), 1);
+    assert_eq!(get(s.p("b/zz copy.txt")), "z");
+    assert!(!s.p("b/one copy 2.txt").exists());
+}
+#[test]
+fn some_things_cannot_continue() {
+    let s = start();
+    copy(&quiet(), &[s.p("a")], &s.p("b"), &Options::default()).unwrap();
+    assert!(!last().can_continue && history::resume(&quiet(), last().id, &Options::default()).is_err());
+    let _ = copy(&stop_at("one.txt"), &[s.p("a/one.txt")], &s.p("b/a"), &Options::default());
+    let id = last().id;
+    assert!(last().can_continue && history::interrupted().is_none(), "somebody stopped it on purpose");
+    s.edit(id, "end", serde_json::Value::Null);
+    assert!(history::interrupted().is_some());
+    history::leave_interrupted(id);
+    assert!(history::interrupted().is_none() && last().can_continue);
+    history::clear();
+    assert!(!s.file(id, "plan").exists());
+    assert!(history::resume(&quiet(), id, &Options::default()).is_err());
+}

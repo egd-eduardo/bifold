@@ -17,7 +17,7 @@ pub fn bytes(n: u64) -> String {
         }
     }
 }
-pub fn count(n: u64, what: &str) -> String {
+pub fn number(n: u64) -> String {
     let digits = n.to_string();
     let mut s = String::new();
     for (i, c) in digits.chars().enumerate() {
@@ -26,7 +26,10 @@ pub fn count(n: u64, what: &str) -> String {
         }
         s.push(c);
     }
-    i18n::count(n, &s, what)
+    s
+}
+pub fn count(n: u64, what: &str) -> String {
+    i18n::count(n, &number(n), what)
 }
 pub fn date(t: i64) -> String {
     if t <= 0 {

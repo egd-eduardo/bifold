@@ -3,6 +3,7 @@
 
 use bifold_core::i18n::tr;
 use bifold_core::t;
+use crate::addons::{self, Button};
 use crate::command::{ALL, CENTRE, Command, TOOLBAR};
 use crate::settings;
 use crate::ui::{self, class, popup};
@@ -37,13 +38,31 @@ fn picture(name: &str, scale: i32) -> Option<gdk::Texture> {
         Some(gdk::MemoryTexture::new(s, s, gdk::MemoryFormat::B8g8r8a8Premultiplied, &pixels, s as usize * 4).upcast())
     })
 }
+/// A picture, and on a tile the first letter of the person's own command.
+pub fn image((name, letter): &(String, String), scale: i32) -> gtk::Widget {
+    let w = gtk::Image::from_paintable(picture(name, scale).as_ref());
+    w.set_pixel_size(SIZE);
+    if letter.is_empty() {
+        return w.upcast();
+    }
+    let l = gtk::Label::builder().label(letter).halign(gtk::Align::Center).valign(gtk::Align::Center).build();
+    l.add_css_class("bifold-letter");
+    let o = gtk::Overlay::builder().child(&w).halign(gtk::Align::Center).valign(gtk::Align::Center).build();
+    o.add_overlay(&l);
+    o.upcast()
+}
+/// Buttons that a bar does not have yet.
+fn more(now: &[String]) -> Vec<Button> {
+    let own = settings::with(|s| s.addons.clone());
+    ALL.iter().filter(|c| PICTURES.with(|x| x.1.contains_key(c.name()))).map(|c| Button::Do(*c)).chain(own.into_iter().map(Button::Own)).filter(|b| !now.iter().any(|n| n == b.id())).collect()
+}
 
 pub struct Bar {
     pub outer: gtk::ScrolledWindow,
     pub widget: gtk::Box,
     upright: bool,
     /// Buttons; `None` is a line.
-    items: RefCell<Vec<(Option<Command>, gtk::Widget)>>,
+    items: RefCell<Vec<(Option<Button>, gtk::Widget)>>,
     /// What the mouse went down on while the buttons are not locked
     held: Cell<Option<usize>>,
     /// Where it would go
@@ -51,13 +70,13 @@ pub struct Bar {
     /// The explanation that is shown or about to be
     tip: RefCell<Option<gtk::Popover>>,
     hot: Cell<Option<usize>>,
-    run: Box<dyn Fn(Command)>,
-    state: Box<dyn Fn(Command) -> (bool, bool)>,
+    run: Box<dyn Fn(Button)>,
+    state: Box<dyn Fn(&Button) -> (bool, bool)>,
 }
 impl Bar {
     /// `state` says whether a command can be used, and whether it is on.
     /// `divide` moves the border between the panels.
-    pub fn new(upright: bool, run: impl Fn(Command) + 'static, state: impl Fn(Command) -> (bool, bool) + 'static, divide: impl Fn(f64) + 'static) -> Rc<Bar> {
+    pub fn new(upright: bool, run: impl Fn(Button) + 'static, state: impl Fn(&Button) -> (bool, bool) + 'static, divide: impl Fn(f64) + 'static) -> Rc<Bar> {
         let widget = gtk::Box::new(if upright { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal }, 0);
         widget.add_css_class("bifold-bar");
         widget.set_valign(if upright { gtk::Align::Fill } else { gtk::Align::Center });
@@ -138,10 +157,10 @@ impl Bar {
         b
     }
     pub fn commands(&self) -> Vec<Command> {
-        self.items.borrow().iter().filter_map(|i| i.0).collect()
+        self.buttons().iter().filter_map(|b| if let Button::Do(c) = b { Some(*c) } else { None }).collect()
     }
-    pub fn tip(&self, c: Command) -> String {
-        settings::with(|s| c.tip(&s.shortcuts))
+    pub fn buttons(&self) -> Vec<Button> {
+        self.items.borrow().iter().filter_map(|i| i.0.clone()).collect()
     }
     fn show_tip(&self, i: usize) {
         let items = self.items.borrow();
@@ -149,7 +168,7 @@ impl Bar {
         if self.tip.borrow().is_some() || !w.is_mapped() {
             return;
         }
-        let text = self.tip(*c);
+        let text = c.tip();
         let (first, rest) = text.split_once('\n').unwrap_or((&text, ""));
         let all = ui::column(2);
         let head = ui::label(first);
@@ -169,7 +188,7 @@ impl Bar {
         }
     }
     fn saved(&self) -> Vec<String> {
-        settings::with(|s| if self.upright { &s.centre } else { &s.toolbar }.iter().filter(|n| *n == "|" || Command::named(n).is_some()).cloned().collect())
+        settings::with(|s| if self.upright { &s.centre } else { &s.toolbar }.iter().filter(|n| *n == "|" || Button::named(n).is_some()).cloned().collect())
     }
     fn save(&self, v: Vec<String>) {
         settings::update(|s| if self.upright { s.centre = v } else { s.toolbar = v });
@@ -182,22 +201,22 @@ impl Bar {
         }
         let mut items = vec![];
         for (i, n) in self.saved().iter().enumerate() {
-            let Some(c) = Command::named(n) else {
+            let Some(c) = Button::named(n) else {
                 let s = gtk::Separator::new(if self.upright { gtk::Orientation::Horizontal } else { gtk::Orientation::Vertical });
                 self.widget.append(&s);
                 items.push((None, s.upcast()));
                 continue;
             };
-            let w = gtk::Image::from_paintable(picture(c.name(), self.widget.scale_factor()).as_ref());
-            w.set_pixel_size(SIZE);
+            let w = image(&c.picture(), self.widget.scale_factor());
             let b = gtk::Button::builder().child(&w).has_frame(false).can_focus(false).focus_on_click(false).build();
             b.add_css_class("bifold-tool");
-            b.update_property(&[gtk::accessible::Property::Label(c.title().trim_end_matches('…')), gtk::accessible::Property::Description(c.explanation())]);
+            b.update_property(&[gtk::accessible::Property::Label(c.title()), gtk::accessible::Property::Description(&c.explanation())]);
             if self.upright && i == 0 {
                 b.set_margin_top(28);
             }
             let me = BARS.with_borrow(|b| b.iter().find(|b| b.upright == self.upright).cloned());
-            b.connect_clicked(move |_| if let Some(m) = &me { m.click(c) });
+            let does = c.clone();
+            b.connect_clicked(move |_| if let Some(m) = &me { m.push(&does) });
             self.widget.append(&b);
             items.push((Some(c), b.upcast()));
         }
@@ -208,16 +227,24 @@ impl Bar {
     pub fn update(&self) {
         for (c, w) in self.items.borrow().iter() {
             if let Some(c) = c {
-                let (can, on) = (self.state)(*c);
+                let (can, on) = (self.state)(c);
                 w.set_sensitive(can);
                 class(w, "on", on);
             }
         }
     }
     pub fn click(&self, c: Command) {
+        self.push(&Button::Do(c));
+    }
+    /// Press a button as GTK does it. For the self-test.
+    pub fn press(&self, b: &Button) -> bool {
+        let w = self.items.borrow().iter().find(|i| i.0.as_ref() == Some(b)).and_then(|i| i.1.clone().downcast::<gtk::Button>().ok());
+        w.filter(|w| w.is_mapped() && w.is_sensitive()).inspect(|w| w.emit_clicked()).is_some()
+    }
+    pub fn push(&self, b: &Button) {
         self.hide_tip();
-        if self.commands().contains(&c) && (self.state)(c).0 {
-            (self.run)(c);
+        if self.buttons().contains(b) && (self.state)(b).0 {
+            (self.run)(b.clone());
         }
     }
     fn menu(self: &Rc<Self>, x: f64, y: f64) {
@@ -225,14 +252,18 @@ impl Bar {
         let at = self.place(x, y);
         let now = self.saved();
         let free = !settings::with(|s| s.lock_bars);
-        let more: Vec<_> = ALL.iter().copied().filter(|c| PICTURES.with(|x| x.1.contains_key(c.name())) && !now.iter().any(|n| n == c.name())).collect();
-        let what = at.map(|i| Command::named(&now[i]).map_or(t!("Separator"), |c| t!("“{}”", c.title().trim_end_matches('…'))));
-        let m = [
+        let more = more(&now);
+        let what = at.map(|i| Button::named(&now[i]).map_or(t!("Separator"), |b| t!("“{}”", b.title())));
+        let own = at.and_then(|i| if let Some(Button::Own(a)) = Button::named(&now[i]) { Some(a) } else { None });
+        let mut m = vec![
             (t!("Lock Buttons"), true, !free), (String::new(), true, false),
-            (t!("Remove {}", what.as_deref().unwrap_or(tr("Button"))), free && at.is_some(), false), (t!("Add Button…"), free && !more.is_empty(), false),
+            (t!("Remove {}", what.as_deref().unwrap_or(tr("Button"))), free && at.is_some(), false), (t!("Add Button…"), free && !more.is_empty(), false), (t!("Add Your Own Command…"), free, false),
             (t!("Insert Separator"), free, false), (t!("Use Standard Buttons"), free, false), (String::new(), true, false),
             (tr(if self.upright { "Hide Centre Buttons" } else { "Hide Toolbar" }).into(), true, false),
         ];
+        if let Some(a) = &own {
+            m.extend([(String::new(), true, false), (t!("Edit “{}”…", a.name), true, false)]);
+        }
         let b = self.clone();
         popup(&self.widget, x, y, &m, move |i| {
             let mut now = b.saved();
@@ -243,20 +274,22 @@ impl Bar {
                     b.save(now);
                 }
                 3 => {
-                    let names: Vec<_> = more.iter().map(|c| (c.title().trim_end_matches('…').to_string(), true, false)).collect();
+                    let names: Vec<_> = more.iter().map(|b| (b.title().to_string(), true, false)).collect();
                     let (b, more) = (b.clone(), more.clone());
                     popup(&b.widget.clone(), x, y, &names, move |k| {
                         let mut now = b.saved();
-                        now.insert(at.map_or(now.len(), |i| i + 1).min(now.len()), more[k].name().into());
+                        now.insert(at.map_or(now.len(), |i| i + 1).min(now.len()), more[k].id().into());
                         b.save(now);
                     });
                 }
-                4 => {
+                4 => addons::edit(&crate::app::app().window, None, b.upright),
+                5 => {
                     now.insert(at.unwrap_or(now.len()), "|".into());
                     b.save(now);
                 }
-                5 => b.save(if b.upright { CENTRE } else { TOOLBAR }.iter().map(|s| s.to_string()).collect()),
-                7 => (b.run)(if b.upright { Command::ToggleCentre } else { Command::ToggleToolbar }),
+                6 => b.save(if b.upright { CENTRE } else { TOOLBAR }.iter().map(|s| s.to_string()).collect()),
+                8 => (b.run)(Button::Do(if b.upright { Command::ToggleCentre } else { Command::ToggleToolbar })),
+                10 => addons::edit(&crate::app::app().window, own.clone(), b.upright),
                 _ => {}
             }
         });

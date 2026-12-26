@@ -15,16 +15,18 @@ final class ButtonBar: NSView {
     static let available = Command.allCases.filter { $0.symbol != nil }
 
     private let run: (Command) -> Void
+    private let addon: (Addon) -> Void
     private let upright: Bool
     private var saved: WritableKeyPath<Settings, [String]> { upright ? \.centre : \.toolbar }
     private var ids: [String] = []
     private var items: [NSView] = []
-    private(set) var hiddenCommands: [Command] = []
+    private var hiddenIds: [String] = []
+    var hiddenCommands: [Command] { hiddenIds.compactMap(Command.init) }
     private lazy var more = IconButton(NSImage(systemSymbolName: "chevron.right.2", accessibilityDescription: nil), tr("More buttons")) { [weak self] in self?.showMore() }
     private static let button = NSSize(width: 30, height: 26), gap: CGFloat = 11, margin: CGFloat = 8
 
-    init(upright: Bool = false, _ run: @escaping (Command) -> Void) {
-        (self.upright, self.run) = (upright, run)
+    init(upright: Bool = false, _ run: @escaping (Command) -> Void, addon: @escaping (Addon) -> Void) {
+        (self.upright, self.run, self.addon) = (upright, run, addon)
         super.init(frame: .zero)
         if !upright { heightAnchor.constraint(equalToConstant: 34).isActive = true }
         setContentHuggingPriority(.init(1), for: .horizontal)
@@ -38,18 +40,25 @@ final class ButtonBar: NSView {
     var buttons: [Command: IconButton] {
         Dictionary(zip(ids, items).compactMap { id, v in (v as? IconButton).flatMap { b in Command(rawValue: id).map { ($0, b) } } }, uniquingKeysWith: { a, _ in a })
     }
+    /// The button of one of the person's own commands.
+    func button(_ id: String) -> IconButton? { ids.firstIndex(of: id).flatMap { items[$0] as? IconButton } }
+    private func press(_ id: String) {
+        if let c = Command(rawValue: id) { run(c) } else if let a = Addon.with(id) { addon(a) }
+    }
+    private func name(_ id: String) -> String? { Command(rawValue: id)?.title.replacingOccurrences(of: "…", with: "") ?? Addon.with(id)?.name }
+    private func icon(_ id: String, _ size: CGFloat = 18) -> NSImage? { Command(rawValue: id)?.icon(size) ?? Addon.with(id)?.icon(size) }
     func set(_ new: [String]) {
         items.forEach { $0.removeFromSuperview() }
-        ids = new.filter { $0 == Self.separator || Command(rawValue: $0)?.symbol != nil }
+        ids = new.filter { $0 == Self.separator || Command(rawValue: $0)?.symbol != nil || Addon.with($0) != nil }
         items = ids.map { id in
-            guard let c = Command(rawValue: id) else {
+            guard id != Self.separator else {
                 let line = NSBox()
                 line.boxType = .separator
                 return line
             }
-            let name = c.title.replacingOccurrences(of: "…", with: "")
-            let b = IconButton(c.icon(), name) { [weak self] in self?.run(c) }
-            b.toolTip = c.tip
+            let b = IconButton(icon(id), name(id) ?? id) { [weak self] in self?.press(id) }
+            b.toolTip = Command(rawValue: id)?.tip ?? Addon.with(id)?.tip
+            if Addon.with(id)?.on == false { (b.isEnabled, b.alphaValue) = (false, 0.35) }
             b.drag = { [weak self, weak b] e in
                 guard let self, let i = items.firstIndex(where: { $0 === b }) else { return false }
                 return drag(i, e)
@@ -76,11 +85,11 @@ final class ButtonBar: NSView {
         let fits = items.reduce(0) { $0 + width($1) } <= bounds.width - 2 * Self.margin
         let end = bounds.width - Self.margin - (fits ? 0 : Self.button.width)
         var x = Self.margin
-        hiddenCommands = []
+        hiddenIds = []
         for (id, v) in zip(ids, items) {
             let w = width(v)
-            v.isHidden = x + w > end || !hiddenCommands.isEmpty
-            if v.isHidden, let c = Command(rawValue: id) { hiddenCommands.append(c) }
+            v.isHidden = x + w > end || !hiddenIds.isEmpty
+            if v.isHidden, id != Self.separator { hiddenIds.append(id) }
             v.frame = v is IconButton ? .init(x: x, y: y, width: w, height: Self.button.height) : .init(x: x + 5, y: y + 4, width: 1, height: Self.button.height - 8)
             x += w
         }
@@ -94,11 +103,11 @@ final class ButtonBar: NSView {
         let x = ((bounds.width - Self.button.width) / 2).rounded()
         // From the top down, in the middle of the space there is.
         var y = fits ? ((bounds.height + total) / 2).rounded() : bounds.height - Self.margin
-        hiddenCommands = []
+        hiddenIds = []
         for (id, v) in zip(ids, items) {
             y -= height(v)
-            v.isHidden = y < end || !hiddenCommands.isEmpty
-            if v.isHidden, let c = Command(rawValue: id) { hiddenCommands.append(c) }
+            v.isHidden = y < end || !hiddenIds.isEmpty
+            if v.isHidden, id != Self.separator { hiddenIds.append(id) }
             v.frame = v is IconButton ? .init(x: x, y: y, width: Self.button.width, height: Self.button.height) : .init(x: x + 5, y: y + 5, width: Self.button.width - 10, height: 1)
         }
         more.isHidden = fits
@@ -230,7 +239,7 @@ final class ButtonBar: NSView {
     private func showMore() {
         let m = NSMenu()
         m.autoenablesItems = false
-        for c in hiddenCommands { m.addItem(item(c.title, image: c.icon(16), enabled: buttons[c]?.isEnabled ?? true) { [weak self] in self?.run(c) }) }
+        for id in hiddenIds { m.addItem(item(Command(rawValue: id)?.title ?? name(id) ?? id, image: icon(id, 16), enabled: button(id)?.isEnabled ?? true) { [weak self] in self?.press(id) }) }
         m.popUp(positioning: nil, at: .init(x: 0, y: more.bounds.height + 4), in: more)
     }
     override func menu(for e: NSEvent) -> NSMenu? { menu(at: items.firstIndex { !$0.isHidden && $0.frame.insetBy(dx: -4, dy: -6).contains(convert(e.locationInWindow, from: nil)) }) }
@@ -249,7 +258,8 @@ final class ButtonBar: NSView {
         if free { m.addItem(item(tr("Drag buttons to arrange them"), enabled: false) {}) }
         m.addItem(.separator())
         if let i = index {
-            let name = Command(rawValue: ids[i]).map { tr("“{}”", $0.title.replacingOccurrences(of: "…", with: "")) } ?? tr("Separator")
+            let name = name(ids[i]).map { tr("“{}”", $0) } ?? tr("Separator")
+            if let a = Addon.with(ids[i]), let w = window { m.addItem(item(tr("Edit “{}”…", a.name)) { Addons.edit(a, on: w) {} }) }
             m.addItem(item(tr("Remove {}", name), enabled: free) { change { $0.remove(at: i) } })
             m.addItem(item(upright ? tr("Move Up") : tr("Move Left"), enabled: free && i > 0) { change { $0.swapAt(i, i - 1) } })
             m.addItem(item(upright ? tr("Move Down") : tr("Move Right"), enabled: free && i < ids.count - 1) { change { $0.swapAt(i, i + 1) } })
@@ -258,13 +268,14 @@ final class ButtonBar: NSView {
         }
         let add = NSMenu()
         add.autoenablesItems = false
-        for c in Self.available where !ids.contains(c.rawValue) {
-            add.addItem(item(c.title.replacingOccurrences(of: "…", with: ""), image: c.icon(16)) { change { $0.insert(c.rawValue, at: index.map { $0 + 1 } ?? $0.count) } })
-        }
+        func offer(_ id: String) { add.addItem(item(name(id) ?? id, image: icon(id, 16)) { change { $0.insert(id, at: index.map { $0 + 1 } ?? $0.count) } }) }
+        for c in Self.available where !ids.contains(c.rawValue) { offer(c.rawValue) }
+        for a in settings.addons where !ids.contains(a.id) { offer(a.id) }
         let sub = NSMenuItem(title: tr("Add Button"), action: nil, keyEquivalent: "")
         sub.submenu = add
         sub.isEnabled = free && add.numberOfItems > 0
         m.addItem(sub)
+        m.addItem(item(tr("Add Your Own Command…")) { [weak self] in if let self, let w = window { Addons.edit(nil, on: w, bar: saved) {} } })
         m.addItem(item(tr("Use Standard Buttons"), enabled: free) { Store.shared.update { $0[keyPath: self.saved] = self.upright ? Self.centre : Self.standard } })
         m.addItem(.separator())
         m.addItem(item(upright ? tr("Hide Centre Buttons") : tr("Hide Toolbar")) { Store.shared.update { if self.upright { $0.showCentre = false } else { $0.showToolbar = false } } })

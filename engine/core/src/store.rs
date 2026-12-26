@@ -31,11 +31,12 @@ pub fn save(path: &Path, v: &Value) -> Result<()> {
 }
 /// Read a settings file chosen by the user, refusing anything that is not one.
 pub fn import(path: &Path) -> Result<Value> {
-    let v: Value = serde_json::from_slice(&fs::read(path).at(path)?)
+    let mut v: Value = serde_json::from_slice(&fs::read(path).at(path)?)
         .map_err(|_| Error::invalid("This file does not contain Bifold settings").at(path))?;
     if v.get("bifold").is_none() {
         return Err(Error::invalid("This file does not contain Bifold settings").at(path));
     }
+    crate::addons::switch_off(&mut v);
     Ok(v)
 }
 pub fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {

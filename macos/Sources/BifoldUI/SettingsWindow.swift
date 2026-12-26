@@ -21,11 +21,11 @@ final class SettingsWindow: ToolWindow, NSTableViewDelegate {
     private func build() {
         let keep = tabs.selectedTabViewItem?.identifier
         tabs.tabViewItems.forEach(tabs.removeTabViewItem)
-        for (t, v) in [("General", general()), ("Appearance", appearance()), ("Files", files()), ("Programs", programs()), ("Shortcuts", shortcuts())] {
+        for (t, v) in [("General", general()), ("Appearance", appearance()), ("Files", files()), ("Programs", programs()), ("Shortcuts", shortcuts()), ("Add-ons", addons())] {
             let i = NSTabViewItem(identifier: t)
             i.label = tr(t)
             let box = NSView()
-            let fills = t == "Programs" || t == "Shortcuts"
+            let fills = ["Programs", "Shortcuts", "Add-ons"].contains(t)
             v.translatesAutoresizingMaskIntoConstraints = false
             box.addSubview(v)
             NSLayoutConstraint.activate([
@@ -140,6 +140,32 @@ final class SettingsWindow: ToolWindow, NSTableViewDelegate {
             self.build()
         }
     }
+    private func addons() -> NSView {
+        let t = TextTable([.init(title: tr("Name"), width: 100), .init(title: tr("On"), width: 34), .init(title: tr("Runs"), width: 200), .init(title: tr("Receives"), width: 125), .init(title: tr("Keys"), width: 55)])
+        let list = settings.addons, about = list.map(\.about)
+        t.text = { r, c in
+            guard let a = list[safe: r] else { return "" }
+            return [a.name, a.on ? tr("Yes") : tr("No"), about[r].problem ?? about[r].runs, about[r].receives, a.shortcut?.display ?? ""][c]
+        }
+        t.color = { r, c in list[safe: r]?.on == false ? .secondaryLabelColor : c == 2 && about[safe: r]?.problem != nil ? .systemRed : .labelColor }
+        t.rows = list.count
+        let again: () -> Void = { [weak self] in self?.build() }
+        t.open = { [weak self] in if let self, let a = list[safe: $0] { Addons.edit(a, on: window, then: again) } }
+        func one(_ f: @escaping (Addon, NSWindow) -> Void) -> () -> Void {
+            { [weak self] in if let self, let a = list[safe: t.table.selectedRow] { f(a, window) } else { NSSound.beep() } }
+        }
+        let turn = ActionButton(tr("Switch On or Off"), one { Addons.toggle($0, on: $1, then: again) })
+        let edit = ActionButton(tr("Edit…"), one { Addons.edit($0, on: $1, then: again) })
+        let remove = ActionButton(tr("Remove…")) { [weak self] in if let self { Addons.remove(t.table.selectedRowIndexes.compactMap { list[safe: $0] }, on: window, then: again) } }
+        t.selected = { for b in [turn, edit, remove] { b.isEnabled = t.table.selectedRow >= 0 } }
+        t.selected()
+        let v = stack([
+            label(tr("Your own commands start a program with the files you selected. Each is a process of its own, so if it fails, Bifold goes on. They appear in the Tools menu and the command palette, and as buttons if you like."), size: 12, color: .secondaryLabelColor, wrap: true), t,
+            stack([ActionButton(tr("Add…")) { [weak self] in if let self { Addons.edit(nil, on: window, then: again) } }, edit, turn, remove]),
+        ], .vertical, spacing: 12)
+        t.widthAnchor.constraint(equalTo: v.widthAnchor).isActive = true
+        return v
+    }
     private func shortcuts() -> NSView {
         let all = Command.allCases
         let t = TextTable([.init(title: tr("Command"), width: 300), .init(title: tr("Keys"), width: 280)])
@@ -165,6 +191,7 @@ final class SettingsWindow: ToolWindow, NSTableViewDelegate {
                 if b == 1 { s.shortcuts[c.rawValue] = nil; return }
                 guard let k = r.recorded else { return }
                 for o in Command.allCases where o != c && o.shortcuts.contains(k) { s.shortcuts[o.rawValue] = o.shortcuts.filter { $0 != k }.map(\.text) }
+                for i in s.addons.indices where s.addons[i].shortcut == k { s.addons[i].key = "" }
                 s.shortcuts[c.rawValue] = [k.text]
             }
             self.build()
@@ -178,6 +205,19 @@ final class SettingsWindow: ToolWindow, NSTableViewDelegate {
             do { try Store.shared.write(to: u.path) } catch { Sheet.error(on: self.window, tr("The settings were not exported"), error) }
         }
     }
+    /// The file may come from somebody else, and these would run on F3 and F4.
+    private func askAboutPrograms() {
+        let programs = settings.associations.map { "\($0.program) \($0.arguments)" } + (settings.editor.isEmpty ? [] : [settings.editor])
+        let addons = settings.addons.isEmpty ? "" : tr("Its add-ons are switched off. Look at them before you switch them on.")
+        if programs.isEmpty, addons.isEmpty { return }
+        if programs.isEmpty { return Sheet.show(on: window, tr("The settings were imported"), addons, buttons: ["OK"]) { _ in } }
+        let list = programs.prefix(10).map { "• \($0)" }.joined(separator: "\n")
+        Sheet.show(on: window, tr("Use the programs from this file?"), tr("They start when you view or edit files:") + "\n\(list)" + (addons.isEmpty ? "" : "\n\n" + addons), buttons: [tr("Leave Them Out"), tr("Use Them")], symbol: "exclamationmark.triangle") {
+            guard $0 == 0 else { return }
+            Store.shared.update { ($0.associations, $0.editor) = ([], "") }
+            self.build()
+        }
+    }
     private func importFile() {
         let p = NSOpenPanel()
         p.allowedContentTypes = [.json]
@@ -186,6 +226,7 @@ final class SettingsWindow: ToolWindow, NSTableViewDelegate {
             do {
                 try Store.shared.load(from: u.path)
                 self.build()
+                self.askAboutPrograms()
             } catch { Sheet.error(on: self.window, tr("The settings were not imported"), error) }
         }
     }
@@ -223,20 +264,31 @@ private final class BoundField: NSTextField, NSTextFieldDelegate {
     func controlTextDidEndEditing(_: Notification) { changed(stringValue) }
 }
 /// Shows and captures one key combination.
-private final class Recorder: NSTextField {
+final class Recorder: NSTextField {
     private(set) var recorded: Shortcut?
-    convenience init(_ now: [Shortcut]) {
+    private(set) var cleared = false
+    convenience init(_ now: [Shortcut], size: CGFloat = 22) {
         self.init(labelWithString: now.isEmpty ? tr("None") : now.map(\.display).joined(separator: "   "))
-        font = .systemFont(ofSize: 22, weight: .medium)
+        font = .systemFont(ofSize: size, weight: .medium)
         alignment = .center
+        guard size < 20 else { return }
+        // One of several fields, so it looks like one.
+        (isBezeled, drawsBackground, backgroundColor) = (true, true, .textBackgroundColor)
+        toolTip = tr("Click here, then press the keys")
+        setAccessibilityLabel(tr("Keys"))
+        widthAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
     }
+    func forget() { (recorded, cleared, stringValue) = (nil, true, tr("None")) }
+    override func mouseDown(with _: NSEvent) { window?.makeFirstResponder(self) }
+    override func drawFocusRingMask() { bounds.fill() }
+    override var focusRingMaskBounds: NSRect { bounds }
     override var acceptsFirstResponder: Bool { true }
     override func performKeyEquivalent(with e: NSEvent) -> Bool {
         guard window?.firstResponder === self, e.type == .keyDown else { return false }
         let s = Shortcut(event: e)
         // Return and Escape alone still press the sheet's buttons.
         if s.flags.isEmpty, s.key == "return" || s.key == "escape" { return false }
-        recorded = s
+        (recorded, cleared) = (s, false)
         stringValue = s.display
         return true
     }

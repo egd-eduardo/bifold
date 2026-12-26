@@ -39,7 +39,16 @@ The Linux app was tested on Debian 13 in a virtual machine on ARM, with X11 and 
 - After an edit that keeps both size and time of a file, Bifold cannot see that the file changed.
 - Undo was tested on macOS, on Windows 11 for ARM and on Debian 13 for ARM (X11 and Wayland). The Intel/AMD versions for Windows and Linux passed the same tests under emulation, not yet on a real Intel/AMD computer.
 - Workspaces were tested on the same systems as undo. A workspace remembers folders, tabs, locks and the divider, not selections or filters. A folder that is gone opens the nearest one left.
-- No directory tree or custom commands in the toolbar yet.
+- No directory tree yet.
+- Continuing works for copies and moves on this computer, not for servers or archives. A single file that was cut off is copied again from its start.
+- Check Names and Types knows common kinds of files only. “Not recognised” is not a warning, and a file without a mark is not proven safe. It does not replace a virus scanner.
+
+## Own commands
+
+- Bifold cannot undo what another program does, and does not limit it: it runs with your rights.
+- They work on files on this computer, not on servers or inside archives.
+- On Windows and Linux, keys are typed as text, such as `ctrl+shift+1`.
+- **Own commands, the palette, misleading names and continuing were tested on macOS. On Windows and Linux they have not been run yet.**
 
 ## Servers and cloud storage
 

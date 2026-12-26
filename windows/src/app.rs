@@ -1,7 +1,8 @@
 //! The main window, and what every command does.
 
-use bifold_core::{history, i18n, t};
+use bifold_core::{disguise, history, i18n, t};
 use crate::bar::{Bar, DRAG_DIVIDER};
+use crate::addons::{self, Button};
 use crate::command::{ALL, Command, Key, MENUS};
 use crate::form::{self, Answer, Field, check, choice, confirm, tell, text};
 use crate::format::count;
@@ -9,12 +10,13 @@ use crate::jobs::{self, HWND2, Show};
 use crate::panel::{CHANGED, PASSWORDS, Panel, child, display, folder, name_of};
 use crate::win::{self, *};
 use crate::settings::Workspace;
-use crate::{settings, tools, viewer};
+use crate::{palette, settings, tools, viewer};
+use bifold_core::addons::{Addon, Scene};
 use bifold_core::archive::{self, Edit, Extract, Format};
 use bifold_core::criteria::Criteria;
 use bifold_core::error::{Error, Kind, Result};
 use bifold_core::job::JobCtl;
-use bifold_core::listing::{DIR, Location};
+use bifold_core::listing::{DIR, DISGUISED, Location};
 use bifold_core::ops::{self, Conflict, Options, Report};
 use bifold_core::platform;
 use std::cell::{Cell, OnceCell, RefCell};
@@ -53,6 +55,8 @@ pub fn drives() -> Vec<(String, String)> {
 }
 
 const MENU: usize = 1000;
+/// Lines in the menu for the person's own commands
+const OWN: usize = 4000;
 const KEYS_BAR: [Command; 6] = [Command::View, Command::Edit, Command::Copy, Command::Move, Command::MakeDir, Command::Trash];
 const RELOAD: usize = 1;
 
@@ -97,8 +101,8 @@ pub fn start() {
     settings::start_history();
     let s = settings::get();
     let h = open(Rc::new(Root), "Bifold", WS_OVERLAPPEDWINDOW, WS_EX_ACCEPTFILES, null_mut(), (1180, 720));
-    let run = |c| app().run(c);
-    let state = |c| app().state(c);
+    let run = |b: Button| app().press(&b);
+    let state = |b: &Button| app().usable(b);
     let toolbar = Bar::new(h, false, run, state);
     let panels = [Panel::new(h, 0, &s.left), Panel::new(h, 1, &s.right)];
     let centre = Bar::new(h, true, run, state);
@@ -218,9 +222,32 @@ impl App {
                         }
                     };
                 }
+                let own = settings::with(|s| s.addons.clone());
+                if items.contains(&Some(Command::Addons)) && own.iter().any(|a| a.on) {
+                    AppendMenuW(m, MF_SEPARATOR, 0, null());
+                    for (i, a) in own.into_iter().enumerate().filter(|(_, a)| a.on) {
+                        let b = Button::Own(a);
+                        let key = Some(b.key()).filter(|k| !k.is_empty()).map(|k| format!("\t{k}")).unwrap_or_default();
+                        AppendMenuW(m, MF_STRING, OWN + i, w(&format!("{}{key}", b.title().replace('&', "&&").replace('\t', " "))).as_ptr());
+                    }
+                }
                 AppendMenuW(bar, MF_POPUP, m as usize, w(&i18n::tr(title).replace('_', "&")).as_ptr());
             }
+            let old = GetMenu(self.window.get());
             SetMenu(self.window.get(), bar);
+            DestroyMenu(old);
+        }
+    }
+    /// Buttons, menus and keys after the person's own commands have changed.
+    pub fn own_changed(&self) {
+        self.menu_bar();
+        self.toolbar.layout();
+        self.centre.layout();
+    }
+    fn usable(&self, b: &Button) -> (bool, bool) {
+        match b {
+            Button::Do(c) => self.state(*c),
+            Button::Own(a) => (a.on, false),
         }
     }
     pub fn layout(&self) {
@@ -248,7 +275,7 @@ impl App {
         }
         redraw(h);
     }
-    fn state(&self, c: Command) -> (bool, bool) {
+    pub fn state(&self, c: Command) -> (bool, bool) {
         let p = self.panel();
         match c {
             Command::Back => (p.can_go(false), false),
@@ -402,6 +429,8 @@ impl App {
                                 focus(self.panel().list);
                             }
                             self.run(*c);
+                        } else if let Some(a) = id.checked_sub(OWN).and_then(|i| settings::with(|s| s.addons.get(i).cloned())) {
+                            self.run_own(&a);
                         }
                     }
                 }
@@ -521,7 +550,12 @@ impl App {
         }
         let k = Key::pressed(vk);
         let c = settings::with(|s| ALL.iter().copied().find(|c| c.keys(&s.shortcuts).contains(&k)));
-        c.inspect(|c| self.run(*c)).is_some()
+        if let Some(c) = c {
+            self.run(c);
+            return true;
+        }
+        let own = settings::with(|s| s.addons.iter().find(|a| a.on && Key::parse(&a.key) == Some(k)).cloned());
+        own.inspect(|a| self.run_own(a)).is_some()
     }
 
     // ------------------------------------------------------------ commands
@@ -571,6 +605,12 @@ impl App {
             }),
             Checksums => self.with_files(tools::checksums),
             VerifyChecksums => self.with_files(|v| tools::verify(v[0].clone())),
+            Inspect => {
+                let v = p.target_paths();
+                if packed { self.on_disk() } else { tools::inspect(if v.is_empty() { vec![at.path] } else { v }) }
+            }
+            Palette => palette::show(),
+            Addons => tools::addons(),
             Split => self.with_files(|v| self.split(v[0].clone())),
             Join => self.with_files(|v| {
                 let (first, dest) = (v[0].clone(), self.destination());
@@ -696,6 +736,46 @@ impl App {
         });
     }
 
+    // ------------------------------------------------------- own commands
+
+    pub fn press(&self, b: &Button) {
+        match b {
+            Button::Do(c) => self.run(*c),
+            Button::Own(a) => self.run_own(a),
+        }
+    }
+    /// Start a command of the person's own on what this panel shows.
+    pub fn run_own(&self, a: &Addon) {
+        let (at, o) = (self.panel().at(), self.other().at());
+        if at.inner.is_some() {
+            return self.on_disk();
+        }
+        let scene = Scene { files: self.panel().target_paths(), folder: at.path, other: if o.inner.is_some() { PathBuf::new() } else { o.path } };
+        let (x, a, name) = (a.clone(), a.clone(), a.name.clone());
+        jobs::run(&name, Show { owner: HWND2(self.window.get()), quiet: !a.output, outlives: true, ..Show::default() }, move |c| bifold_core::addons::run(c, &x, &scene), move |r| {
+            app().refresh();
+            addons::finished(app().window.get(), &a, r);
+        });
+    }
+    /// After a power failure, say. Asked once.
+    pub fn offer_to_continue(&self) {
+        let Some(e) = history::interrupted() else { return };
+        let to = if e.to.is_empty() { String::new() } else { format!("{}\n", t!("To: {}", e.to)) };
+        let what = format!("{}\n{to}\n{}", crate::format::date(e.time), i18n::tr("Bifold can do the rest now. You can also continue later from Operation History."));
+        match form::ask(self.window.get(), &t!("{} was interrupted", e.title), &what, vec![], &["Continue", "Not Now"]) {
+            Some(a) if a.button == 0 => self.resume(&e, || {}),
+            _ => history::leave_interrupted(e.id),
+        }
+    }
+    /// Copies what is still missing. What arrived already is not copied again.
+    pub fn resume(&self, e: &history::Shown, done: impl FnOnce() + 'static) {
+        let (id, options) = (e.id, Options { verify: settings::with(|s| s.verify), ..Options::default() });
+        self.job(&e.title, move |c| history::resume(c, id, &options), move |r| {
+            not_copied(r);
+            done();
+        });
+    }
+
     /// Say what will happen, and do it if the person agrees.
     pub fn undo(&self, owner: HWND, e: &history::Shown, done: impl FnOnce() + 'static) {
         let id = e.id;
@@ -719,6 +799,14 @@ impl App {
         let c = child(&l, &r.name);
         if r.is(DIR) {
             return p.go(c, None);
+        }
+        // Everything but a folder starts something.
+        if r.is(DISGUISED) {
+            let why: Vec<_> = disguise::reasons(&r.name).iter().map(|r| format!("•  {r}")).collect();
+            let what = format!("{}\n\n{}", why.join("\n"), i18n::tr("Open it only if you know where it came from."));
+            if form::ask(self.window.get(), &t!("“{}” may not be what it seems", disguise::shown(&r.name)), &what, vec![], &["Cancel", "Open Anyway"]).is_none() {
+                return;
+            }
         }
         if l.inner.is_some() {
             return self.take_out(&l, &r.name, |f| { shell("open", &f.display().to_string(), "", f.parent().unwrap_or(&f)); });
@@ -836,7 +924,7 @@ impl App {
             Some(v) => ops::transfer_to(c, &v, &options, moving),
             None if moving => ops::move_items(c, &paths, &d, &options),
             None => ops::copy(c, &paths, &d, &options),
-        }, |r| finished("Not everything was copied", r));
+        }, not_copied);
     }
     fn extract(&self, title: &str, x: Extract, options: Options) {
         let (t, again) = (title.to_string(), x.clone());
@@ -1033,9 +1121,20 @@ impl App {
         } else {
             &[Some(MakeDir), Some(NewFile), Some(ClipPaste), None, Some(Terminal), Some(Refresh)]
         };
-        let m: Vec<_> = l.iter().map(|c| (c.map(|c| c.title().to_string()).unwrap_or_default(), true, false)).collect();
-        if let Some(Some(c)) = popup(self.window.get(), &m, at).map(|i| l[i]) {
-            self.run(c);
+        let mut m: Vec<_> = l.iter().map(|c| (c.map(|c| c.title().to_string()).unwrap_or_default(), true, false)).collect();
+        let own: Vec<_> = settings::with(|s| s.addons.iter().filter(|a| a.on).cloned().collect());
+        let names = || own.iter().map(|a| (a.name.clone(), true, false));
+        if !own.is_empty() {
+            m.push((String::new(), true, false));
+            // Many of them get a menu of their own.
+            if own.len() > 6 { m.push((t!("Add-ons"), true, false)) } else { m.extend(names()) }
+        }
+        let h = self.window.get();
+        match popup(h, &m, at) {
+            Some(i) if i < l.len() => if let Some(c) = l[i] { self.run(c) },
+            Some(_) if own.len() > 6 => if let Some(i) = popup(h, &names().collect::<Vec<_>>(), at) { self.run_own(&own[i]) },
+            Some(i) => self.run_own(&own[i - l.len() - 1]),
+            None => {}
         }
     }
     fn settings(&self) {
@@ -1048,7 +1147,7 @@ impl App {
         ];
         let note = t!("Leave the viewer empty to use Bifold’s own. Keys can be changed in the file\n{}", settings::file().display());
         let was = s.language;
-        let Some(a) = form::ask(self.window.get(), "Settings", &note, f, &["Save", "Cancel"]) else { return };
+        let Some(a) = form::ask(self.window.get(), "Settings", &note, f, &["Save", "Add-ons…", "Cancel"]) else { return };
         settings::update(|s| {
             (s.editor, s.viewer) = (a.text(0).into(), a.text(1).into());
             (s.show_hidden, s.show_toolbar, s.show_centre, s.confirm_trash, s.verify, s.keep_replaced) = (a.on(2), a.on(3), a.on(4), a.on(5), a.on(6), a.on(7));
@@ -1059,6 +1158,9 @@ impl App {
         self.refresh();
         if settings::with(|s| s.language != was) {
             tell(self.window.get(), "The language changes when you open Bifold again", "Work that is running can finish first.");
+        }
+        if a.button == 1 {
+            tools::addons();
         }
     }
 
@@ -1099,6 +1201,15 @@ impl App {
     }
 }
 
+/// What did not arrive can often be brought later.
+fn not_copied(r: Result<Report>) {
+    match r {
+        Err(e) if !e.is_cancelled() && history::list().first().is_some_and(|e| e.can_continue) => {
+            tell(app().window.get(), "Not everything was copied", &format!("{e}\n\n{}", i18n::tr("When the cause is gone, you can continue it from Operation History.")));
+        }
+        r => finished("Not everything was copied", r),
+    }
+}
 fn conflict(a: &Answer, i: usize) -> Conflict {
     [Conflict::Ask, Conflict::Replace, Conflict::ReplaceOlder, Conflict::KeepBoth, Conflict::Skip][a.at(i).min(4)]
 }

@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 enum Icons {
     private static var cache: [String: NSImage] = [:]
     static let link = NSImage(systemSymbolName: "arrowshape.turn.up.right.circle.fill", accessibilityDescription: tr("Link"))!
+    static let warning = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: tr("Misleading name"))!
     static let up = NSImage(systemSymbolName: "arrow.turn.left.up", accessibilityDescription: tr("Enclosing folder"))!
 
     /// By type, from a cache, so scrolling never waits for the disk.
@@ -39,6 +40,7 @@ protocol FileTableOwner: AnyObject {
     func typed(_ s: String)
     func openCursorItem()
     func perform(_ c: Command) -> Bool
+    func perform(_ a: Addon)
     func targetURLs() -> [URL]
     func drop(_ urls: [URL], on row: Int?, move: Bool)
     func dropFolder(_ row: Int?) -> String?
@@ -77,6 +79,7 @@ final class FileTable: NSTableView, QLPreviewPanelDataSource, QLPreviewPanelDele
         let mods = s.flags
         if mods.isSubset(of: [.shift]), let step = step(s.key) { return walk(step, marking: mods.contains(.shift)) }
         if let c = Command.lookup(s), owner?.perform(c) == true { return }
+        if let a = Addon.lookup(s) { return owner?.perform(a) ?? () }
         if mods.isSubset(of: [.shift]), let t = e.characters, let c = t.unicodeScalars.first, !CharacterSet.controlCharacters.contains(c), c.value < 0xF700 {
             owner?.typed(t)
             return
@@ -267,14 +270,18 @@ final class FileCell: NSTableCellView {
         NSLayoutConstraint.activate(c)
     }
     required init?(coder: NSCoder) { nil }
-    func set(_ s: String, icon: NSImage?, link: Bool, dim: Bool, secondary: Bool, size: CGFloat) {
+    func set(_ s: String, icon: NSImage?, link: Bool, dim: Bool, secondary: Bool, size: CGFloat, warning: String? = nil) {
         text.stringValue = s
         text.font = secondary ? .monospacedDigitSystemFont(ofSize: size - 1, weight: .regular) : .systemFont(ofSize: size)
         text.textColor = secondary ? .secondaryLabelColor : dim ? .tertiaryLabelColor : .labelColor
         picture.image = icon
         picture.contentTintColor = .secondaryLabelColor
         picture.alphaValue = dim ? 0.55 : 1
-        badge.isHidden = !link
+        badge.isHidden = !link && warning == nil
+        badge.image = warning == nil ? Icons.link : Icons.warning
+        badge.contentTintColor = warning == nil ? .secondaryLabelColor : .systemRed
+        if warning != nil { text.textColor = .systemRed }
+        toolTip = warning
     }
 }
 

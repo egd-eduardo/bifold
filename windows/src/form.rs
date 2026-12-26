@@ -7,8 +7,14 @@ use std::collections::VecDeque;
 use std::ptr::null_mut;
 use std::rc::Rc;
 
+/// The window that a question belongs to.
+pub type Owner = HWND;
 pub enum Field {
     Text { label: &'static str, value: String, secret: bool },
+    /// A program, with a button to look for it
+    Program { label: &'static str, value: String },
+    /// Text to read, in letters of equal width
+    Report(String),
     Check { label: String, on: bool },
     Choice { label: &'static str, items: Vec<String>, at: usize },
 }
@@ -54,11 +60,13 @@ thread_local! {
 }
 const RUN_SCRIPT: u32 = WM_APP + 90;
 
+const BROWSE: usize = 300;
 impl Form {
     pub fn set(&self, i: usize, v: &str) {
         let (h, kind) = self.fields.borrow()[i];
         match kind {
             0 => set_text(h, v),
+            3 => {}
             1 => _ = send(h, BM_SETCHECK, (v == "1") as usize, 0),
             _ => _ = send(h, CB_SETCURSEL, v.parse().unwrap_or(0), 0),
         }
@@ -70,6 +78,7 @@ impl Form {
         self.fields.borrow().iter().map(|(h, kind)| match kind {
             0 => crate::win::text(*h),
             1 => (send(*h, BM_GETCHECK, 0, 0) as usize).to_string(),
+            3 => String::new(),
             _ => send(*h, CB_GETCURSEL, 0, 0).max(0).to_string(),
         }).collect()
     }
@@ -78,6 +87,13 @@ impl Handler for Form {
     fn message(&self, h: HWND, m: u32, w: usize, _: isize) -> Option<isize> {
         match m {
             WM_COMMAND if w >> 16 == BN_CLICKED as usize && self.buttons.iter().any(|b| b.1 == w & 0xffff) => self.done.set(Some(w & 0xffff)),
+            WM_COMMAND if w >> 16 == BN_CLICKED as usize && (BROWSE..BROWSE + 99).contains(&(w & 0xffff)) => {
+                let field = self.fields.borrow().get((w & 0xffff) - BROWSE).map(|f| f.0);
+                if let (Some(e), Some(p)) = (field, choose_program(h)) {
+                    set_text(e, &p);
+                    focus(e);
+                }
+            }
             WM_COMMAND if w == IDCANCEL as usize => self.done.set(Some(IDCANCEL as usize)),
             WM_CLOSE => self.done.set(Some(IDCANCEL as usize)),
             DM_GETDEFID => return Some((DC_HASDEFID as isize) << 16 | IDOK as isize),
@@ -111,7 +127,8 @@ pub fn ask(owner: HWND, title: &str, message: &str, fields: Vec<Field>, buttons:
     let p = |v| px(h, v);
     let widths: Vec<_> = buttons.iter().map(|b| (text_width(h, tr(b)) + p(26)).max(p(84))).collect();
     let row_of_buttons = widths.iter().sum::<i32>() + p(8) * (widths.len() as i32 - 1);
-    let (left, inside) = (p(16), p(448).max(row_of_buttons));
+    let report = fields.iter().any(|f| matches!(f, Field::Report(_)));
+    let (left, inside) = (p(16), p(if report { 620 } else { 448 }).max(row_of_buttons));
     let mut y = p(14);
     let head = create("STATIC", title, SS_NOPREFIX | SS_EDITCONTROL, 0, h, 0);
     let bold = bold(h);
@@ -125,7 +142,7 @@ pub fn ask(owner: HWND, title: &str, message: &str, fields: Vec<Field>, buttons:
         place(l, left, y, inside, n);
         y += n + p(8);
     }
-    let names = fields.iter().map(|f| match f { Field::Text { label, .. } | Field::Choice { label, .. } => text_width(h, label), _ => 0 }).max().unwrap_or(0) + p(12);
+    let names = fields.iter().map(|f| match f { Field::Text { label, .. } | Field::Program { label, .. } | Field::Choice { label, .. } => text_width(h, label), _ => 0 }).max().unwrap_or(0) + p(12);
     let (row, tall) = (p(31), p(24));
     for f in fields {
         let (c, kind) = match f {
@@ -134,6 +151,22 @@ pub fn ask(owner: HWND, title: &str, message: &str, fields: Vec<Field>, buttons:
                 let e = create("EDIT", &value, WS_TABSTOP | ES_AUTOHSCROLL as u32 | if secret { ES_PASSWORD as u32 } else { 0 }, WS_EX_CLIENTEDGE, h, 0);
                 place(e, left + names, y, inside - names, tall);
                 (e, 0)
+            }
+            Field::Program { label, value } => {
+                place(create("STATIC", label, SS_NOPREFIX | SS_ENDELLIPSIS, 0, h, 0), left, y + p(4), names, tall);
+                let e = create("EDIT", &value, WS_TABSTOP | ES_AUTOHSCROLL as u32, WS_EX_CLIENTEDGE, h, 0);
+                let wide = text_width(h, tr("Choose…")) + p(22);
+                place(e, left + names, y, inside - names - wide - p(6), tall);
+                place(create("BUTTON", tr("Choose…"), WS_TABSTOP, 0, h, BROWSE + form.fields.borrow().len()), left + inside - wide, y - p(1), wide, tall + p(2));
+                (e, 0)
+            }
+            Field::Report(s) => {
+                let e = create("EDIT", &s.replace('\n', "\r\n"), WS_TABSTOP | WS_VSCROLL | (ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL) as u32, WS_EX_CLIENTEDGE, h, 0);
+                send(e, WM_SETFONT, crate::win::font(h, true) as usize, 1);
+                let high = p(20 + 17 * (s.lines().count() as i32).clamp(2, 18));
+                place(e, left, y, inside, high);
+                y += high - tall;
+                (e, 3)
             }
             Field::Check { label, on } => {
                 let c = create("BUTTON", &label, WS_TABSTOP | BS_AUTOCHECKBOX as u32, 0, h, 0);
@@ -177,7 +210,7 @@ pub fn ask(owner: HWND, title: &str, message: &str, fields: Vec<Field>, buttons:
             enable(owner, false);
         }
         show(h, true);
-        let start = form.fields.borrow().iter().find(|f| f.1 != 1).map(|f| f.0);
+        let start = form.fields.borrow().iter().find(|f| f.1 != 1 && f.1 != 3).map(|f| f.0);
         focus(start.unwrap_or(first));
         if let Some(e) = start {
             send(e, EM_SETSEL, 0, -1);
@@ -195,6 +228,18 @@ pub fn ask(owner: HWND, title: &str, message: &str, fields: Vec<Field>, buttons:
         DeleteObject(bold as HGDIOBJ);
         let id = form.done.get().filter(|d| *d != IDCANCEL as usize)?;
         Some(Answer { button: ids.iter().position(|b| b.1 == id)?, values })
+    }
+}
+/// The system's own window for choosing a file.
+fn choose_program(h: HWND) -> Option<String> {
+    use windows_sys::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_PATHMUSTEXIST, OPENFILENAMEW};
+    let filter: Vec<u16> = format!("{}\0*.exe;*.com;*.bat;*.cmd\0*.*\0*.*\0\0", tr("Programs")).encode_utf16().collect();
+    let mut name = [0u16; 1024];
+    unsafe {
+        let mut o: OPENFILENAMEW = std::mem::zeroed();
+        (o.lStructSize, o.hwndOwner, o.lpstrFilter) = (size_of::<OPENFILENAMEW>() as u32, h, filter.as_ptr());
+        (o.lpstrFile, o.nMaxFile, o.Flags) = (name.as_mut_ptr(), name.len() as u32, OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR);
+        (GetOpenFileNameW(&mut o) != 0).then(|| from_w(&name))
     }
 }
 fn bold(h: HWND) -> HFONT {

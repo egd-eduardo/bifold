@@ -2,6 +2,7 @@
 //! when a file called portable.txt is there.
 
 use crate::command;
+use bifold_core::addons::Addon;
 use bifold_core::listing::{Location, SortKey};
 use bifold_core::{i18n, store};
 use serde::{Deserialize, Serialize};
@@ -56,6 +57,8 @@ pub struct Settings {
     pub before_workspace: Option<Workspace>,
     pub servers: Vec<String>,
     /// Programs for F4 and F3; empty for the usual one.
+    /// The person's own commands.
+    pub addons: Vec<Addon>,
     pub shortcuts: HashMap<String, Vec<String>>,
     /// Such as "pt"; empty for the language of the computer.
     pub language: String,
@@ -75,7 +78,7 @@ impl Default for Settings {
         Settings {
             left: PanelState::default(), right: PanelState::default(), split: 0.5, window: None, maximised: false,
             show_hidden: false, show_toolbar: true, show_centre: true, toolbar: own(command::TOOLBAR), centre: own(command::CENTRE), lock_bars: true,
-            favourites: vec![], workspaces: vec![], workspace: String::new(), before_workspace: None, servers: vec![], shortcuts: HashMap::new(), language: String::new(), editor: String::new(), viewer: String::new(),
+            favourites: vec![], workspaces: vec![], workspace: String::new(), before_workspace: None, servers: vec![], addons: vec![], shortcuts: HashMap::new(), language: String::new(), editor: String::new(), viewer: String::new(),
             verify: false, confirm_trash: true, keep_replaced: true, revision: 0, columns: [260, 90, 160],
         }
     }

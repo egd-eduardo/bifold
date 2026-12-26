@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Your own commands** (Tools › Add-ons): a button, key or menu line that runs a program on the selected files. Bifold shows what will run, and a program that fails or hangs cannot stop Bifold. Names of files are passed as arguments, never as part of a script
+- **Command palette** (⇧⌘P, Ctrl+Shift+P): type a few letters to run any command, workspace, favourite or command of your own
+- **Continue** a copy or move that was interrupted, from Operation History or when Bifold opens again. What arrived already is not copied again
+- **Misleading names** are red, with their hidden characters visible, and opening such a file asks first. Check Names and Types also finds files whose content is not what the name says
+- Windows and Linux: the list of what was done is called Operation History, as on the Mac
+
 ## 0.4.1 – 2026-12-26
 
 - Mac: the buttons between the panels work with the mouse. The divider behind them took the clicks, so Select All and the others did nothing

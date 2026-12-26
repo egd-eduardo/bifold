@@ -2,6 +2,8 @@
 #![allow(clippy::too_many_arguments, clippy::type_complexity)]
 
 #[cfg(windows)]
+mod addons;
+#[cfg(windows)]
 mod app;
 #[cfg(windows)]
 mod bar;
@@ -13,6 +15,8 @@ mod form;
 mod format;
 #[cfg(windows)]
 mod jobs;
+#[cfg(windows)]
+mod palette;
 #[cfg(windows)]
 mod panel;
 #[cfg(windows)]
@@ -43,6 +47,7 @@ fn main() {
     if let Some(p) = first {
         app::app().panel().typed(&p.to_string_lossy());
     }
+    app::app().offer_to_continue();
     while win::step() {}
 }
 #[cfg(not(windows))]

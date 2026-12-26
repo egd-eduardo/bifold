@@ -47,6 +47,8 @@ struct Shortcut: Hashable {
         (flags.contains(.control) ? "⌃" : "") + (flags.contains(.option) ? "⌥" : "") + (flags.contains(.shift) ? "⇧" : "")
             + (flags.contains(.command) ? "⌘" : "") + (Self.glyphs[key] ?? key.uppercased())
     }
+    /// Without ⌘, ⌃ or ⌥, and no function key: typing it means something else.
+    var isPlain: Bool { flags.isDisjoint(with: [.command, .control, .option]) && !isFunctionKey }
     private var isFunctionKey: Bool { key.count > 1 && key.first == "f" && Int(key.dropFirst()) != nil }
     /// Bare keys such as Space stay out of menus, or text fields would lose them.
     var menuEquivalent: String? {
@@ -64,6 +66,7 @@ enum Command: String, CaseIterable {
     case pack, unpack, testArchive, openAsArchive, checksums, verifyChecksums, split, join
     case newTab, closeTab, lockTab, nextTab, previousTab, switchPanel, swapPanels, samePath, openInOther
     case back, forward, up, home, goTo, places, connect, addFavourite, workspaces, refresh
+    case palette, inspect, addons
     case mark, markAll, unmarkAll, invert, selectGroup, unselectGroup, filter, folderSizes
     case toggleHidden, toggleToolbar, toggleCentre, find, compareFolders, compareFiles, duplicates, usage, operations, shortcuts, undo, redo
 
@@ -116,6 +119,9 @@ enum Command: String, CaseIterable {
         case .connect: "Connect to Server…"
         case .addFavourite: "Add to Favourites"
         case .workspaces: "Workspaces"
+        case .palette: "Command Palette…"
+        case .inspect: "Check Names and Types"
+        case .addons: "Add-ons…"
         case .refresh: "Refresh"
         case .mark: "Select or Deselect Item"
         case .markAll: "Select All"
@@ -179,6 +185,7 @@ enum Command: String, CaseIterable {
         case .home: ["cmd+shift+h"]
         case .goTo: ["cmd+l", "cmd+shift+g"]
         case .workspaces: ["cmd+alt+o"]
+        case .palette: ["cmd+shift+p"]
         case .places: ["cmd+d", "alt+f1"]
         case .connect: ["cmd+k", "ctrl+f"]
         case .refresh: ["cmd+r", "ctrl+r"]
@@ -249,6 +256,9 @@ enum Command: String, CaseIterable {
         case .connect: "network"
         case .addFavourite: "star"
         case .workspaces: "rectangle.stack"
+        case .palette: "command"
+        case .inspect: "eyeglasses"
+        case .addons: "puzzlepiece.extension"
         case .markAll: "checkmark.circle"
         case .unmarkAll: "circle.dashed"
         case .invert: "circle.lefthalf.filled"
@@ -313,6 +323,9 @@ enum Command: String, CaseIterable {
         case .connect: "Open files on SFTP, S3, Google Drive, OneDrive, Dropbox and more"
         case .addFavourite: "Remember this folder, or forget it again"
         case .workspaces: "Open or save both panels with all their tabs"
+        case .palette: "Find any command by typing a few letters of its name"
+        case .inspect: "Find misleading names, and content that is not what the name says"
+        case .addons: "Add your own commands, which run a program on the selected files"
         case .markAll: "Select everything in this panel"
         case .unmarkAll: "Select nothing"
         case .invert: "Select what is not selected, and the other way round"
@@ -332,7 +345,7 @@ enum Command: String, CaseIterable {
         ("Select", [.mark, .markAll, .unmarkAll, .invert, nil, .selectGroup, .unselectGroup, nil, .filter, .folderSizes]),
         ("Go", [.back, .forward, .up, .home, .goTo, nil, .places, .connect, .addFavourite, .workspaces, nil, .switchPanel, .swapPanels, .samePath, .openInOther, nil, .nextTab, .previousTab, .lockTab]),
         ("View", [.toggleToolbar, .toggleCentre, .toggleHidden, .refresh]),
-        ("Tools", [.find, .duplicates, .usage, nil, .compareFolders, .compareFiles, nil, .pack, .unpack, .testArchive, nil, .checksums, .verifyChecksums, nil, .split, .join]),
+        ("Tools", [.palette, nil, .find, .duplicates, .usage, nil, .compareFolders, .compareFiles, nil, .pack, .unpack, .testArchive, nil, .checksums, .verifyChecksums, .inspect, nil, .split, .join, nil, .addons]),
     ]
 
     /// Built once per settings change; the first command to claim a key wins.

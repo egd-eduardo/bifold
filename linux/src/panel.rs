@@ -7,10 +7,10 @@ use crate::jobs::{self, Show};
 use crate::rows::Rows;
 use crate::settings::{self, PanelState};
 use crate::ui::{self, class, popup};
-use bifold_core::{i18n, t};
+use bifold_core::{disguise, i18n, t};
 use bifold_core::criteria::Criteria;
 use bifold_core::error::{Error, Kind};
-use bifold_core::listing::{BROKEN, DIR, ENCRYPTED, HIDDEN, Listing, Location, PARENT, SIZE_KNOWN, SortKey};
+use bifold_core::listing::{BROKEN, DIR, DISGUISED, ENCRYPTED, HIDDEN, Listing, Location, PARENT, SIZE_KNOWN, SortKey};
 use bifold_core::{platform, remote};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib, pango};
@@ -301,6 +301,7 @@ impl Panel {
         let Some((e, on)) = l.as_ref().and_then(|l| l.row(x.position() as usize)) else { return };
         let text = match i {
             0 if e.is(PARENT) => "[..]".into(),
+            0 if e.is(DISGUISED) => format!("⚠ {}", disguise::shown(&e.name)),
             0 => e.name.clone(),
             1 if e.is(PARENT) || e.is(DIR) && !e.is(SIZE_KNOWN) => String::new(),
             1 => bytes(e.size),
@@ -314,6 +315,9 @@ impl Panel {
         }
         class(&child, "bifold-faint", e.is(HIDDEN) || e.is(BROKEN));
         class(&child, "bifold-locked", e.is(ENCRYPTED));
+        let odd = i == 0 && e.is(DISGUISED);
+        class(&child, "bifold-odd", odd);
+        child.set_tooltip_text(odd.then(|| disguise::reasons(&e.name).join("\n")).as_deref());
         // Never the row around it: while GTK builds one, asking for it frees it.
         class(&child, "bifold-marked", on);
     }

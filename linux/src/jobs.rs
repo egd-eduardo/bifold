@@ -28,6 +28,7 @@ enum News {
 }
 struct Running {
     title: String,
+    outlives: bool,
     ctl: Arc<JobCtl>,
     window: gtk::Window,
     shown: Option<Rc<ProgressWindow>>,
@@ -53,12 +54,14 @@ pub struct Show {
     /// Window for questions. A progress window opens too, unless `quiet`.
     pub owner: gtk::Window,
     pub quiet: bool,
+    /// It goes on when Bifold closes, so nobody waits for it.
+    pub outlives: bool,
     pub items: Option<Rc<dyn Fn(serde_json::Value)>>,
     pub progress: Option<Rc<dyn Fn(&Progress)>>,
 }
 impl Show {
     pub fn over(owner: &gtk::Window) -> Show {
-        Show { owner: owner.clone(), quiet: false, items: None, progress: None }
+        Show { owner: owner.clone(), quiet: false, outlives: false, items: None, progress: None }
     }
     pub fn quietly(owner: &gtk::Window) -> Show {
         Show { quiet: true, ..Show::over(owner) }
@@ -73,7 +76,7 @@ pub fn run<T: Any + Send>(title: &str, how: Show, work: impl FnOnce(&JobCtl) -> 
     let shown = (!how.quiet).then(|| ProgressWindow::open(title, ctl.clone(), &how.owner));
     let window = shown.as_ref().map_or(how.owner, |p| p.window.clone());
     let done = Box::new(move |r: Outcome| done(r.map(|b| *b.downcast::<T>().expect("a job gives what it promised"))));
-    JOBS.with_borrow_mut(|j| j.insert(id, Running { title: title.into(), ctl: ctl.clone(), window, shown, items: how.items, progress: how.progress, done }));
+    JOBS.with_borrow_mut(|j| j.insert(id, Running { title: title.into(), outlives: how.outlives, ctl: ctl.clone(), window, shown, items: how.items, progress: how.progress, done }));
     let c = ctl.clone();
     std::thread::spawn(move || {
         let r = catch_unwind(AssertUnwindSafe(|| work(&c))).unwrap_or_else(|_| Err(Error::new(Kind::Io, "Internal error")));
@@ -83,13 +86,13 @@ pub fn run<T: Any + Send>(title: &str, how: Show, work: impl FnOnce(&JobCtl) -> 
 }
 /// Work that has a window of its own is running.
 pub fn busy() -> bool {
-    JOBS.with_borrow(|j| j.values().any(|r| r.shown.is_some()))
+    JOBS.with_borrow(|j| j.values().any(|r| r.shown.is_some() && !r.outlives))
 }
 pub fn anything() -> bool {
     JOBS.with_borrow(|j| !j.is_empty())
 }
 pub fn cancel_all() {
-    JOBS.with_borrow(|j| j.values().for_each(|r| r.ctl.cancel()));
+    JOBS.with_borrow(|j| j.values().filter(|r| !r.outlives).for_each(|r| r.ctl.cancel()));
 }
 
 fn receive(id: u64, n: News) {
@@ -109,8 +112,10 @@ fn receive(id: u64, n: News) {
         }
         News::Done(r) => {
             let Some(j) = JOBS.with_borrow_mut(|j| j.remove(&id)) else { return };
-            if j.shown.is_some() {
+            if j.shown.is_some() || j.outlives {
                 history::finish(&j.ctl, &j.title, r.as_ref().err(), r.as_ref().ok().and_then(|v| v.downcast_ref()));
+            }
+            if j.shown.is_some() {
                 j.window.destroy();
             }
             (j.done)(r);

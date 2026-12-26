@@ -17,26 +17,35 @@
 
 The reasons for this order are in [strategy](strategy.md).
 
+## In the next version
+
+- [x] Own commands, command palette, misleading names, continuing an interrupted copy (built; tested on macOS)
+- [ ] Run their tests on Windows and Linux
+
+What follows, with effort, risk and criteria, is in the [assessment](assessment.md).
+
 ## Next
 
 - [x] Undo and a history that last, also for replaced files
 - [x] Test undo and workspaces on real Windows and Linux (ARM; Intel/AMD emulated)
 - [ ] Automatic builds and tests on GitHub
 - [x] French, German, Lithuanian, Portuguese, Spanish and Ukrainian
+- [ ] Test on a real Intel/AMD computer with Windows, and one with Linux
 - [ ] Windows: servers, dark mode, dragging out
 - [ ] Linux: mounting drives, picture preview, Flatpak
+- [ ] Windows and Linux: screen readers, keys changed in a window
 - [ ] Replace the date library `chrono`, which is no longer maintained
 
 ## After that
 
 - [x] Workspaces: both panels with their tabs under a name
 - [ ] Saved rules, always with a preview and always undoable
-- [ ] Continue an interrupted copy from the history
+- [x] Continue an interrupted copy from the history
 
 ## Later
 
 - [ ] Developer ID signature and notarisation
-- [ ] Directory tree, custom commands
+- [ ] Directory tree, similar pictures
 - [ ] Editing and searching on servers
 - [ ] Drag files out of archives, archives inside archives
 - [ ] Review of the translations by native speakers, more languages

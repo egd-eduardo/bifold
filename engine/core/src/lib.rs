@@ -4,9 +4,11 @@
 //! drive it through plain functions and, for anything long-running, a
 //! [`job::JobCtl`] that carries progress out and pause/cancel/answers in.
 
+pub mod addons;
 pub mod archive;
 pub mod compare;
 pub mod criteria;
+pub mod disguise;
 pub mod error;
 pub mod history;
 pub mod i18n;

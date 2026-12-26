@@ -129,6 +129,21 @@ pub fn has_companion_files(_: &Path) -> bool {
     false
 }
 
+/// A file whose content is in the cloud, so that reading it would download it.
+pub fn is_elsewhere(m: &Metadata) -> bool {
+    // SF_DATALESS
+    #[cfg(target_os = "macos")]
+    return std::os::macos::fs::MetadataExt::st_flags(m) & 0x4000_0000 != 0;
+    // Offline, or recalled when opened or read
+    #[cfg(windows)]
+    return std::os::windows::fs::MetadataExt::file_attributes(m) & 0x44_1000 != 0;
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        let _ = m;
+        false
+    }
+}
+
 /// What a file really takes up, which is less than its length if parts are empty.
 pub fn space_used(m: &Metadata) -> u64 {
     #[cfg(unix)]

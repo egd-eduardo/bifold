@@ -1,5 +1,7 @@
 # Product strategy
 
+> The market has moved since. The [assessment of 26 December 2026](assessment.md) has newer facts about rivals and the current order of work.
+
 Written 2026-12-25 for the work after 0.3. It says what Bifold is for, what it will do better than others, and what it will not do.
 
 ## 1. Bifold today

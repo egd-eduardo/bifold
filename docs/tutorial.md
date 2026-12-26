@@ -114,6 +114,22 @@ Right-click a bar and untick **Lock Buttons**. Drag buttons to a new place, or f
 
 ![The toolbar on Mac and Windows](images/tutorial/buttons.jpg)
 
+## Find any command
+
+Press **⇧⌘P** or **Ctrl+Shift+P**, type a few letters, such as `sel al` for Select All, and press Return. Workspaces, favourites and your own commands are in the list too.
+
+## Your own commands
+
+Choose **Tools › Add-ons…** and **Add…**. Give a name, a program and its arguments: `%F` stands for all selected files, `%1` runs the program once for each. The command appears in the Tools menu, and as a button if you like. It runs with your rights, and Bifold cannot undo what it does.
+
+## Continue what was interrupted
+
+If a copy or move stopped in the middle, open **Operation History**, select it and choose **Continue**. After a power failure Bifold offers this when it opens. Files that arrived already are not copied again.
+
+## Misleading names
+
+A red name with a warning sign hides something, such as a program that looks like a document. Rest the pointer on it to read why. **Tools › Check Names and Types** looks through whole folders, and compares names with what the files really contain.
+
 ## Languages
 
 Bifold speaks English, French, German, Lithuanian, Portuguese, Spanish and Ukrainian. It follows the language of your computer; choose another in **Settings**, and it applies the next time Bifold opens. The translations were made with AI, so please [report](https://github.com/egd-eduardo/bifold/issues) anything that sounds wrong.
@@ -139,8 +155,9 @@ Bifold speaks English, French, German, Lithuanian, Portuguese, Spanish and Ukrai
 | Select an item, select all | Space, ⌘A | Space, Ctrl+A |
 | Select by pattern, deselect | Num +, Num − | Num +, Num − |
 | New, close, lock tab | ⌘T, ⌘W, ⌥⌘L | Ctrl+T, Ctrl+W, Ctrl+Shift+L |
+| Command palette | ⇧⌘P | Ctrl+Shift+P |
 | Undo, redo | ⌘Z, ⇧⌘Z | Ctrl+Z, Ctrl+Y |
-| History | ⌥⌘Z | Ctrl+Shift+H |
+| Operation History | ⌥⌘Z | Ctrl+Shift+H |
 | Workspaces | ⌥⌘O | Ctrl+Shift+O |
 | Create, extract archive | ⌥F5, ⌥F9 | Alt+F5, Alt+F9 |
 | Find files | ⌘F | Ctrl+F |

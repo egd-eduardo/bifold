@@ -1,16 +1,16 @@
 //! Windows with results: search, duplicates, rename, compare, space, checksums.
 
-use bifold_core::history;
+use bifold_core::{disguise, history};
 use bifold_core::i18n::tr;
 use bifold_core::t;
 use crate::app::{app, finished, home, set_clipboard, shell};
-use crate::command::ALL;
+use crate::command::{ALL, Key};
 use crate::form::{self, Answer, check, choice, confirm, tell, text};
 use crate::format::{bytes, count, date};
 use crate::jobs::{self, HWND2, Show};
 use crate::panel::{folder, name_of};
 use crate::win::*;
-use crate::{settings, viewer};
+use crate::{addons, settings, viewer};
 use bifold_core::compare::{self as cmp, Change, CompareOptions, Direction, State, Step};
 use bifold_core::criteria::Criteria;
 use bifold_core::error::Result;
@@ -20,6 +20,7 @@ use bifold_core::search::{Hit, Query};
 use bifold_core::tools::{self as core, Algorithm, Case, RenameRule};
 use bifold_core::usage::Usage;
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -33,6 +34,8 @@ pub struct ListWindow {
     rows: RefCell<Vec<Vec<String>>>,
     /// A column that shows percentages as bars
     bars: Cell<Option<i32>>,
+    /// Rows to look at first, in red
+    pub odd: RefCell<HashSet<usize>>,
     buttons: Vec<(HWND, Act)>,
     open: Act,
     job: RefCell<Option<Arc<JobCtl>>>,
@@ -65,7 +68,7 @@ impl ListWindow {
         }
         let status = create("STATIC", "", SS_NOPREFIX | SS_ENDELLIPSIS, 0, h, 0);
         let buttons = buttons.into_iter().enumerate().map(|(i, (t, a))| (create("BUTTON", tr(t), WS_TABSTOP, 0, h, 100 + i), a)).collect();
-        let x = Rc::new(ListWindow { window: Cell::new(h), list: Cell::new(list), status: Cell::new(status), rows: RefCell::default(), bars: Cell::new(None), buttons, open: open_row, job: RefCell::default(), me: RefCell::default() });
+        let x = Rc::new(ListWindow { window: Cell::new(h), list: Cell::new(list), status: Cell::new(status), rows: RefCell::default(), bars: Cell::new(None), odd: RefCell::default(), buttons, open: open_row, job: RefCell::default(), me: RefCell::default() });
         x.me.replace(Rc::downgrade(&x));
         slot.replace(Some(x.clone()));
         OPEN.with_borrow_mut(|o| o.push(x.clone()));
@@ -129,7 +132,7 @@ impl ListWindow {
     fn work<T: std::any::Any + Send>(self: &Rc<Self>, items: Option<Rc<dyn Fn(serde_json::Value)>>, f: impl FnOnce(&JobCtl) -> Result<T> + Send + 'static, done: impl FnOnce(&Rc<ListWindow>, T) + 'static) {
         let (x, y) = (self.clone(), self.clone());
         let progress = Rc::new(move |p: &bifold_core::job::Progress| if x.job.borrow().is_some() { x.note(&format!("{}…  {}", p.phase, p.current)) });
-        let c = jobs::run("", Show { owner: HWND2(self.window.get()), quiet: true, items, progress: Some(progress) }, f, move |r| {
+        let c = jobs::run("", Show { owner: HWND2(self.window.get()), quiet: true, items, progress: Some(progress), ..Show::default() }, f, move |r| {
             // Closed meanwhile
             if y.job.take().is_none() {
                 return;
@@ -173,7 +176,7 @@ impl ListWindow {
                             }
                         }
                         NM_DBLCLK => self.open_row(),
-                        NM_CUSTOMDRAW if self.bars.get().is_some() => return Some(self.draw(&*(l as *const NMLVCUSTOMDRAW))),
+                        NM_CUSTOMDRAW if self.bars.get().is_some() || !self.odd.borrow().is_empty() => return Some(self.draw(&mut *(l as *mut NMLVCUSTOMDRAW))),
                         _ => return None,
                     }
                 }
@@ -182,9 +185,13 @@ impl ListWindow {
         }
         Some(0)
     }
-    fn draw(&self, d: &NMLVCUSTOMDRAW) -> isize {
+    fn draw(&self, d: &mut NMLVCUSTOMDRAW) -> isize {
         match d.nmcd.dwDrawStage {
             CDDS_PREPAINT => return CDRF_NOTIFYITEMDRAW as isize,
+            CDDS_ITEMPREPAINT if self.odd.borrow().contains(&d.nmcd.dwItemSpec) => {
+                d.clrText = rgb(180, 30, 30);
+                return CDRF_NEWFONT as isize;
+            }
             CDDS_ITEMPREPAINT => return CDRF_NOTIFYSUBITEMDRAW as isize,
             s if s == CDDS_ITEMPREPAINT | CDDS_SUBITEM && Some(d.iSubItem) == self.bars.get() => {}
             _ => return CDRF_DODEFAULT as isize,
@@ -546,6 +553,63 @@ pub fn verify(list: PathBuf) {
 
 // ---------------------------------------------------------------- lists
 
+/// What files really contain, compared with what their names say.
+pub fn inspect(paths: Vec<PathBuf>) {
+    let found: Rc<RefCell<Vec<PathBuf>>> = Rc::default();
+    let f = found.clone();
+    let show = act(move |x| if let Some(p) = x.selected().first().and_then(|i| f.borrow().get(*i).cloned()) { reveal(&p) });
+    let x = ListWindow::new("Names and Types", &[("Name", 220, false), ("What does not fit", 340, false), ("Content", 170, false), ("Folder", 260, false)], vec![("Show in Panel", show.clone())], show);
+    x.note("Looking at files…");
+    x.work(None, move |c| disguise::inspect(c, &paths), move |x, v| {
+        let odd = v.findings.iter().filter(|f| !f.reasons.is_empty()).count();
+        let mut note = t!("{} looked at, {} with something unusual", count(v.files, "file"), crate::format::number(odd as u64));
+        if v.unread > 0 {
+            note += &format!(" · {}", t!("{} could not be read", count(v.unread, "item")));
+        }
+        x.note(&note);
+        x.odd.replace(v.findings.iter().enumerate().filter(|(_, f)| f.danger).map(|x| x.0).collect());
+        found.replace(v.findings.iter().map(|f| f.path.clone().into()).collect());
+        x.set(v.findings.iter().map(|f| {
+            let p = folder(&f.path);
+            vec![
+                disguise::shown(&name_of(&p)), if f.reasons.is_empty() { t!("Nothing unusual") } else { f.reasons.join(". ") }, if f.content.is_empty() { t!("Not recognised") } else { f.content.clone() },
+                p.path.parent().map(|p| p.display().to_string()).unwrap_or_default(),
+            ]
+        }).collect());
+    });
+}
+/// The person's own commands.
+pub fn addons() {
+    let fill = |x: &Rc<ListWindow>| {
+        let v = settings::with(|s| s.addons.clone());
+        let about: Vec<_> = v.iter().map(bifold_core::addons::about).collect();
+        x.odd.replace(about.iter().enumerate().filter(|(_, a)| a.problem.is_some()).map(|x| x.0).collect());
+        x.set(v.iter().zip(about).map(|(a, b)| {
+            vec![a.name.clone(), tr(if a.on { "Yes" } else { "No" }).into(), b.problem.unwrap_or(b.runs), b.receives, Key::parse(&a.key).map(|k| k.display()).unwrap_or_default()]
+        }).collect());
+        x.note(&if v.is_empty() { t!("Your own commands start a program with the files you selected.") } else { count(v.len() as u64, "command") });
+    };
+    let chosen = |x: &Rc<ListWindow>| -> Vec<_> { x.selected().iter().filter_map(|i| settings::with(|s| s.addons.get(*i).cloned())).collect() };
+    let add = act(move |x| {
+        addons::edit(x.window.get(), None, false);
+        fill(x);
+    });
+    let edit = act(move |x| if let Some(a) = chosen(x).first() {
+        addons::edit(x.window.get(), Some(a.clone()), false);
+        fill(x);
+    });
+    let turn = act(move |x| if let Some(a) = chosen(x).first() {
+        addons::toggle(x.window.get(), a);
+        fill(x);
+    });
+    let remove = act(move |x| {
+        addons::remove(x.window.get(), &chosen(x));
+        fill(x);
+    });
+    let x = ListWindow::new("Add-ons", &[("Name", 150, false), ("On", 60, false), ("Runs", 380, false), ("Receives", 200, false), ("Keys", 110, false)],
+        vec![("Add…", add), ("Edit…", edit.clone()), ("Switch On or Off", turn), ("Remove…", remove)], edit);
+    fill(&x);
+}
 pub fn history() {
     let list: Rc<RefCell<Vec<history::Shown>>> = Rc::default();
     let fill = {
@@ -568,6 +632,15 @@ pub fn history() {
         Some(_) => tell(x.window.get(), "This cannot be undone", ""),
         None => tell(x.window.get(), "Select an operation to see more about it.", ""),
     });
+    let (l, f) = (list.clone(), fill.clone());
+    let go_on = act(move |x| match chosen(&l, x) {
+        Some(e) if e.can_continue => {
+            let (f, y) = (f.clone(), x.clone());
+            app().resume(&e, move || if OPEN.with_borrow(|o| o.iter().any(|x| Rc::ptr_eq(x, &y))) { f(&y) });
+        }
+        Some(_) => tell(x.window.get(), "This operation cannot be continued", ""),
+        None => tell(x.window.get(), "Select an operation to see more about it.", ""),
+    });
     let f = fill.clone();
     let clear = act(move |x| {
         if confirm(x.window.get(), "Clear the history?", "Your files stay as they are, but nothing done so far can be undone any more. Replaced files that were kept are deleted.", "Clear") {
@@ -580,10 +653,11 @@ pub fn history() {
         v.extend((!e.from.is_empty()).then(|| t!("From: {}", e.from)));
         v.extend((!e.to.is_empty()).then(|| t!("To: {}", e.to)));
         v.extend((e.kept > 0).then(|| t!("Replaced files kept for undoing: {}", bytes(e.kept))));
+        v.extend(e.can_continue.then(|| t!("Continue does the rest. What arrived already is not copied again.")));
         v.extend(e.problems.iter().take(8).cloned());
         tell(x.window.get(), &e.title, &v.join("\n"));
     });
-    let x = ListWindow::new("History", &[("Time", 130, false), ("Operation", 420, false), ("Result", 240, false)], vec![("Clear History…", clear), ("Undo…", undo)], more);
+    let x = ListWindow::new("Operation History", &[("Time", 130, false), ("Operation", 420, false), ("Result", 240, false)], vec![("Clear History…", clear), ("Continue", go_on), ("Undo…", undo)], more);
     fill(&x);
 }
 pub fn shortcuts() {

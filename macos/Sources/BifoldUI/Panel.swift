@@ -363,15 +363,16 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
         let id = c.identifier.rawValue
         let v = t.makeView(withIdentifier: c.identifier, owner: nil) as? FileCell ?? FileCell(id: c.identifier, withIcon: id == "name", right: id == "size")
         let s: String = switch id {
-        case "name": r.isParent ? tr("Enclosing Folder") : r.name
+        case "name": r.isParent ? tr("Enclosing Folder") : r.isDisguised ? Disguise.of(r.name).shown : r.name
         case "ext": r.ext
         case "size": r.isParent ? "" : r.sizeKnown ? bytes(r.size) : "–"
         case "modified": r.isParent ? "" : date(r.mtime)
         case "created": r.isParent ? "" : date(r.btime)
         default: r.isParent ? "" : permissions(r.mode)
         }
-        v.set(s, icon: id == "name" ? Icons.icon(for: r, in: location) : nil, link: id == "name" && r.isLink, dim: r.isHidden || r.isParent, secondary: id != "name", size: settings.fontSize)
-        if id == "name" { v.setAccessibilityLabel(r.selected ? tr("Selected: {}", s) : s) }
+        v.set(s, icon: id == "name" ? Icons.icon(for: r, in: location) : nil, link: id == "name" && r.isLink, dim: r.isHidden || r.isParent, secondary: id != "name", size: settings.fontSize,
+              warning: id == "name" && r.isDisguised ? tr("Misleading name") + "\n" + Disguise.of(r.name).reasons.joined(separator: "\n") : nil)
+        if id == "name" { v.setAccessibilityLabel((r.selected ? tr("Selected: {}", s) : s) + (r.isDisguised ? ", " + tr("Misleading name") : "")) }
         return v
     }
     func tableView(_: NSTableView, didClick c: NSTableColumn) {
@@ -438,6 +439,7 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
     }
     func openCursorItem() { main.run(.openItem) }
     func perform(_ c: Command) -> Bool { main.run(c) }
+    func perform(_ a: Addon) { main.run(a) }
 
     /// Typing jumps to the next name that starts with the text.
     func typed(_ s: String) {
@@ -491,9 +493,18 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
 
     func menu(forRow row: Int) -> NSMenu {
         let m = NSMenu()
-        let on: [Command?] = [.openItem, .openWith, .quickLook, .view, .edit, nil, .copy, .move, .rename, .trash, nil, .pack, .unpack, .checksums, nil, .copyPath, .reveal, .properties]
+        let on: [Command?] = [.openItem, .openWith, .quickLook, .view, .edit, nil, .copy, .move, .rename, .trash, nil, .pack, .unpack, .checksums, .inspect, nil, .copyPath, .reveal, .properties]
         let empty: [Command?] = [.makeDir, .newFile, nil, .markAll, .refresh, nil, .terminal, .addFavourite]
         for c in row >= 0 ? on : empty { m.addItem(c.map(main.menuItem) ?? .separator()) }
+        let own = Addon.active.map(main.menuItem)
+        if own.isEmpty { return m }
+        m.addItem(.separator())
+        if own.count <= 6 { own.forEach(m.addItem) } else {
+            let i = NSMenuItem(title: tr("Add-ons"), action: nil, keyEquivalent: ""), sub = NSMenu()
+            own.forEach(sub.addItem)
+            i.submenu = sub
+            m.addItem(i)
+        }
         return m
     }
     func showPlaces(_ from: NSView) {

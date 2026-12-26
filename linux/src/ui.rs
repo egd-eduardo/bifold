@@ -33,6 +33,10 @@ const CSS: &str = "
 .bifold-bar .after-y { box-shadow: 0 2px 0 0 @accent; }
 .bifold-keys button { padding: 2px 4px; min-height: 22px; font-weight: normal; }
 .bifold-status { padding: 2px 8px; font-size: smaller; }
+.bifold-letter { color: white; font-weight: bold; font-size: 11px; }
+.bifold-odd label { color: #c0392b; font-weight: bold; }
+.bifold-dark .bifold-odd label { color: #ff8a75; }
+.bifold-palette entry { font-size: larger; }
 .bifold-title { font-weight: bold; font-size: larger; }
 .bifold-tip contents { padding: 6px 10px; }
 ";

@@ -11,9 +11,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         main = MainWindow()
         main.show()
         NSApp.activate(ignoringOtherApps: true)
+        Past.offerToContinue(main)
     }
     public func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
-        let n = OperationManager.shared.active.count
+        let n = OperationManager.shared.active.count { !$0.outlives }
         if n > 0 {
             let a = NSAlert()
             a.messageText = tr("{} still running", count(n, "operation"))
@@ -21,7 +22,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             a.addButton(withTitle: tr("Keep Working"))
             a.addButton(withTitle: tr("Stop and Quit"))
             if a.runModal() == .alertFirstButtonReturn { return .terminateCancel }
-            OperationManager.shared.active.forEach { $0.job?.cancel() }
+            OperationManager.shared.active.filter { !$0.outlives }.forEach { $0.job?.cancel() }
             // Give the engine a moment to remove temporary files.
             waitForJobs(50)
             return .terminateLater
@@ -29,7 +30,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         return .terminateNow
     }
     private func waitForJobs(_ tries: Int) {
-        if OperationManager.shared.active.isEmpty || tries == 0 { return NSApp.reply(toApplicationShouldTerminate: true) }
+        if OperationManager.shared.active.allSatisfy(\.outlives) || tries == 0 { return NSApp.reply(toApplicationShouldTerminate: true) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { MainActor.assumeIsolated { self.waitForJobs(tries - 1) } }
     }
     public func applicationWillTerminate(_: Notification) {
@@ -92,6 +93,7 @@ enum AppMenu {
                     find(tr("Find Next"), 2, "g"),
                 ])
             }
+            if t == "Tools" { Addon.active.map(m.menuItem).forEach(s.addItem) }
             if t == "View" {
                 s.addItem(.separator())
                 s.addItem(std(tr("Enter Full Screen"), #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]))

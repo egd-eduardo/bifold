@@ -49,6 +49,9 @@ pub struct Options {
     pub skip_errors: bool,
     /// Leave this out of the history, for example a copy made only to look at it.
     pub private: bool,
+    /// What an earlier attempt has done; see [`history::resume`].
+    #[serde(skip)]
+    pub done: Option<std::sync::Arc<history::Done>>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -405,10 +408,13 @@ impl<'a> Run<'a> {
             && d.starts_with(&s) {
                 return Err(Error::new(Kind::Unsafe, "A folder cannot be placed inside itself").at(src));
             }
+        if let Some(p) = self.opts.done.as_ref().and_then(|d| d.folder_of(src)) {
+            return Ok(Some((p, true)));
+        }
         if same_file(src, dst) {
             let p = free_name(dst, true);
             fs::create_dir(&p).at(&p)?;
-            self.ctl.made(&p);
+            self.ctl.made_from(&p, Some(src));
             return Ok(Some((p, true)));
         }
         match fs::create_dir(dst) {
@@ -420,13 +426,13 @@ impl<'a> Run<'a> {
                 // Deliberately not following links: merging through one would
                 // write somewhere the user never saw.
                 if fs::symlink_metadata(dst).at(dst)?.is_dir() {
-                    return Ok(Some((dst.into(), false)));
+                    return Ok(Some((dst.into(), self.opts.done.as_ref().is_some_and(|d| d.made(dst)))));
                 }
                 let sm = fs::symlink_metadata(src).at(src)?;
                 match self.decide(src, &sm, dst)? {
                     Decision::Rename(p) => {
                         fs::create_dir(&p).at(&p)?;
-                        self.ctl.made(&p);
+                        self.ctl.made_from(&p, Some(src));
                         Ok(Some((p, true)))
                     }
                     _ => {
@@ -443,6 +449,13 @@ impl<'a> Run<'a> {
         let ft = meta.file_type();
         if !ft.is_file() && !ft.is_symlink() {
             return Err(Error::new(Kind::Unsupported, "Sockets, pipes and devices cannot be copied").at(src));
+        }
+        if let Some(at) = self.opts.done.as_ref().and_then(|d| d.copy_of(src, meta, dst)) {
+            self.ctl.tick(1, meta.len());
+            if moving {
+                self.pending.push(Moved { src: src.into(), meta: meta.clone(), dst: at });
+            }
+            return Ok(true);
         }
         // Settle conflicts first, so nobody waits for a long copy only to skip it.
         let mut target = if same_file(src, dst) { free_name(dst, false) } else { dst.to_path_buf() };
@@ -471,7 +484,7 @@ impl<'a> Run<'a> {
                 return Ok(false);
             }
         }
-        self.ctl.wrote(&target);
+        self.ctl.wrote_from(&target, (target != dst).then_some(src));
         self.report.done += 1;
         self.ctl.tick(1, 0);
         if moving {
@@ -730,14 +743,7 @@ pub fn transfer_to(ctl: &JobCtl, pairs: &[(PathBuf, PathBuf)], opts: &Options, m
 }
 /// A transfer that people asked for, as opposed to a part of something else.
 fn recorded(ctl: &JobCtl, pairs: &[(PathBuf, PathBuf)], opts: &Options, moving: bool) -> Result<Report> {
-    let work = || {
-        for (_, d) in pairs {
-            if let Some(p) = d.parent().filter(|_| !is_remote(d)) {
-                history::make_dirs(ctl, p)?;
-            }
-        }
-        run_transfer(ctl, pairs, opts, moving)
-    };
+    let work = || into_places(ctl, pairs, opts, moving);
     if opts.private {
         return work();
     }
@@ -745,9 +751,19 @@ fn recorded(ctl: &JobCtl, pairs: &[(PathBuf, PathBuf)], opts: &Options, moving: 
         let sources: Vec<&Path> = pairs.iter().map(|(s, _)| s.as_path()).collect();
         let mut e = history::describe(if moving { What::Move } else { What::Copy }, &sources, pairs.first().and_then(|(_, d)| d.parent()));
         e.far = pairs.iter().any(|(s, d)| is_remote(s) || is_remote(d));
+        e.plan = (!e.far).then(|| history::Plan { pairs: pairs.to_vec(), moving });
         e
     };
     history::record(ctl, entry, work, |r| Some(r))
+}
+
+pub(crate) fn into_places(ctl: &JobCtl, pairs: &[(PathBuf, PathBuf)], opts: &Options, moving: bool) -> Result<Report> {
+    for (_, d) in pairs {
+        if let Some(p) = d.parent().filter(|_| !is_remote(d)) {
+            history::make_dirs(ctl, p)?;
+        }
+    }
+    run_transfer(ctl, pairs, opts, moving)
 }
 
 /// Refuse to delete or move a volume, the home folder or a top-level system folder.

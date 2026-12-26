@@ -178,9 +178,11 @@ struct Row {
     var isLink: Bool { has(BF_SYMLINK) }
     var isHidden: Bool { has(BF_HIDDEN) }
     var sizeKnown: Bool { has(BF_SIZE_KNOWN) }
+    /// The name was made to mislead.
+    var isDisguised: Bool { has(BF_DISGUISED) }
     var ext: String { isDir ? "" : (name as NSString).pathExtension }
 }
-private let BF_DIR = 1, BF_SYMLINK = 2, BF_HIDDEN = 4, BF_PARENT = 16, BF_SIZE_KNOWN = 128
+private let BF_DIR = 1, BF_SYMLINK = 2, BF_HIDDEN = 4, BF_PARENT = 16, BF_SIZE_KNOWN = 128, BF_DISGUISED = 512
 
 struct Stats {
     var files = 0, dirs = 0, bytes: Int64 = 0, selFiles = 0, selDirs = 0, selBytes: Int64 = 0, hidden = 0

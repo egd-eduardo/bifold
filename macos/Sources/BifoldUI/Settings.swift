@@ -80,6 +80,8 @@ struct Settings: Codable, Equatable {
     var editor = ""
     var associations: [Association] = []
     var shortcuts: [String: [String]] = [:]
+    /// Commands of the person's own.
+    var addons: [Addon] = []
 
     var rowHeight: CGFloat { ["compact": 20, "comfortable": 28][density] ?? 24 }
 }

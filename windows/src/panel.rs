@@ -1,6 +1,6 @@
 //! One side of the window: tabs, path, list, filter and status.
 
-use bifold_core::{i18n, t};
+use bifold_core::{disguise, i18n, t};
 use crate::app::app;
 use crate::form;
 use crate::format::{bytes, count, date};
@@ -9,7 +9,7 @@ use crate::settings::{self, PanelState};
 use crate::win::*;
 use bifold_core::criteria::Criteria;
 use bifold_core::error::{Error, Kind};
-use bifold_core::listing::{DIR, ENCRYPTED, HIDDEN, Listing, Location, PARENT, SIZE_KNOWN, SortKey};
+use bifold_core::listing::{DIR, DISGUISED, ENCRYPTED, HIDDEN, Listing, Location, PARENT, SIZE_KNOWN, SortKey};
 use bifold_core::platform;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -128,7 +128,7 @@ impl Panel {
         show(filter, false);
         send(filter, EM_SETCUEBANNER, 1, w(i18n::tr("Show only names that contain…")).as_ptr() as isize);
         style(list, "Explorer");
-        send(list, LVM_SETEXTENDEDLISTVIEWSTYLE, 0, (LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_LABELTIP) as isize);
+        send(list, LVM_SETEXTENDEDLISTVIEWSTYLE, 0, (LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_LABELTIP | LVS_EX_INFOTIP) as isize);
         let mut widths = settings::with(|s| s.columns);
         widths.iter_mut().for_each(|c| *c = (*c).clamp(40, 2000));
         for (i, t) in ["Name", "Size", "Date modified"].iter().enumerate() {
@@ -629,6 +629,7 @@ impl Panel {
                     if i.mask & LVIF_TEXT != 0 {
                         let t = match i.iSubItem {
                             0 if e.is(PARENT) => "[..]".into(),
+                            0 if e.is(DISGUISED) => format!("⚠ {}", disguise::shown(&e.name)),
                             0 => e.name.clone(),
                             1 if e.is(PARENT) || e.is(DIR) && !e.is(SIZE_KNOWN) => String::new(),
                             1 => bytes(e.size),
@@ -652,6 +653,8 @@ impl Panel {
                             if let Some((e, on)) = self.listing.borrow().as_ref().and_then(|l| l.row(d.nmcd.dwItemSpec)) {
                                 if on {
                                     (d.clrText, d.clrTextBk) = (rgb(176, 32, 32), rgb(255, 236, 214));
+                                } else if e.is(DISGUISED) {
+                                    d.clrText = rgb(200, 24, 24);
                                 } else if e.is(ENCRYPTED) {
                                     d.clrText = rgb(0, 110, 60);
                                 }
@@ -659,6 +662,15 @@ impl Panel {
                             return CDRF_NEWFONT as isize;
                         }
                         _ => {}
+                    }
+                }
+                // Why a name is red
+                LVN_GETINFOTIPW => {
+                    let f = &*p.cast::<NMLVGETINFOTIPW>();
+                    let l = self.listing.borrow();
+                    if let Some((e, _)) = l.as_ref().and_then(|l| l.row(f.iItem as usize)).filter(|r| r.0.is(DISGUISED)) {
+                        let mut i = LVITEMW { cchTextMax: f.cchTextMax, pszText: f.pszText, ..std::mem::zeroed() };
+                        fill(&mut i, &disguise::reasons(&e.name).join("\r\n"));
                     }
                 }
                 // Typing jumps to a name.

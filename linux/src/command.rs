@@ -80,9 +80,12 @@ commands! {
     CompareFiles "compareFiles" "Compare Files" "Check whether two files are the same" "";
     Duplicates "duplicates" "Find Duplicates" "Find files with the same content" "";
     Usage "usage" "Show What Takes Up Space" "See which folders and files fill the disk" "";
-    Operations "operations" "History" "Show what was copied, moved and deleted" "ctrl+shift+h";
+    Operations "operations" "Operation History" "Show what was copied, moved and deleted" "ctrl+shift+h";
     Undo "undo" "Undo" "Take back the last copy, move, rename or deletion, also after a restart" "ctrl+z";
     Redo "redo" "Redo" "Do again what was undone" "ctrl+y ctrl+shift+z";
+    Palette "palette" "Command Palette…" "Find any command by typing a few letters of its name" "ctrl+shift+p";
+    Inspect "inspect" "Check Names and Types" "Find misleading names, and content that is not what the name says" "";
+    Addons "addons" "Add-ons…" "Add your own commands, which run a program on the selected files" "";
     Settings "settings" "Settings…" "Change how Bifold works" "f9 ctrl+comma";
     Shortcuts "shortcuts" "Keyboard Shortcuts" "List all keys" "f1";
     Website "website" "Bifold on GitHub" "Open the project's page" "";
@@ -96,7 +99,7 @@ pub const MENUS: &[(&str, &[Option<Command>])] = &[
     ("_Select", &[Some(Mark), Some(MarkAll), Some(UnmarkAll), Some(Invert), None, Some(SelectGroup), Some(DeselectGroup), None, Some(Filter), Some(FolderSizes)]),
     ("_Go", &[Some(Back), Some(Forward), Some(Up), Some(Home), None, Some(GoTo), Some(Places), Some(AddFavourite), Some(Workspaces), None, Some(Connect), Some(Disconnect), None, Some(SwitchPanel), Some(OpenInOther), Some(SamePath), Some(SwapPanels)]),
     ("Ta_b", &[Some(NewTab), Some(CloseTab), Some(LockTab), None, Some(NextTab), Some(PreviousTab)]),
-    ("_Tools", &[Some(Find), Some(Duplicates), Some(Usage), None, Some(CompareFolders), Some(CompareFiles), None, Some(Pack), Some(Unpack), Some(TestArchive), None, Some(Checksums), Some(VerifyChecksums), None, Some(Split), Some(Join)]),
+    ("_Tools", &[Some(Palette), None, Some(Find), Some(Duplicates), Some(Usage), None, Some(CompareFolders), Some(CompareFiles), None, Some(Pack), Some(Unpack), Some(TestArchive), None, Some(Checksums), Some(VerifyChecksums), Some(Inspect), None, Some(Split), Some(Join), None, Some(Addons)]),
     ("_View", &[Some(ToggleToolbar), Some(ToggleCentre), Some(ToggleHidden), None, Some(Refresh), None, Some(Settings)]),
     ("_Help", &[Some(Shortcuts), Some(Website), Some(About)]),
 ];
@@ -180,9 +183,5 @@ impl Command {
             Some(v) => v.iter().filter_map(|s| Key::parse(s)).collect(),
             None => self.standard_keys().split(' ').filter_map(Key::parse).collect(),
         }
-    }
-    pub fn tip(self, own: &HashMap<String, Vec<String>>) -> String {
-        let key = self.keys(own).first().map(|k| format!("  ({})", k.display())).unwrap_or_default();
-        format!("{}{key}\n{}", self.title().trim_end_matches('…'), self.explanation())
     }
 }

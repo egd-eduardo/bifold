@@ -20,6 +20,8 @@ The Windows and Linux apps are written in the same language as the engine, so th
 | `listing` | A folder or archive in memory: sorting, filtering, selection |
 | `search`, `compare`, `tools` | Find; compare and synchronise; batch rename, checksums, duplicates, split and join |
 | `history` | What was done, step by step, and taking it back |
+| `addons` | The person's own commands: building the arguments, running, matching letters for the palette |
+| `disguise` | Misleading names, and what a file really contains |
 | `view` | Paged text and hexadecimal reading |
 | `job` | Progress, pause, cancel, questions to the user |
 | `i18n` | The words of all three apps in every language |
@@ -54,6 +56,14 @@ Each operation has two files in the folder `history` beside the settings: `<id>.
 - It only renames to free names and moves to the Trash. A file is touched only if its size and time are those that Bifold gave it.
 - An undo is an operation with steps of its own. Undoing it is redo.
 - While an operation runs, its steps file is locked. One without an end and without a lock was interrupted.
+
+## How an operation continues
+
+A copy or move also writes `<id>.plan` with its sources and destinations. Continuing runs it again in the same way, passing over files whose steps say that they arrived and that are unchanged since. A file cut off in the middle has only its temporary name, so it is copied again.
+
+## How own commands run
+
+The arguments are split first and the files put in afterwards, so a name with spaces or quotes stays one argument. A command that would place a name inside a script for a shell is refused. The program is a process of its own, without a window of Bifold waiting for it.
 
 ## The macOS app
 

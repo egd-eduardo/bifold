@@ -11,9 +11,9 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
     /// Kept in memory only, never written to disk.
     var passwords: [String: String] = [:]
     private let split = PanelSplit()
-    private(set) lazy var centre = ButtonBar(upright: true) { [weak self] in _ = self?.run($0) }
+    private(set) lazy var centre = ButtonBar(upright: true, { [weak self] in _ = self?.run($0) }, addon: { [weak self] in self?.run($0) })
     private let bottom = stack([], .vertical, spacing: 0)
-    private(set) lazy var toolbar = ButtonBar { [weak self] in _ = self?.run($0) }
+    private(set) lazy var toolbar = ButtonBar({ [weak self] in _ = self?.run($0) }, addon: { [weak self] in self?.run($0) })
     private var splitReady = false
 
     public override init() {
@@ -210,6 +210,28 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         }
         return i
     }
+    func menuItem(_ a: Addon) -> NSMenuItem {
+        let i = NSMenuItem(title: a.name, action: #selector(addonClicked), keyEquivalent: "")
+        i.target = self
+        i.representedObject = a.id
+        i.image = a.icon(16)
+        i.toolTip = a.tip
+        if let s = a.shortcut, let k = s.menuEquivalent { (i.keyEquivalent, i.keyEquivalentModifierMask) = (k, s.flags) }
+        return i
+    }
+    @objc private func addonClicked(_ i: NSMenuItem) { (i.representedObject as? String).flatMap(Addon.with).map(run) }
+    /// Start a command of the person's own on what this panel shows.
+    func run(_ a: Addon) {
+        let p = active!, loc = p.location
+        if loc.isArchive { tell(tr("Extract the files first"), tr("This works on files on disk, not inside an archive.")); return }
+        if loc.isRemote { onServer(); return }
+        let scene: JSON = ["files": p.targetPaths, "folder": loc.path, "other": other.location.isLocal ? other.location.path : ""]
+        OperationManager.shared.run(a.name, "run_addon", ["addon": jsonObject(a), "scene": scene], window: window, retry: nil, outlives: true, quiet: !a.output) { [weak self] v in
+            guard let self else { return }
+            refresh()
+            Addons.finished(a, v, on: window)
+        }
+    }
     @objc private func menuClicked(_ i: NSMenuItem) {
         guard let c = (i.representedObject as? String).flatMap(Command.init) else { return }
         if let (action, sender) = textMeaning(c) { NSApp.sendAction(action, to: nil, from: sender) } else { run(c) }
@@ -232,8 +254,9 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         }
     }
     public func validateMenuItem(_ i: NSMenuItem) -> Bool {
+        if i.action == #selector(addonClicked) { return window.isKeyWindow && Sheet.current == nil }
         guard let c = (i.representedObject as? String).flatMap(Command.init) else { return true }
-        if c == .settings || c == .quit || c == .shortcuts || c == .operations { return true }
+        if c == .settings || c == .quit || c == .shortcuts || c == .operations || c == .addons { return true }
         if c == .undo || c == .redo {
             i.title = c.title
             // Typing is taken back by the text itself, in every window.
@@ -272,6 +295,12 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         case .settings: SettingsWindow.show()
         case .quit: NSApp.terminate(nil)
         case .shortcuts: SettingsWindow.show(tab: "Shortcuts")
+        case .addons: SettingsWindow.show(tab: "Add-ons")
+        case .palette: Palette.show(self)
+        case .inspect:
+            if loc.isArchive { return tell(tr("Extract the files first"), tr("This works on files on disk, not inside an archive.")) }
+            if loc.isRemote { return onServer() }
+            InspectWindow(p.targetPaths.isEmpty ? [loc.path] : p.targetPaths, self).present()
         case .operations: HistoryWindow.show(self)
         case .undo, .redo:
             guard let e = Past.next(redo: c == .redo) else { return tell(c == .undo ? tr("There is nothing to undo") : tr("There is nothing to redo"), "") }
@@ -424,6 +453,16 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         guard let r = p.cursorRow else { return }
         if r.isParent { return p.goUp() }
         let l = p.location.child(r.name)
+        // Folders only show what is in them; everything else starts something.
+        if r.isDisguised, !r.isDir || l.isLocal && NSWorkspace.shared.isFilePackage(atPath: l.path) {
+            let d = Disguise.of(r.name)
+            Sheet.show(on: window, tr("“{}” may not be what it seems", d.shown), d.reasons.map { "• \($0)" }.joined(separator: "\n") + "\n\n" + tr("Open it only if you know where it came from."),
+                       buttons: [tr("Cancel"), tr("Open Anyway")], symbol: "exclamationmark.shield") { if $0 == 1 { self.open(p, r, l) } }
+            return
+        }
+        open(p, r, l)
+    }
+    private func open(_ p: Panel, _ r: Row, _ l: Location) {
         if l.isRemote { return r.isDir ? p.go(l) : fromServer(l) { NSWorkspace.shared.open(URL(fileURLWithPath: $0)) } }
         if l.isArchive { return r.isDir ? p.go(l) : fromArchive(p, r.name) { NSWorkspace.shared.open(URL(fileURLWithPath: $0)) } }
         if r.isDir, !NSWorkspace.shared.isFilePackage(atPath: l.path) { return p.go(l) }

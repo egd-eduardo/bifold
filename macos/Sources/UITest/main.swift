@@ -43,7 +43,7 @@ final class Test {
     func key(_ s: String, _ chars: String = "") {
         let k = Shortcut(s)!
         let codes: [String: UInt16] = ["return": 36, "tab": 48, "space": 49, "backspace": 51, "escape": 53, "left": 123, "right": 124, "down": 125, "up": 126, "home": 115, "end": 119, "insert": 114,
-                                       "num+": 69, "num-": 78, "num*": 67, "f1": 122, "f2": 120, "f3": 99, "f4": 118, "f5": 96, "f6": 97, "f7": 98, "f8": 100, "f9": 101, "f10": 109]
+                                       "num+": 69, "num-": 78, "num*": 67, "f1": 122, "f2": 120, "f3": 99, "f4": 118, "f5": 96, "f6": 97, "f7": 98, "f8": 100, "f9": 101, "f10": 109, "j": 38, "p": 35]
         let c = chars.isEmpty ? (k.key.count == 1 ? k.key : "\u{f704}") : chars
         let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: k.flags, timestamp: 0, windowNumber: main.window.windowNumber, context: nil,
                                  characters: c, charactersIgnoringModifiers: c, isARepeat: false, keyCode: codes[k.key] ?? 200)!
@@ -187,6 +187,7 @@ let gone = Past.all().first
     func run() {
         setUp()
         if ProcessInfo.processInfo.environment["BIFOLD_TEST_TRASH"] != nil { return trash() }
+        if ProcessInfo.processInfo.environment["BIFOLD_ADDONS"] != nil { return addonChecks() }
         if let r = ProcessInfo.processInfo.environment["BIFOLD_RCLONE"] { return servers(r) }
         if ProcessInfo.processInfo.environment["BIFOLD_TIMING"] != nil {
             var k = kinfo_proc(), n = MemoryLayout<kinfo_proc>.stride, mib = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
@@ -401,6 +402,7 @@ let gone = Past.all().first
 
         undoChecks()
         workspaceChecks()
+        addonChecks()
         windows(p, q)
         languageChecks(); settingsChecks()
         // Session
@@ -476,6 +478,103 @@ let gone = Past.all().first
         pick(tr("Remove “{}”…", "Plain")); sheet("remove"); press(); check("removed, tabs stay", settings.workspaces.map(\.name) == ["Photos"] && settings.workspace.isEmpty && q.tabs.count == 2)
         q.closeTab(q.activeTab); go(p, l); go(q, r); p.focus()
     }
+    /// Commands of the person's own, the palette, misleading names and continuing a copy.
+    func addonChecks() {
+        let p = main.left!, q = main.right!
+        go(p, l); go(q, r); p.focus()
+        func button(_ t: String, _ w: NSWindow?) -> NSButton? { all(NSButton.self, w?.contentView).first { $0.title == t } }
+        // Goes through the window, which decides what lies under the pointer
+        func click(_ v: NSView) {
+            let w = v.window!, at = v.convert(NSPoint(x: v.bounds.midX, y: v.bounds.midY), to: nil)
+            func e(_ t: NSEvent.EventType) -> NSEvent { NSEvent.mouseEvent(with: t, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)! }
+            NSApp.postEvent(e(.leftMouseUp), atStart: false)
+            w.sendEvent(e(.leftMouseDown)); pump(0.1)
+        }
+        func fields() -> [NSTextField] { all(NSTextField.self, Sheet.current?.window.contentView).filter(\.isEditable) }
+        func says(_ s: String) -> Bool { all(NSTextField.self, Sheet.current?.window.contentView).contains { $0.stringValue.contains(s) } }
+        let script = base + "/own.sh"
+        write(script, "#!/bin/sh\nfor f in \"$@\"; do echo \"got $(basename \"$f\")\"; done\ntouch \"$PWD/ran.txt\"\n"); try! fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script)
+
+        // The page, with real clicks
+        main.run(.addons); pump(0.2); let w = newest(); check("the Add-ons page opens", w.title == tr("Settings") && button(tr("Add…"), w) != nil)
+        click(button(tr("Add…"), w)!); sheet("add a command"); fields()[0].stringValue = "List"; fields()[1].stringValue = "/no/such/program"; shot("addon", Sheet.current!.window)
+        press(); check("a missing program is refused", wait(3) { says("/no/such/program") && settings.addons.isEmpty })
+        fields()[1].stringValue = "/bin/sh"; fields()[2].stringValue = "-c \"cat %1\""; press(); check("names stay out of scripts", wait(3) { says(tr("Names of files cannot stand inside a script: a name could contain commands. Put the script into a file, and give it the names as arguments")) } && settings.addons.isEmpty)
+        fields()[1].stringValue = script; fields()[2].stringValue = "%F"
+        let keys = all(Recorder.self, Sheet.current?.window.contentView)[0]
+        func type(_ k: String, _ code: UInt16, _ m: NSEvent.ModifierFlags) { _ = keys.performKeyEquivalent(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: m, timestamp: 0, windowNumber: keys.window!.windowNumber, context: nil, characters: k, charactersIgnoringModifiers: k, isARepeat: false, keyCode: code)!) }
+        click(keys); type("c", 8, [.command, .option]); check("keys are recorded", keys.recorded?.text == "cmd+alt+c")
+        button(tr("Show that it is running, and what it wrote"), Sheet.current?.window)?.state = .on
+        press(); check("keys in use are refused", wait(3) { says(tr("Copy Path")) && settings.addons.isEmpty })
+        let again = all(Recorder.self, Sheet.current?.window.contentView)[0]; click(again)
+        _ = again.performKeyEquivalent(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .option], timestamp: 0, windowNumber: again.window!.windowNumber, context: nil, characters: "j", charactersIgnoringModifiers: "j", isARepeat: false, keyCode: 38)!)
+        press(); pump(0.2)
+        guard let a = settings.addons.first else { return check("the command is saved", false) }
+        check("the command is saved", a.on && a.output && a.key == "cmd+alt+j" && settings.toolbar.last == a.id, "\(a)")
+        shot("settings-add-ons", newest()); newest().close(); main.window.makeKeyAndOrderFront(nil); p.focus(); pump(0.2)
+
+        // Button, key, menu and context menu
+        for n in ["Notes.txt", "data.json"] { p.listing!.select(p.listing!.find(n)!, true) }; p.marksChanged()
+        let full = main.window.frame; main.window.setFrame(.init(x: 40, y: 60, width: 1500, height: 760), display: true); pump(0.2)
+        let b = main.toolbar.button(a.id); check("its button is there", b?.isHidden == false && b?.isEnabled == true && b?.toolTip?.contains(script) == true, b?.toolTip ?? "none"); shot("own-button", main.window)
+        if let b { click(b) }
+        check("a click runs it on the selected files", wait(5) { says("List") } && all(NSTextView.self, Sheet.current?.window.contentView).contains { $0.string == "got Notes.txt\ngot data.json" || $0.string == "got data.json\ngot Notes.txt" }, "\(all(NSTextView.self, Sheet.current?.window.contentView).map(\.string))")
+        shot("own-output", Sheet.current?.window ?? main.window); press(); check("in the folder of the panel", wait(3) { p.listing?.find("ran.txt") != nil }); main.window.setFrame(full, display: true)
+        try? fm.removeItem(atPath: l + "/ran.txt"); p.focus(); key("cmd+alt+j"); check("its keys run it", wait(5) { self.has(self.l + "/ran.txt") && Sheet.current != nil }); press(); idle()
+        check("it is in the Tools menu", NSApp.mainMenu!.items.contains { $0.submenu?.items.contains { $0.title == "List" && $0.keyEquivalent == "j" } == true })
+        check("and in the menu of a file", p.menu(forRow: 1).items.contains { $0.title == "List" })
+        try? fm.removeItem(atPath: l + "/ran.txt"); p.reload()
+
+        // Failure, switching off and on, import, removal
+        write(script, "#!/bin/sh\necho went wrong >&2\nexit 4\n"); main.run(a); check("a failure is shown", wait(5) { says("4") } && all(NSTextView.self, Sheet.current?.window.contentView).contains { $0.string == "went wrong" }); press(); idle()
+        write(script, "#!/bin/sh\nsleep 30\n"); main.run(a); check("long work shows that it runs", wait(3) { !OperationManager.shared.strip.isHidden }); check("quitting need not wait for it", OperationManager.shared.active.allSatisfy(\.outlives))
+        let t0 = Date(); OperationManager.shared.active.first?.job?.cancel(); idle(); check("and can be stopped", Date().timeIntervalSince(t0) < 5 && Sheet.current == nil)
+        let f = base + "/addons.json"; try? Store.shared.write(to: f); try? Store.shared.load(from: f); check("imported commands are switched off", settings.addons.first?.on == false && main.toolbar.button(a.id)?.isEnabled == false)
+        check("and in no menu", !p.menu(forRow: 1).items.contains { $0.title == "List" }); var threw = false
+        main.run(settings.addons[0]); threw = wait(3) { Sheet.current != nil }; press(); idle(); check("and do not run", threw)
+        SettingsWindow.show(tab: "Add-ons"); let s = newest(); let list = all(NSTableView.self, s.contentView)[0]; list.selectRowIndexes([0], byExtendingSelection: false); pump(0.1)
+        click(button(tr("Switch On or Off"), s)!); sheet("switching on asks"); check("and shows the program", says(script)); press(1); check("Cancel leaves it off", settings.addons[0].on == false)
+        list.selectRowIndexes([0], byExtendingSelection: false); click(button(tr("Switch On or Off"), s)!); press(); check("switched on", settings.addons[0].on)
+        all(NSTableView.self, s.contentView)[0].selectRowIndexes([0], byExtendingSelection: false); pump(0.1); click(button(tr("Remove…"), s)!); sheet("remove a command"); press(); check("removed with its button", settings.addons.isEmpty && !settings.toolbar.contains(a.id)); s.close()
+
+        // Palette
+        main.window.makeKeyAndOrderFront(nil); p.focus(); key("cmd+shift+p"); check("the palette opens", wait(3) { Palette.current != nil })
+        if let c = Palette.current {
+            check("it lists every command", c.shown.count >= Command.allCases.count - 1)
+            c.search.stringValue = "sel al"; c.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification)); if Language.current == "en" { check("letters find a command", c.shown.first?.id == "markAll", "\(c.shown.prefix(3).map(\.title))") }; shot("palette", c.window)
+            c.search.stringValue = tr("Select All"); c.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+            _ = c.control(c.search, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
+            check("Return runs it", wait(3) { Palette.current == nil && p.listing!.selected.count == p.listing!.count - 1 }); main.run(.unmarkAll)
+        }
+        main.run(.palette); check("the last one comes first", Palette.current?.shown.first?.id == "markAll")
+        if let c = Palette.current { _ = c.control(c.search, textView: NSTextView(), doCommandBy: #selector(NSResponder.cancelOperation(_:))) }; check("Escape closes it", Palette.current == nil)
+
+        // Names and types
+        let evil = "invoice\u{202e}fdp.command", odd = l + "/odd"
+        write(odd + "/" + evil, "#!/bin/sh\ntouch \(base)/opened\n"); write(odd + "/photo.jpg.exe", "x"); write(odd + "/wrong.jpg", "%PDF-1.4"); write(odd + "/fine.txt", "x"); go(p, odd); shot("disguised", main.window)
+        let i = p.listing!.find(evil)!; check("a misleading name is marked", p.listing![i]!.isDisguised && !p.listing![p.listing!.find("fine.txt")!]!.isDisguised)
+        let cell = p.table.view(atColumn: p.table.column(withIdentifier: .init("name")), row: i, makeIfNecessary: true) as? FileCell
+        check("and its hidden signs are visible", cell?.textField?.stringValue == "invoice[U+202E]fdp.command" && cell?.toolTip != nil, cell?.textField?.stringValue ?? "")
+        cursor(evil); key("return"); sheet("opening asks"); shot("disguised-open", Sheet.current!.window); press(0); pump(0.3); check("Cancel opens nothing", !has(base + "/opened"))
+        main.run(.unmarkAll); p.focus(); p.table.moveCursor(to: 0); main.run(.inspect)
+        if let n = NSApp.windows.compactMap({ $0.delegate as? InspectWindow }).last {
+            check("names and types are checked", wait(5) { n.done } && n.findings.count == 3 && n.findings.filter(\.danger).count == 2, "\(n.findings)"); shot("inspect", n.window); n.window.close()
+        } else { check("the list of names and types opens", false) }
+        go(p, l)
+
+        // Continuing
+        write(l + "/many/a.txt", "a"); write(l + "/many/b.txt", "new"); write(l + "/many/c.txt", "c"); write(r + "/many/b.txt", "old"); p.reload(); main.window.makeKeyAndOrderFront(nil); p.focus(); cursor("many")
+        key("f5"); sheet("copy"); press(); sheet("conflict"); press(3 + 1); idle(); check("cancelled in the middle", has(r + "/many/a.txt") && read(r + "/many/b.txt") == "old" && !has(r + "/many/c.txt"))
+        let h = HistoryWindow.show(main); h.select(0); pump(0.1); check("the history offers to continue", h.more.isEnabled && h.chosen?.canContinue == true); shot("continue", h.window)
+        click(h.more); sheet("the open question comes back"); press(0); idle(); check("the rest is copied", read(r + "/many/b.txt") == "new" && read(r + "/many/c.txt") == "c"); h.select(0); pump(0.1); check("and nothing is left to continue", !h.more.isEnabled); h.window.close()
+        // As after a power failure
+        let e = Past.all()[0], dir = base + "/history/\(e.id)"; if var j = (try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: dir + ".json")))) as? JSON {
+            j["end"] = NSNull(); try? JSONSerialization.data(withJSONObject: j).write(to: URL(fileURLWithPath: dir + ".json")); write(dir + ".plan", "{\"pairs\":[[\"\(l)/many\",\"\(r)/many\"]],\"moving\":false}")
+        }
+        try? fm.removeItem(atPath: r + "/many/c.txt"); Past.offerToContinue(main); sheet("an interrupted copy is noticed"); shot("interrupted", Sheet.current?.window ?? main.window); press(); idle(); check("and continued", read(r + "/many/c.txt") == "c", Past.all()[0].result)
+        Past.offerToContinue(main); check("asked only once", Sheet.current == nil)
+        for x in ["odd", "many", "ran.txt"] { try? fm.removeItem(atPath: l + "/" + x) }; try? fm.removeItem(atPath: r + "/many"); go(p, l); go(q, r); p.focus()
+    }
     /// In another language, no menu says the same as in English, apart from a few words that are the same in both.
     func languageChecks() {
         func titles(_ m: NSMenu) -> [String] { m.items.flatMap { [$0.title] + ($0.submenu.map { [$0.title] + titles($0) } ?? []) }.filter { !$0.isEmpty } }
@@ -493,7 +592,7 @@ let gone = Past.all().first
         Language.use([code]); AppMenu.install(main)
     }
     func settingsChecks() {
-        for t in ["General", "Appearance", "Files", "Programs", "Shortcuts"] { SettingsWindow.show(tab: t); pump(0.2); shot("settings-\(t.lowercased())", newest()) }
+        for t in ["General", "Appearance", "Files", "Programs", "Shortcuts", "Add-ons"] { SettingsWindow.show(tab: t); pump(0.2); shot("settings-\(t.lowercased())", newest()) }
         Store.shared.update { $0.shortcuts["makeDir"] = ["ctrl+m"] }; check("shortcuts can be changed", Command.lookup(Shortcut("ctrl+m")!) == .makeDir && Command.lookup(Shortcut("f7")!) == nil)
         let out = base + "/export.json"; try? Store.shared.write(to: out); Store.shared.update { $0.shortcuts = [:]; $0.density = "compact" }
         try? Store.shared.load(from: out); check("export and import", settings.shortcuts["makeDir"] == ["ctrl+m"] && settings.density == "regular")
@@ -507,19 +606,22 @@ let gone = Past.all().first
 
 /// The command pictures as plain pixels (BGRA, premultiplied) for the Windows app.
 @MainActor func atlas(_ dir: String) {
-    let all = Command.allCases.filter { $0.symbol != nil }
+    let all = Command.allCases.filter { $0.symbol != nil }.map(\.rawValue) + (0..<Tile.count).map { "tile\($0)" }
     var data = Data()
     // 20 points at every scaling step of Windows, from 80 % to 400 %
     for px in [16, 20, 25, 30, 35, 40, 45, 50, 60, 80] {
         for c in all {
             let g = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: px * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
             NSGraphicsContext.current = NSGraphicsContext(cgContext: g, flipped: false)
-            c.icon(CGFloat(px))?.draw(in: .init(x: 0, y: 0, width: px, height: px))
+            if let n = c.hasPrefix("tile") ? Int(c.dropFirst(4)) : nil {
+                g.scaleBy(x: CGFloat(px) / 18, y: CGFloat(px) / 18)
+                Tile.draw(n, "")
+            } else { Command(rawValue: c)?.icon(CGFloat(px))?.draw(in: .init(x: 0, y: 0, width: px, height: px)) }
             data.append(Data(bytes: g.data!, count: px * px * 4))
         }
     }
     try! data.write(to: URL(fileURLWithPath: dir + "/icons.raw"))
-    try! all.map(\.rawValue).joined(separator: "\n").write(toFile: dir + "/icons.txt", atomically: true, encoding: .utf8)
+    try! all.joined(separator: "\n").write(toFile: dir + "/icons.txt", atomically: true, encoding: .utf8)
 }
 
 MainActor.assumeIsolated {

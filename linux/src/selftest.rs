@@ -16,6 +16,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+#[path = "../../windows/src/own_selftest.rs"]
+mod own;
+
 struct Test {
     start: Instant,
     passed: usize,
@@ -49,6 +52,24 @@ fn settle() {
 /// What to do with the next dialog.
 fn next(f: impl FnOnce(&Form) + 'static) {
     SCRIPT.with_borrow_mut(|s| s.as_mut().expect("the test has started").push_back(Box::new(f)));
+}
+/// Letters and keys in the palette, handled as its window would
+fn type_in(s: &str) {
+    crate::palette::NOW.with_borrow(Clone::clone).inspect(|x| x.field.set_text(s));
+    settle();
+}
+fn press_in(s: &str) {
+    let k = if s == "escape" { gdk::Key::Escape } else { gdk::Key::Return };
+    crate::palette::NOW.with_borrow(Clone::clone).inspect(|x| _ = x.key(k));
+    settle();
+}
+fn bare(w: &gtk::Window) -> &gtk::Window {
+    w
+}
+fn click_on(a: &App, id: &str) -> bool {
+    let hit = crate::addons::Button::named(id).is_some_and(|b| a.toolbar.press(&b));
+    settle();
+    hit
 }
 fn read(p: impl AsRef<Path>) -> String {
     fs::read_to_string(p).unwrap_or_default()
@@ -243,7 +264,7 @@ impl Test {
         self.check("centre button: select all", p.targets().len() > 4);
         a.centre.click(Command::UnmarkAll);
         settle();
-        self.check("every button explains itself", a.toolbar.commands().iter().chain(&a.centre.commands()).all(|c| a.toolbar.tip(*c).contains("\n")));
+        self.check("every button explains itself", a.toolbar.buttons().iter().chain(&a.centre.buttons()).all(|b| b.tip().contains("\n")));
         self.check("the toolbar is complete", a.toolbar.commands().len() == crate::command::TOOLBAR.iter().filter(|c| **c != "|").count());
         a.run(Command::ToggleCentre);
         self.check("the centre buttons can be hidden", !a.centre.outer.is_visible());
@@ -351,7 +372,7 @@ impl Test {
         self.check("the history lists what was done", x.rows().len() > 8 && x.rows()[1][2] == "Undone");
         x.select(0);
         next(|f| f.press(1));
-        x.press(1);
+        x.press(2);
         x.close();
         let held = l.join("held.txt");
         write(&held, "nobody may read this");
@@ -653,7 +674,7 @@ pub fn run(shots: Option<PathBuf>) -> i32 {
     let a = app();
     settle();
     a.activate(0);
-    let parts: [(&str, fn(&mut Test, &Rc<App>)); 7] = [("panels", Test::panels), ("tabs", Test::tabs), ("bars", Test::bars), ("files", Test::files), ("archives", Test::archives), ("tools", Test::tools), ("servers", Test::servers)];
+    let parts: [(&str, fn(&mut Test, &Rc<App>)); 8] = [("panels", Test::panels), ("tabs", Test::tabs), ("bars", Test::bars), ("files", Test::files), ("archives", Test::archives), ("tools", Test::tools), ("servers", Test::servers), ("addons", Test::addons)];
     for (name, f) in parts {
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut t, &a))).is_err() {
             t.check(&format!("{name}: the program failed"), false);

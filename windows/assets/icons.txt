@@ -36,6 +36,9 @@ connect
 addFavourite
 workspaces
 refresh
+palette
+inspect
+addons
 markAll
 unmarkAll
 invert
@@ -51,3 +54,9 @@ usage
 operations
 undo
 redo
+tile0
+tile1
+tile2
+tile3
+tile4
+tile5

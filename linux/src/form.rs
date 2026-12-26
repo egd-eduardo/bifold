@@ -8,8 +8,14 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+/// The window that a question belongs to.
+pub type Owner<'a> = &'a gtk::Window;
 pub enum Field {
     Text { label: &'static str, value: String, secret: bool },
+    /// A program, with a button to look for it
+    Program { label: &'static str, value: String },
+    /// Text to read, in letters of equal width
+    Report(String),
     Check { label: String, on: bool },
     Choice { label: &'static str, items: Vec<String>, at: usize },
 }
@@ -41,6 +47,7 @@ impl Answer {
 
 enum Input {
     Text(gtk::Editable),
+    Report,
     Check(gtk::CheckButton),
     Choice(gtk::DropDown),
 }
@@ -64,6 +71,7 @@ impl Form {
     pub fn set(&self, i: usize, v: &str) {
         match &self.inputs[i] {
             Input::Text(e) => e.set_text(v),
+            Input::Report => {}
             Input::Check(c) => c.set_active(v == "1"),
             Input::Choice(d) => d.set_selected(v.parse().unwrap_or(0)),
         }
@@ -74,6 +82,7 @@ impl Form {
     fn values(&self) -> Vec<String> {
         self.inputs.iter().map(|f| match f {
             Input::Text(e) => e.text().to_string(),
+            Input::Report => String::new(),
             Input::Check(c) => (c.is_active() as u8).to_string(),
             Input::Choice(d) => d.selected().to_string(),
         }).collect()
@@ -118,6 +127,32 @@ pub fn ask(owner: &gtk::Window, title: &str, message: &str, fields: Vec<Field>, 
                 e.set_text(&value);
                 named(label, e.upcast_ref());
                 Input::Text(e)
+            }
+            Field::Program { label, value } => {
+                let e = gtk::Entry::builder().activates_default(true).width_chars(30).hexpand(true).text(value).build();
+                let look = gtk::Button::with_label(tr("Choose…"));
+                let (w, to) = (window.downgrade(), e.clone());
+                look.connect_clicked(move |_| {
+                    let to = to.clone();
+                    gtk::FileDialog::builder().modal(true).build().open(w.upgrade().as_ref(), gtk::gio::Cancellable::NONE, move |f| {
+                        if let Some(p) = f.ok().and_then(|f| f.path()) {
+                            to.set_text(&p.display().to_string());
+                        }
+                    });
+                });
+                let both = row(6);
+                both.append(&e);
+                both.append(&look);
+                named(label, both.upcast_ref());
+                Input::Text(e.upcast())
+            }
+            Field::Report(s) => {
+                let v = gtk::TextView::builder().editable(false).monospace(true).cursor_visible(false).left_margin(8).right_margin(8).top_margin(6).bottom_margin(6).build();
+                v.buffer().set_text(&s);
+                let high = 24 + 18 * (s.lines().count() as i32).clamp(2, 18);
+                let w = gtk::ScrolledWindow::builder().child(&v).has_frame(true).min_content_width(620).min_content_height(high).build();
+                grid.attach(&w, 0, i, 2, 1);
+                Input::Report
             }
             Field::Check { label, on } => {
                 let c = gtk::CheckButton::builder().label(label).active(on).build();
@@ -192,6 +227,7 @@ pub fn ask(owner: &gtk::Window, title: &str, message: &str, fields: Vec<Field>, 
             e.select_region(0, -1);
         }
         Some(Input::Check(c)) => _ = c.grab_focus(),
+        Some(Input::Report) => _ = window.default_widget().map(|w| w.grab_focus()),
         Some(Input::Choice(c)) => _ = c.grab_focus(),
         None => _ = window.default_widget().map(|w| w.grab_focus()),
     }

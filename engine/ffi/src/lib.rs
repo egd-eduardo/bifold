@@ -5,8 +5,8 @@
 #![allow(clippy::missing_safety_doc)]
 
 use bifold_core::{
-    archive, compare,
-    criteria::Criteria,
+    addons, archive, compare,
+    criteria::Criteria, disguise,
     error::{Error, Kind, Result},
     history, i18n,
     job::{Answer, Event, JobCtl},
@@ -90,6 +90,16 @@ enum Call {
     NextUndo { redo: bool },
     PreviewUndo { id: u64 },
     ClearHistory,
+    /// A copy or move that was cut off, to offer its continuation.
+    Interrupted,
+    LeaveInterrupted { id: u64 },
+    /// What a command of the person's own starts, and whether it can.
+    AboutAddon { addon: addons::Addon },
+    NewAddonId,
+    /// Which texts fit what was typed, the best first.
+    Rank { typed: String, items: Vec<String> },
+    /// What is misleading about a name, and the name without its tricks.
+    Disguise { name: String },
     Languages,
     /// The first of these that exists; answers with everything it says.
     UseLanguage { wanted: Vec<String> },
@@ -120,10 +130,19 @@ fn call(c: Call) -> Result<Value> {
         History => out(history::list()),
         NextUndo { redo } => out(history::next(redo)),
         PreviewUndo { id } => out(history::preview(id)?),
+        Interrupted => out(history::interrupted()),
+        LeaveInterrupted { id } => {
+            history::leave_interrupted(id);
+            Ok(Value::Null)
+        }
         ClearHistory => {
             history::clear();
             out(())
         }
+        AboutAddon { addon } => out(addons::about(&addon)),
+        NewAddonId => out(addons::new_id()),
+        Rank { typed, items } => out(addons::rank(&typed, &items)),
+        Disguise { name } => Ok(json!({ "reasons": disguise::reasons(&name), "shown": disguise::shown(&name) })),
         Languages => Ok(i18n::LANGUAGES.iter().map(|l| json!({ "code": l.code, "name": l.name })).collect()),
         UseLanguage { wanted } => {
             i18n::choose(wanted);
@@ -156,6 +175,9 @@ enum Work {
     Duplicates { roots: Vec<PathBuf>, min_size: u64, hidden: bool },
     Usage { path: PathBuf },
     Undo { id: u64 },
+    Continue { id: u64, #[serde(default)] options: ops::Options },
+    RunAddon { addon: addons::Addon, scene: addons::Scene },
+    Inspect { paths: Vec<PathBuf> },
     // The same as the calls of these names, for places that take their time.
     Rename { path: PathBuf, name: String },
     MakeDir { parent: PathBuf, name: String },
@@ -186,6 +208,9 @@ fn work(w: Work, c: &JobCtl) -> Result<Value> {
         Split { path, dest, part } => out(tools::split(c, &path, &dest, part)?),
         Join { path, dest } => out(tools::join(c, &path, &dest)?),
         Undo { id } => out(history::undo(c, id)?),
+        Continue { id, options } => out(history::resume(c, id, &options)?),
+        RunAddon { addon, scene } => out(addons::run(c, &addon, &scene)?),
+        Inspect { paths } => out(disguise::inspect(c, &paths)?),
         Usage { path } => out(bifold_core::usage::usage(c, &path)?),
         Duplicates { roots, min_size, hidden } => out(tools::duplicates(c, &roots, min_size, hidden)?),
         Rename { path, name } => out(ops::rename(&path, &name)?),

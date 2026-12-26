@@ -4,12 +4,14 @@ import AppKit
 final class Operation {
     let title: String
     let started = Date()
+    /// Goes on when Bifold quits, so nobody has to wait for it.
+    let outlives: Bool
     fileprivate(set) var job: Job?
     fileprivate(set) var progress = Job.Progress([:])
     fileprivate(set) var outcome: String?
     fileprivate(set) var errors: [EngineError] = []
     fileprivate let row = OperationRow()
-    init(_ t: String) { title = t }
+    init(_ t: String, outlives o: Bool = false) { (title, outlives) = (t, o) }
 }
 
 /// Runs file operations and shows their progress. The engine remembers how they ended.
@@ -25,13 +27,13 @@ final class OperationManager {
     private init() { strip.isHidden = true }
 
     /// `then` is told whether the work ran to its end, with or without skipped items.
-    func run(_ title: String, _ op: String, _ args: JSON, window: NSWindow, retry: ((EngineError) -> Bool)? = nil, then: @escaping (Any?) -> Void = { _ in }) {
-        let o = Operation(title)
+    func run(_ title: String, _ op: String, _ args: JSON, window: NSWindow, retry: ((EngineError) -> Bool)? = nil, outlives: Bool = false, quiet: Bool = false, then: @escaping (Any?) -> Void = { _ in }) {
+        let o = Operation(title, outlives: outlives)
         active.append(o)
         o.row.set(o)
         // Quick operations finish without a flash of progress.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { MainActor.assumeIsolated {
-            if o.outcome == nil { self.reveal(o) }
+            if o.outcome == nil, !quiet { self.reveal(o) }
         } }
         let job = Job(op, args.merging(["title": title]) { a, _ in a }) { [weak self] r in self?.finish(o, r, window, retry, then) }
         o.job = job
@@ -73,7 +75,8 @@ final class OperationManager {
         historyChanged()
         then(value)
         if case .failure(let e) = r, e.kind != "cancelled" {
-            Sheet.error(on: window, tr("{} did not finish", o.title), e)
+            let more = Past.all().first.map { $0.canContinue && !o.outlives && $0.time >= Int64(o.started.timeIntervalSince1970) - 1 } ?? false
+            Sheet.show(on: window, tr("{} did not finish", o.title), e.localizedDescription + (more ? "\n\n" + tr("When the cause is gone, you can continue it from Operation History.") : ""), buttons: ["OK"], symbol: "exclamationmark.triangle") { _ in }
         } else if !o.errors.isEmpty {
             let list = o.errors.prefix(8).map { "• \($0.path.map { ($0 as NSString).lastPathComponent + ": " } ?? "")\($0.message)" }
             Sheet.show(on: window, tr("{} could not be processed", count(o.errors.count, "item")),
@@ -177,18 +180,30 @@ final class OperationRow: NSView {
 /// Something that was done, as the engine remembers it.
 struct Past {
     let id: UInt64, time: Int64, title: String, undoTitle: String, result: String, problems: [String], from: String, to: String
-    let kept: Int64, canUndo: Bool, undone: Bool, isUndo: Bool
+    let kept: Int64, canUndo: Bool, canContinue: Bool, undone: Bool, isUndo: Bool
     init?(_ any: Any) {
         guard let d = any as? JSON, let n = d["id"] as? NSNumber else { return nil }
         func s(_ k: String) -> String { d[k] as? String ?? "" }
         func b(_ k: String) -> Bool { d[k] as? Bool ?? false }
         (id, time, kept) = (n.uint64Value, (d["time"] as? NSNumber)?.int64Value ?? 0, (d["kept"] as? NSNumber)?.int64Value ?? 0)
         (title, undoTitle, result, from, to) = (s("title"), s("undo_title"), s("result"), s("from"), s("to"))
-        (canUndo, undone, isUndo, problems) = (b("can_undo"), b("undone"), b("is_undo"), d["problems"] as? [String] ?? [])
+        (canUndo, canContinue, undone, isUndo, problems) = (b("can_undo"), b("can_continue"), b("undone"), b("is_undo"), d["problems"] as? [String] ?? [])
     }
     static func all() -> [Past] { ((try? Engine.call("history")) as? [Any] ?? []).compactMap(Past.init) }
     static func next(redo: Bool) -> Past? { (try? Engine.call("next_undo", ["redo": redo])).flatMap(Past.init) }
 
+    /// Copies what is still missing. What arrived already is not copied again.
+    @MainActor static func resume(_ e: Past, on window: NSWindow, _ main: MainWindow?) {
+        OperationManager.shared.run(e.title, "continue", ["id": e.id, "options": ["conflict": settings.conflict, "verify": settings.verifyCopies]], window: window, retry: nil) { _ in main?.refresh() }
+    }
+    /// After a power failure, say. Asked once.
+    @MainActor static func offerToContinue(_ main: MainWindow) {
+        guard let e = (try? Engine.call("interrupted")).flatMap(Past.init) else { return }
+        Sheet.show(on: main.window, tr("{} was interrupted", e.title), date(e.time) + "\n" + (e.to.isEmpty ? "" : tr("To: {}", e.to) + "\n") + "\n" + tr("Bifold can do the rest now. You can also continue later from Operation History."),
+                   buttons: [tr("Continue"), tr("Not Now")], symbol: "clock.arrow.circlepath") {
+            if $0 == 0 { resume(e, on: main.window, main) } else { _ = try? Engine.call("leave_interrupted", ["id": e.id]) }
+        }
+    }
     /// Says what will happen, and does it if the person agrees.
     @MainActor static func undo(_ e: Past, on window: NSWindow, _ main: MainWindow?) {
         do {
@@ -213,6 +228,10 @@ final class HistoryWindow: ToolWindow {
         guard let self, let e = chosen else { return }
         Past.undo(e, on: window, main)
     }
+    private(set) lazy var more = ActionButton(tr("Continue")) { [weak self] in
+        guard let self, let e = chosen else { return }
+        Past.resume(e, on: window, main)
+    }
     private(set) lazy var clear = ActionButton(tr("Clear History…")) { [weak self] in
         guard let self else { return }
         Sheet.show(on: window, tr("Clear the history?"), tr("Your files stay as they are, but nothing done so far can be undone any more. Replaced files that were kept are deleted."), buttons: [tr("Clear"), tr("Cancel")]) {
@@ -234,7 +253,7 @@ final class HistoryWindow: ToolWindow {
         let v = stack([table, line], .vertical, spacing: 12)
         super.init(tr("Operation History"), size: .init(width: 740, height: 420), content: v)
         for x in [table, line] as [NSView] { x.widthAnchor.constraint(equalTo: v.widthAnchor).isActive = true }
-        for b in [clear, undo] { line.addArrangedSubview(b); b.setContentCompressionResistancePriority(.required, for: .horizontal) }
+        for b in [clear, more, undo] { line.addArrangedSubview(b); b.setContentCompressionResistancePriority(.required, for: .horizontal) }
         details.setContentHuggingPriority(.init(1), for: .horizontal)
         table.text = { [weak self] r, c in
             guard let e = self?.list[safe: r] else { return "" }
@@ -261,6 +280,7 @@ final class HistoryWindow: ToolWindow {
     private func picked() {
         clear.isEnabled = !list.isEmpty
         undo.isEnabled = chosen?.canUndo ?? false
+        more.isEnabled = chosen?.canContinue ?? false
         undo.title = chosen?.isUndo == true ? tr("Redo…") : tr("Undo…")
         guard let e = chosen else {
             let kept = list.reduce(0) { $0 + $1.kept }
@@ -271,6 +291,7 @@ final class HistoryWindow: ToolWindow {
         if !e.from.isEmpty { s.append(tr("From: {}", e.from)) }
         if !e.to.isEmpty { s.append(tr("To: {}", e.to)) }
         if e.kept > 0 { s.append(tr("Replaced files kept for undoing: {}", bytes(e.kept))) }
+        if e.canContinue { s.append(tr("Continue does the rest. What arrived already is not copied again.")) }
         if !e.canUndo, !e.undone { s.append(tr("This cannot be undone")) }
         details.stringValue = (s + e.problems.prefix(8)).joined(separator: "\n")
     }
