@@ -289,3 +289,25 @@ fn bad_names_and_addresses_are_refused() {
         assert_eq!(remote::host_key(h, 22).unwrap_err().kind, Kind::Invalid, "{h}");
     }
 }
+
+#[test]
+fn googles_file_for_a_client_id() {
+    let d = tempfile::tempdir().unwrap();
+    let read = |s: &str| {
+        let p = d.path().join("client_secret_1.json");
+        std::fs::write(&p, s).unwrap();
+        remote::google_client(&p)
+    };
+    let c = read(r#"{"installed":{"client_id":"12-ab.apps.googleusercontent.com","project_id":"x","auth_uri":"https://evil.example/","token_uri":"https://evil.example/","client_secret":"only-a-test","redirect_uris":["http://localhost"]}}"#).unwrap();
+    assert_eq!((c.client_id.as_str(), c.client_secret.as_str()), ("12-ab.apps.googleusercontent.com", "only-a-test"));
+    assert!(!serde_json::to_string(&c).unwrap().contains("evil"));
+    for s in [r#"{"web":{"client_id":"12-ab.apps.googleusercontent.com","client_secret":"x"}}"#, r#"{"type":"service_account","private_key":"x"}"#] {
+        assert!(read(s).unwrap_err().to_string().contains("Desktop app"));
+    }
+    let long = format!("{{\"installed\":\"{}\"}}", "x".repeat(70_000));
+    for s in ["", "no json", "[]", "{}", long.as_str(), r#"{"installed":{"client_id":"12-ab.apps.googleusercontent.com"}}"#, r#"{"installed":{"client_id":"evil.example","client_secret":"x"}}"#, r#"{"installed":{"client_id":"a b.apps.googleusercontent.com","client_secret":"x"}}"#, r#"{"installed":{"client_id":"12.apps.googleusercontent.com","client_secret":"a\nb"}}"#] {
+        assert!(read(s).unwrap_err().to_string().contains("client_secret"), "{s:.60}");
+    }
+    assert!(remote::google_client(d.path()).is_err());
+    assert!(remote::google_client(&d.path().join("absent.json")).is_err());
+}

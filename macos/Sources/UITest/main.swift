@@ -153,6 +153,15 @@ let gone = Past.all().first
         pump(1)
         func fill(_ pass: String) { for (k, v) in [("name", "Office"), ("host", "127.0.0.1"), ("port", "\(port)"), ("user", "tester"), ("pass", pass)] { ConnectSheet.current?.set(k, v) } }
         for id in Service.all.map(\.id) { press(1); ConnectSheet.show(main, id); check("\(id) form", wait { ConnectSheet.current != nil }); shot("connect-\(id)", Sheet.current!.window) }
+        press(1); ConnectSheet.show(main, "drive", values: ["name": "Mine"]); wait { ConnectSheet.current != nil }
+        let title = { Sheet.current?.window.accessibilityLabel() }, google = base + "/client_secret_test.json", form = ConnectSheet.current!
+        write(google, "{\"web\":{}}"); form.load(google); check("the wrong file from Google is refused", wait { title() == tr("The file could not be used") }); shot("google-wrong", Sheet.current!.window); press()
+        write(google, "{\"installed\":{\"client_id\":\"12-test.apps.googleusercontent.com\",\"client_secret\":\"only-a-test\"}}"); form.load(google)
+        let filled = { ConnectSheet.current === form && form.inputs["client_id"]?.stringValue == "12-test.apps.googleusercontent.com" && form.inputs["client_secret"]?.stringValue == "only-a-test" }
+        check("Google's file fills in the form", wait { filled() }); shot("google", Sheet.current!.window)
+        form.explain(); check("the steps at Google are shown", title() == tr("Your own client ID for Google Drive") && ConnectSheet.steps.allSatisfy { URL(string: $0.0)?.host == "console.cloud.google.com" }); shot("google-steps", Sheet.current!.window)
+        press(1); check("and the form keeps what was filled in", filled())
+        form.set("client_secret", ""); press(); check("half of the details is not enough", title() == tr("{} is missing", tr("Client secret"))); press()
         press(1); ConnectSheet.show(main, "webdav", values: ["url": "http://192.0.2.1/dav", "user": "u", "pass": "test only"]); wait { ConnectSheet.current != nil }
         press(); check("an unprotected password needs consent", Sheet.current?.window.accessibilityLabel() == tr("Send the password unprotected?")); shot("unprotected", Sheet.current!.window)
         press(); check("and the form comes back", ConnectSheet.current != nil)

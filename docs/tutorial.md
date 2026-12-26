@@ -102,6 +102,8 @@ On Mac and Linux, a server can be one of your panels. Press **⌘K** or **Ctrl+S
 
 Bifold for Windows does not have this yet. Google Drive, OneDrive and Dropbox are on the list too, but [signing in to them has not been tested](known-limitations.md#servers-and-cloud-storage).
 
+For Google Drive, a client ID of your own avoids Google’s “rate limit exceeded”. Choose **Get a Client ID…** in the connection window, follow the steps, and load the file that Google gives you.
+
 ![Connect to a server](images/tutorial/server.jpg)
 
 ## What fills the disk

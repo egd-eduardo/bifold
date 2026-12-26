@@ -3,6 +3,7 @@
 
 use bifold_core::i18n::tr;
 use bifold_core::t;
+use gtk::prelude::FileExt;
 use crate::app::{app, home, program};
 use crate::form::{self, Field, choice, confirm, tell, text};
 use crate::jobs::{self, Show};
@@ -144,7 +145,7 @@ const SERVICES: &[Service] = &[
         ask("host", "Server:", ""), ask("port", "Port:", "22"), ask("user", "User name:", ""), maybe(hidden(ask("pass", "Password:", ""))),
         maybe(ask("key_file", "Key file:", "")), maybe(hidden(ask("key_file_pass", "Key passphrase:", ""))), maybe(ask("folder", "Start in:", "")),
     ] },
-    Service { title: "Google Drive", kind: "drive", browser: true, note: "Your browser opens to sign in at Google. Without a client ID of your own, access goes through one that all rclone users share. Google has announced that it will stop working, and it can be slow.", fixed: &[("scope", "drive")], asks: &[
+    Service { title: "Google Drive", kind: "drive", browser: true, note: "Your browser opens to sign in at Google. Without a client ID of your own, access goes through one that all rclone users share. Google limits new sign-ins through it, so it may refuse yours (“rate limit”), and has announced that it will stop working.", fixed: &[("scope", "drive")], asks: &[
         maybe(ask("client_id", "Own client ID:", "")), maybe(hidden(ask("client_secret", "Client secret:", ""))),
     ] },
     Service { title: "OneDrive", kind: "onedrive", browser: true, note: "Your browser opens to sign in. Bifold never sees your password.", fixed: &[], asks: &[] },
@@ -186,6 +187,58 @@ fn choose() {
         fill(&SERVICES[a.at(0)], vec![]);
     }
 }
+/// Google's pages in the order they are needed, and what to do there
+const STEPS: [(&str, &str); 6] = [
+    ("https://console.cloud.google.com/projectcreate", "1. Create a project. Any name will do. Keep it selected in the steps that follow."),
+    ("https://console.cloud.google.com/apis/library/drive.googleapis.com", "2. Switch on the Google Drive API with “Enable”."),
+    ("https://console.cloud.google.com/auth/overview", "3. Choose “Get started”. Enter a name and your own address, and choose “External”."),
+    ("https://console.cloud.google.com/auth/scopes", "4. Add the permission https://www.googleapis.com/auth/drive and save."),
+    ("https://console.cloud.google.com/auth/audience", "5. Choose “Publish app”; otherwise the sign-in ends after a week. If the button is grey, Google wants more details about the app first."),
+    ("https://console.cloud.google.com/auth/clients", "6. Create a client of the type “Desktop app” and download its JSON file. Then load it here."),
+];
+/// How to get a client ID of one's own at Google.
+fn explain(s: &'static Service, now: Vec<String>) {
+    let mut f: Vec<_> = STEPS.iter().map(|(url, t)| Field::Step { text: tr(t).into(), url }).collect();
+    f.push(Field::Note(tr("When you sign in, Google warns that it has not verified the app. That is expected, because the app is your own. Bifold keeps the details encrypted. Delete the downloaded file afterwards, or keep it safe: it contains a secret.").into()));
+    let about = "With a client ID of your own, only you count towards Google’s limits. It is free and is set up once, on Google’s pages:";
+    match form::ask(&app().window, "Your own client ID for Google Drive", about, f, &["Load Google’s File…", "Back"]) {
+        Some(a) if a.button == 0 => pick(s, now),
+        _ => fill(s, now),
+    }
+}
+fn pick(s: &'static Service, now: Vec<String>) {
+    let kind = gtk::FileFilter::new();
+    kind.add_suffix("json");
+    let d = gtk::FileDialog::builder().modal(true).default_filter(&kind).build();
+    d.open(Some(&app().window), gtk::gio::Cancellable::NONE, move |f| match f.ok().and_then(|f| f.path()) {
+        Some(p) => load(s, now, p),
+        None => fill(s, now),
+    });
+}
+fn load(s: &'static Service, mut now: Vec<String>, p: PathBuf) {
+    jobs::run("", Show::quietly(&app().window), move |_| remote::google_client(&p), move |r| match r {
+        Ok(c) => {
+            now.resize(s.asks.len() + 1, String::new());
+            for (i, a) in s.asks.iter().enumerate() {
+                match a.key {
+                    "client_id" => now[i + 1] = c.client_id.clone(),
+                    "client_secret" => now[i + 1] = c.client_secret.clone(),
+                    _ => {}
+                }
+            }
+            fill(s, now);
+        }
+        Err(e) => {
+            if form::ask(&app().window, "The file could not be used", &e.to_string(), vec![], &["Go Back", "Cancel"]).is_some() {
+                fill(s, now);
+            }
+        }
+    });
+}
+/// For the self-test, which cannot use the system's window for choosing a file
+pub fn load_google(p: PathBuf) {
+    SERVICES.iter().find(|s| s.kind == "drive").inspect(|s| load(s, vec![], p));
+}
 /// Ask for the details. `before` holds what was filled in when something was wrong with it.
 fn fill(s: &'static Service, before: Vec<String>) {
     let h = &app().window;
@@ -194,14 +247,21 @@ fn fill(s: &'static Service, before: Vec<String>) {
     for (i, a) in s.asks.iter().enumerate() {
         f.push(if a.choices.is_empty() { Field::Text { label: tr(a.label), value: was(i + 1, a.value), secret: a.secret } } else { choice(a.label, &a.choices.iter().map(|c| c.1).collect::<Vec<_>>(), was(i + 1, "0").parse().unwrap_or(0)) });
     }
-    let Some(a) = form::ask(h, s.title, s.note, f, &["Connect", "Cancel"]) else { return };
+    let google = s.kind == "drive";
+    let buttons: &[&str] = if google { &["Connect", "Load Google’s File…", "Get a Client ID…", "Cancel"] } else { &["Connect", "Cancel"] };
+    let Some(a) = form::ask(h, s.title, s.note, f, buttons) else { return };
     let now: Vec<String> = (0..=s.asks.len()).map(|i| a.text(i).to_string()).collect();
+    match a.button {
+        1 => return pick(s, now),
+        2 => return explain(s, now),
+        _ => {}
+    }
     let again = |title: &str, message: &str| if form::ask(&app().window, title, message, vec![], &["Go Back", "Cancel"]).is_some() { fill(s, now.clone()) };
     let mut p: Map<String, Value> = s.fixed.iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
     let mut start = String::new();
     for (i, q) in s.asks.iter().enumerate() {
         let v = a.text(i + 1);
-        let v = if q.secret { v } else { v.trim() };
+        let v = if q.secret && !google { v } else { v.trim() };
         if !q.choices.is_empty() {
             p.insert(q.key.into(), json!(q.choices[a.at(i + 1).min(q.choices.len() - 1)].0));
         } else if v.is_empty() || v == "https://" {
@@ -214,6 +274,10 @@ fn fill(s: &'static Service, before: Vec<String>) {
             let v = if q.key == "key_file" { v.strip_prefix("~/").map_or(v.to_string(), |r| home().join(r).display().to_string()) } else { v.to_string() };
             p.insert(q.key.into(), json!(v));
         }
+    }
+    if google && p.contains_key("client_id") != p.contains_key("client_secret") {
+        let q = &s.asks[p.contains_key("client_id") as usize];
+        return again(&t!("{} is missing", tr(q.label).trim_end_matches(':')), "Fill in both, or leave both empty.");
     }
     let mut name = a.text(0).trim().to_string();
     if name.is_empty() {

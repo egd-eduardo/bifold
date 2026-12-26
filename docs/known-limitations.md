@@ -55,7 +55,7 @@ The Linux app was tested on Debian 13 in a virtual machine on ARM, with X11 and 
 ## Servers and cloud storage
 
 - **Signing in to Google Drive, OneDrive and Dropbox has not been tested.** SFTP, FTP, WebDAV and S3 were tested with servers on the same computer, not with commercial services.
-- Google has announced that the client ID shared by rclone users will stop working. Then Google Drive needs a client ID of your own.
+- Without a client ID of your own, Google Drive goes through one shared by all rclone users. Google limits new sign-ins through it, so it may refuse yours with “rate limit exceeded”, and has announced that it will stop working. Bifold lists the steps for getting your own and reads the file that Google gives you; these steps have not been tried from beginning to end.
 - Files on a server cannot be edited, searched, compared or packed in place. Copy them to your computer first.
 - Deleting on a server is permanent.
 - Links on SFTP servers are never copied, moved or deleted; they are reported instead.

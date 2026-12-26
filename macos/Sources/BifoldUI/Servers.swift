@@ -218,11 +218,12 @@ final class ConnectSheet: NSObject {
         }
         var all: [NSView] = [form(rows)]
         let note: String? = switch service.id {
-        case "drive": tr("Your browser opens to sign in at Google. Without a client ID of your own, access goes through one that all rclone users share. Google has announced that it will stop working, and it can be slow.")
+        case "drive": tr("Your browser opens to sign in at Google. Without a client ID of your own, access goes through one that all rclone users share. Google limits new sign-ins through it, so it may refuse yours (“rate limit”), and has announced that it will stop working.")
         case "onedrive", "dropbox": tr("Your browser opens to sign in. Bifold never sees your password.")
         case "ftp": tr("FTP is old and often unprotected. Prefer SFTP where the server offers it.")
         default: nil
         }
+        if service.id == "drive" { all.insert(stack([ActionButton(tr("Load Google’s File…")) { [weak self] in self?.pick() }, ActionButton(tr("Get a Client ID…")) { [weak self] in self?.explain() }]), at: 1) }
         if let note { all.append(label(note, size: 11, color: .secondaryLabelColor, wrap: true)) }
         let s = stack(all, .vertical, spacing: 12)
         box.fill(s)
@@ -235,6 +236,57 @@ final class ConnectSheet: NSObject {
             if b == 0 { self.start() }
         }
     }
+    // MARK: A client ID of one's own at Google
+
+    /// Google's pages in the order they are needed, and what to do there
+    static let steps = [
+        ("https://console.cloud.google.com/projectcreate", tr("1. Create a project. Any name will do. Keep it selected in the steps that follow.")),
+        ("https://console.cloud.google.com/apis/library/drive.googleapis.com", tr("2. Switch on the Google Drive API with “Enable”.")),
+        ("https://console.cloud.google.com/auth/overview", tr("3. Choose “Get started”. Enter a name and your own address, and choose “External”.")),
+        ("https://console.cloud.google.com/auth/scopes", tr("4. Add the permission https://www.googleapis.com/auth/drive and save.")),
+        ("https://console.cloud.google.com/auth/audience", tr("5. Choose “Publish app”; otherwise the sign-in ends after a week. If the button is grey, Google wants more details about the app first.")),
+        ("https://console.cloud.google.com/auth/clients", tr("6. Create a client of the type “Desktop app” and download its JSON file. Then load it here.")),
+    ]
+    /// Close the form for a moment; what was typed stays in it.
+    private func aside() { if Self.current === self { Sheet.current?.end(-1) } }
+    func explain() {
+        aside()
+        let rows: [NSView] = Self.steps.map { url, text in
+            let open = ActionButton(tr("Open")) { if let u = URL(string: url) { NSWorkspace.shared.open(u) } }
+            open.setAccessibilityLabel(tr("Open") + ": " + text)
+            open.setContentHuggingPriority(.required, for: .horizontal)
+            open.setContentCompressionResistancePriority(.required, for: .horizontal)
+            let what = label(text, wrap: true)
+            what.isSelectable = true
+            what.setContentHuggingPriority(.init(1), for: .horizontal)
+            let row = stack([what, open], spacing: 12)
+            row.distribution = .fill
+            return row
+        }
+        let all = stack(rows + [label(tr("When you sign in, Google warns that it has not verified the app. That is expected, because the app is your own. Bifold keeps the details encrypted. Delete the downloaded file afterwards, or keep it safe: it contains a secret."), size: 11, color: .secondaryLabelColor, wrap: true)], .vertical, spacing: 10)
+        all.arrangedSubviews.forEach { $0.widthAnchor.constraint(equalTo: all.widthAnchor).isActive = true }
+        Sheet.show(on: main.window, tr("Your own client ID for Google Drive"), tr("With a client ID of your own, only you count towards Google’s limits. It is free and is set up once, on Google’s pages:"), content: all,
+                   buttons: [tr("Load Google’s File…"), tr("Back")], width: 600, symbol: "key") { if $0 == 0 { self.pick() } else { self.present() } }
+    }
+    private func pick() {
+        aside()
+        let p = NSOpenPanel()
+        p.allowedContentTypes = [.json]
+        p.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        guard p.runModal() == .OK, let u = p.url else { return present() }
+        load(u.path)
+    }
+    func load(_ path: String) {
+        aside()
+        _ = Job("google_client", ["path": path]) { r in
+            switch r {
+            case .failure(let e): self.again(tr("The file could not be used"), e.message)
+            case .success(let v):
+                for (k, v) in v as? [String: String] ?? [:] { self.set(k, v) }
+                self.present()
+            }
+        }
+    }
     private func again(_ title: String, _ message: String) {
         Sheet.show(on: main.window, title, message, buttons: [tr("Go Back"), tr("Cancel")], symbol: "exclamationmark.triangle") { if $0 == 0 { self.present() } }
     }
@@ -243,12 +295,15 @@ final class ConnectSheet: NSObject {
         var p: JSON = s.fixed, folder = ""
         for f in s.fields {
             var v = (inputs[f.key] as? NSPopUpButton)?.value ?? inputs[f.key]?.stringValue ?? ""
-            if !f.secret { v = v.trimmingCharacters(in: .whitespaces) }
+            if !f.secret || s.id == "drive" { v = v.trimmingCharacters(in: .whitespacesAndNewlines) }
             if v.isEmpty {
                 if f.optional { continue }
                 return again(tr("{} is missing", f.title), tr("Fill it in to connect."))
             }
             if f.key == "folder" { folder = v } else { p[f.key] = f.key == "key_file" ? (v as NSString).expandingTildeInPath : v }
+        }
+        if s.id == "drive", (p["client_id"] == nil) != (p["client_secret"] == nil) {
+            return again(tr("{} is missing", s.fields[p["client_id"] == nil ? 0 : 1].title), tr("Fill in both, or leave both empty."))
         }
         var title = name.stringValue.trimmingCharacters(in: .whitespaces)
         if title.isEmpty { title = p["host"] as? String ?? s.title.components(separatedBy: " (")[0] }

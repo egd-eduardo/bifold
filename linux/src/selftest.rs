@@ -584,6 +584,35 @@ impl Test {
         let bad = ["http://example.com/dav", "http://localhost.example.com", "http://localhost@example.com/", "ftp://x"].iter().all(|u| servers::readable(u));
         let good = ["https://example.com", "http://localhost:8080/x", "http://127.0.0.1", "http://[::1]:80/"].iter().all(|u| !servers::readable(u));
         self.check("an unprotected password is noticed", bad && good);
+
+        // The file that Google gives for a client ID
+        let g = l.with_file_name("client_secret_test.json");
+        write(g.clone(), r#"{"installed":{"client_id":"12-test.apps.googleusercontent.com","client_secret":"only a test"}}"#);
+        next(|f| f.press(1));
+        servers::load_google(g.clone());
+        settle();
+        self.check("a damaged file from Google is refused", SCRIPT.with_borrow(|s| s.as_ref().is_some_and(|s| s.is_empty())));
+        write(g.clone(), r#"{"installed":{"client_id":"12-test.apps.googleusercontent.com","client_secret":"only-a-test"}}"#);
+        let seen: Rc<std::cell::RefCell<Vec<String>>> = Rc::default();
+        let look = |n: usize| {
+            let s = seen.clone();
+            move |f: &Form| {
+                s.borrow_mut().extend([f.value(1), f.value(2)]);
+                if n == 0 {
+                    f.set(2, "");
+                }
+                f.press(n);
+            }
+        };
+        self.next_shot("google", look(2));
+        self.next_shot("google-steps", |f| f.press(1));
+        next(look(0));
+        next(|f| f.press(1));
+        servers::load_google(g);
+        settle();
+        let both = ["12-test.apps.googleusercontent.com", "only-a-test"].map(String::from);
+        self.check("Google's file fills in the form, and the steps keep it", *seen.borrow() == [both.clone(), both].concat());
+        self.check("half of the details is not enough", SCRIPT.with_borrow(|s| s.as_ref().is_some_and(|s| s.is_empty())));
         a.save();
         settings::load();
         self.check("settings are kept", settings::with(|s| s.left.tabs[0].path == l && s.right.tabs[0].path == r));

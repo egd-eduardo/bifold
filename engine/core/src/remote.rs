@@ -1051,3 +1051,30 @@ pub fn host_key(host: &str, port: u16) -> Result<HostKey> {
     let algorithms = if k[1] == "ssh-rsa" { "rsa-sha2-512 rsa-sha2-256 ssh-rsa" } else { k[1] };
     Ok(HostKey { key: format!("{} {}", k[1], k[2]), algorithms: algorithms.into(), fingerprint })
 }
+
+/// A person's own access to Google, from the file that Google gives for it.
+#[derive(Debug, Clone, Serialize)]
+pub struct GoogleClient {
+    pub client_id: String,
+    pub client_secret: String,
+}
+/// Read the JSON file of a “Desktop app” client. Only these two values are
+/// used: the file also names addresses for signing in, and those are ignored.
+pub fn google_client(path: &Path) -> Result<GoogleClient> {
+    let wrong = || Error::invalid("This is not the file that Google gives for a client ID. Its name usually begins with client_secret and ends in .json");
+    let m = std::fs::metadata(path)?;
+    if !m.is_file() || m.len() > 65536 {
+        return Err(wrong());
+    }
+    let mut b = vec![];
+    std::io::Read::read_to_end(&mut std::io::Read::take(std::fs::File::open(path)?, 65536), &mut b)?;
+    let v: Value = serde_json::from_slice(&b).map_err(|_| wrong())?;
+    if v.get("web").is_some() || v["type"] == "service_account" {
+        return Err(Error::invalid("This file is for another type of client. Create one of the type “Desktop app” at Google"));
+    }
+    let part = |k: &str| v["installed"][k].as_str().map(str::trim).filter(|s| !s.is_empty() && s.len() < 512 && s.chars().all(|c| c.is_ascii_graphic())).map(String::from);
+    match (part("client_id"), part("client_secret")) {
+        (Some(client_id), Some(client_secret)) if client_id.ends_with(".apps.googleusercontent.com") => Ok(GoogleClient { client_id, client_secret }),
+        _ => Err(wrong()),
+    }
+}

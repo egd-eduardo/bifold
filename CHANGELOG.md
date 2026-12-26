@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Mac and Linux: Google Drive is easier to connect with a client ID of your own. The connection window lists the steps, opens Google’s pages and reads the file that Google gives you. It also explains why Google may refuse a sign-in without one (“rate limit exceeded”)
+
 ## 0.5.0 – 2026-12-26
 
 - **Your own commands** (Tools › Add-ons): a button, key or menu line that runs a program on the selected files. Bifold shows what will run, and a program that fails or hangs cannot stop Bifold. Names of files are passed as arguments, never as part of a script

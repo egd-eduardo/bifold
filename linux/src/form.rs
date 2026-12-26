@@ -14,6 +14,10 @@ pub enum Field {
     Text { label: &'static str, value: String, secret: bool },
     /// A program, with a button to look for it
     Program { label: &'static str, value: String },
+    /// Something to do on a web page, with a button that opens it
+    Step { text: String, url: &'static str },
+    /// A remark across the whole width
+    Note(String),
     /// Text to read, in letters of equal width
     Report(String),
     Check { label: String, on: bool },
@@ -75,6 +79,10 @@ impl Form {
             Input::Check(c) => c.set_active(v == "1"),
             Input::Choice(d) => d.set_selected(v.parse().unwrap_or(0)),
         }
+    }
+    /// For the self-test
+    pub fn value(&self, i: usize) -> String {
+        self.values()[i].clone()
     }
     pub fn press(&self, i: usize) {
         self.buttons[i].emit_clicked();
@@ -145,6 +153,28 @@ pub fn ask(owner: &gtk::Window, title: &str, message: &str, fields: Vec<Field>, 
                 both.append(&look);
                 named(label, both.upcast_ref());
                 Input::Text(e.upcast())
+            }
+            Field::Step { text, url } => {
+                let b = gtk::Button::with_label(tr("Open"));
+                b.set_valign(gtk::Align::Center);
+                b.update_property(&[gtk::accessible::Property::Label(&format!("{}: {text}", tr("Open")))]);
+                let w = window.downgrade();
+                b.connect_clicked(move |_| gtk::UriLauncher::new(url).launch(w.upgrade().as_ref(), gtk::gio::Cancellable::NONE, |_| {}));
+                let l = paragraph(&text);
+                l.set_hexpand(true);
+                l.set_selectable(true);
+                l.set_can_focus(false);
+                let both = row(12);
+                both.append(&l);
+                both.append(&b);
+                grid.attach(&both, 0, i, 2, 1);
+                Input::Report
+            }
+            Field::Note(s) => {
+                let l = paragraph(&s);
+                l.add_css_class("dim-label");
+                grid.attach(&l, 0, i, 2, 1);
+                Input::Report
             }
             Field::Report(s) => {
                 let v = gtk::TextView::builder().editable(false).monospace(true).cursor_visible(false).left_margin(8).right_margin(8).top_margin(6).bottom_margin(6).build();
