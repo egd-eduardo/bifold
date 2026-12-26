@@ -56,6 +56,8 @@ Some things cannot be undone, such as a permanent delete, or changes on a server
 
 **F3** shows what is in a file without opening another program, and never runs it. **F4** opens it in your editor.
 
+On a Mac, **⌥⌘P** opens a preview pane beside the panels. It shows the file you click, and follows the cursor.
+
 ![The viewer](images/tutorial/view.jpg)
 
 ## Tabs

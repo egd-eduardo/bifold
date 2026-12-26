@@ -50,7 +50,7 @@ final class Viewer: ToolWindow, NSToolbarDelegate {
         mode.selectedSegment = isText && !binary ? 0 : Self.hasPreview(path) ? 2 : 1
         changed()
     }
-    private static func hasPreview(_ p: String) -> Bool {
+    static func hasPreview(_ p: String) -> Bool {
         guard let t = try? URL(fileURLWithPath: p).resourceValues(forKeys: [.contentTypeKey]).contentType else { return false }
         return [.image, .pdf, .audiovisualContent, .presentation, .spreadsheet, .font, .rtf, .threeDContent].contains { t.conforms(to: $0) } || ["docx", "doc", "pages", "numbers", "key", "epub"].contains((p as NSString).pathExtension.lowercased())
     }

@@ -6,6 +6,7 @@
 - **Command palette** (⇧⌘P, Ctrl+Shift+P): type a few letters to run any command, workspace, favourite or command of your own
 - **Continue** a copy or move that was interrupted, from Operation History or when Bifold opens again. What arrived already is not copied again
 - **Misleading names** are red, with their hidden characters visible, and opening such a file asks first. Check Names and Types also finds files whose content is not what the name says
+- Mac: a **preview pane** beside the panels (⌥⌘P, or its toolbar button) shows the file you click: text, pictures, PDF, documents, sound and film. Nothing is downloaded for it, and films do not start by themselves
 - Mac: an open Quick Look preview follows into the other panel; it kept showing the old file
 - Windows and Linux: the list of what was done is called Operation History, as on the Mac
 

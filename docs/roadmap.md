@@ -20,6 +20,8 @@ The reasons for this order are in [strategy](strategy.md).
 ## In the next version
 
 - [x] Own commands, command palette, misleading names, continuing an interrupted copy (built)
+- [x] Mac: a preview pane beside the panels
+- [ ] The same pane on Windows and Linux
 - [x] Run their tests on Windows and Linux (virtual machines)
 
 What follows, with effort, risk and criteria, is in the [assessment](assessment.md).

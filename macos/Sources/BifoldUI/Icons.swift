@@ -300,6 +300,12 @@ private enum Pen {
             fill(rect(2.6, 4, 12.8, 10), Paint(0xD6F0FF, 0x6DBCF5, 0x3E7FB8), edge: 0.5)
             fill(oval(4, 9.6, 3.4, 3.4), .yellow, edge: 0.4)
             fill(path([(2.8, 4.2), (6.4, 8.4), (8.6, 6.2), (11.4, 10.2), (15.2, 5.6), (15.2, 4.2)]), .green, edge: 0.5)
+        case .togglePreview:
+            fill(rect(1, 2, 16, 14, 1.4), .paper)
+            fill(rect(1, 13, 16, 3, 1), .steel, edge: 0.7)
+            for y in [4.6, 7.2, 9.8] as [CGFloat] { line([(2.8, y), (7, y)], Paint.steel.edge, 1.2) }
+            fill(rect(8.8, 3.4, 6.8, 8.4, 0.5), Paint(0xD6F0FF, 0x6DBCF5, 0x3E7FB8), edge: 0.6)
+            fill(path([(9.4, 3.9), (11.6, 7.4), (13, 6), (15, 8.4), (15, 3.9)]), .green, edge: 0.4)
         case .properties:
             fill(oval(1.2, 1.2, 15.6, 15.6), .blue)
             NSColor.white.setFill()

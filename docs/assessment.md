@@ -47,7 +47,7 @@ Also seen: FerrumFS, Guth, Gall, Bosum, ZManager, VeloFiler and RCommander. All 
 | Google Drive, OneDrive, Dropbox | **Never signed in** | **Missing** | **Never signed in** |
 | Dark mode | Tested | **Missing** | Works |
 | Picture of what fills the disk | Tested | List only | List only |
-| Preview of pictures and documents | Quick Look, tested | **Missing** | **Missing** |
+| Preview of pictures and documents | Quick Look and a preview pane, tested | **Missing** | **Missing** |
 | Dragging to other programs | By hand | **Missing** | Not tested |
 | Drives: mount and eject | By hand | By the system | **Missing** |
 | Own programs by file type | Tested | **Missing** | **Missing** |
@@ -57,7 +57,7 @@ Also seen: FerrumFS, Guth, Gall, Bosum, ZManager, VeloFiler and RCommander. All 
 | Misleading names, content check (**new**) | Tested | Tested | Tested |
 | Continue an interrupted copy (**new**) | Tested | Tested | Tested |
 
-Results on 26 December 2026: macOS 272 checks, Windows 107 on ARM and 107 for x64 under emulation, Linux 115 on X11 and 115 on Wayland, and 109 for Intel/AMD under emulation without the server checks, all passed. The interruption is staged by the tests; nobody has pulled the plug in the middle of a copy.
+Results on 26 December 2026: macOS 293 checks, Windows 107 on ARM and 107 for x64 under emulation, Linux 115 on X11 and 115 on Wayland, and 109 for Intel/AMD under emulation without the server checks, all passed. The interruption is staged by the tests; nobody has pulled the plug in the middle of a copy.
 
 **Planned, not built:** saved rules, directory tree, indexed search, similar pictures, editing and searching on servers.
 

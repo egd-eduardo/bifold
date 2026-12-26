@@ -189,7 +189,7 @@ let gone = Past.all().first
         setUp()
         if ProcessInfo.processInfo.environment["BIFOLD_TEST_TRASH"] != nil { return trash() }
         if ProcessInfo.processInfo.environment["BIFOLD_ADDONS"] != nil { return addonChecks() }
-        if ProcessInfo.processInfo.environment["BIFOLD_PREVIEW"] != nil { return previewChecks() }
+        if ProcessInfo.processInfo.environment["BIFOLD_PREVIEW"] != nil { paneChecks(); return previewChecks() }
         if let r = ProcessInfo.processInfo.environment["BIFOLD_RCLONE"] { return servers(r) }
         if ProcessInfo.processInfo.environment["BIFOLD_TIMING"] != nil {
             var k = kinfo_proc(), n = MemoryLayout<kinfo_proc>.stride, mib = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
@@ -405,6 +405,7 @@ let gone = Past.all().first
         undoChecks()
         workspaceChecks()
         addonChecks()
+        paneChecks()
         previewChecks()
         windows(p, q)
         languageChecks(); settingsChecks()
@@ -455,8 +456,8 @@ let gone = Past.all().first
         // As after a restart
         Store.shared.startHistory(); check("the history is still there", Past.all().contains { $0.title.contains("plan.txt") })
         write(l + "/undo/plan.txt", "edited"); cursor("plan.txt")
-        var old = settings; old.toolbar.removeAll { $0 == "undo" }; old.revision = 0
-        let f = base + "/old.json"; _ = try? Engine.call("save_settings", ["path": f, "value": jsonObject(old)]); try? Store.shared.load(from: f); check("older toolbars get the button", settings.toolbar.contains("undo"))
+        var old = settings; old.toolbar.removeAll { $0 == "undo" || $0 == "togglePreview" }; old.revision = 0
+        let f = base + "/old.json"; _ = try? Engine.call("save_settings", ["path": f, "value": jsonObject(old)]); try? Store.shared.load(from: f); check("older toolbars get the button", settings.toolbar.contains("undo") && settings.toolbar.contains("togglePreview"))
         go(main.left, l)
     }
     func workspaceChecks() {
@@ -482,10 +483,52 @@ let gone = Past.all().first
         q.closeTab(q.activeTab); go(p, l); go(q, r); p.focus()
     }
     /// Commands of the person's own, the palette, misleading names and continuing a copy.
+    /// The pane beside the panels.
+    func paneChecks() {
+        let p = main.left!, q = main.right!, v = main.preview
+        for (n, s) in [("page.txt", "first line\n"), ("long.txt", String(repeating: "0123456789\n", count: 40_000)), ("in.zip.txt", "x")] { write(l + "/pane/" + n, s) }
+        let img = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 40, pixelsHigh: 30, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        try! img.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: l + "/pane/dot.png"))
+        mkfifo(l + "/pane/pipe", 0o600)
+        try! fm.createDirectory(atPath: l + "/pane/inside", withIntermediateDirectories: true)
+        go(p, l + "/pane"); go(q, r); p.focus(); cursor("page.txt")
+        check("the preview pane is off at first", v.isHidden && !settings.showPreview)
+        let share = p.view.frame.width / (p.view.frame.width + q.view.frame.width)
+        main.run(.togglePreview); pump(0.2)
+        check("it can be switched on", !v.isHidden && v.frame.width >= 200 && main.toolbar.buttons[.togglePreview]?.isOn == true, "\(v.frame)")
+        check("the panels make room evenly", abs(p.view.frame.width / (p.view.frame.width + q.view.frame.width) - share) < 0.02 && q.view.frame.width >= 260, "\(p.view.frame) \(q.view.frame)")
+        check("it shows the text under the cursor", wait(4) { v.text.string == "first line\n" } && v.name.stringValue == "page.txt")
+        func click(_ side: Panel, _ n: String) {
+            let t = side.table, c = t.rect(ofRow: side.listing!.find(n)!), at = t.convert(NSPoint(x: c.minX + 60, y: c.midY), to: nil), w = main.window
+            func e(_ k: NSEvent.EventType) -> NSEvent { NSEvent.mouseEvent(with: k, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)! }
+            NSApp.postEvent(e(.leftMouseUp), atStart: false); w.sendEvent(e(.leftMouseDown))
+        }
+        click(p, "dot.png"); check("a click shows a picture", wait(4) { (v.picture?.previewItem as? NSURL)?.path == self.l + "/pane/dot.png" && v.picture?.window != nil })
+        pump(0.5); check("the panel keeps the keyboard", main.window.firstResponder === p.table)
+        click(p, "long.txt"); check("of a long file, the beginning", wait(4) { v.text.string.count > 1000 } && v.text.string.count < 200_000 && v.info.stringValue.contains(tr("only the beginning is shown")))
+        shot("preview-pane", main.window)
+        click(p, "pipe"); check("a pipe is not read", wait(4) { v.note.stringValue == tr("There is nothing to show for this item.") })
+        click(p, "inside"); check("a folder shows itself", wait(4) { (v.picture?.previewItem as? NSURL)?.path == self.l + "/pane/inside" })
+        click(q, "only-right.txt"); check("it follows into the other panel", wait(4) { v.text.string == "r" })
+        p.focus(); cursor("page.txt"); check("and back with the keyboard", wait(4) { v.text.string == "first line\n" })
+        write(l + "/pane/page.txt", "changed on disk\n"); check("a change on disk shows", wait(6) { v.text.string == "changed on disk\n" })
+        try! fm.removeItem(atPath: l + "/pane/page.txt"); check("a deleted file leaves it", wait(6) { v.name.stringValue != "page.txt" && !v.text.string.contains("changed") })
+        p.table.moveCursor(to: 0); check("nothing chosen, nothing shown", wait(2) { v.name.stringValue.isEmpty && v.note.stringValue == tr("Select a file to see it here.") })
+        main.window.setFrame(.init(x: 60, y: 60, width: 800, height: 500), display: true); pump(0.2)
+        check("it fits a small window", p.view.frame.width >= 250 && q.view.frame.width >= 250 && v.frame.width >= 200 && v.frame.maxX <= 801, "\(p.view.frame.width) \(q.view.frame.width) \(v.frame)")
+        main.window.setFrame(.init(x: 60, y: 60, width: 1240, height: 760), display: true); pump(0.2)
+        main.run(.togglePreview); pump(0.2)
+        check("it can be switched off", v.isHidden && main.toolbar.buttons[.togglePreview]?.isOn == false && abs(q.view.convert(q.view.bounds, to: nil).maxX - 1240) < 2, "\(q.view.frame)")
+        let w = settings.previewWidth; main.run(.togglePreview); pump(0.2); check("its width is remembered", abs(v.frame.width - w) < 2, "\(v.frame.width) \(w)"); main.run(.togglePreview)
+        go(p, l); try? fm.removeItem(atPath: l + "/pane")
+    }
     /// Quick Look stays open and follows real clicks in both panels.
     func previewChecks() {
         let p = main.left!, q = main.right!
-        go(p, l); go(q, r); NSApp.activate(ignoringOtherApps: true); main.window.makeKeyAndOrderFront(nil); _ = wait(3) { NSApp.isActive && self.main.window.isKeyWindow }; p.focus(); cursor("Notes.txt"); main.run(.quickLook)
+        go(p, l); go(q, r)
+        // Quick Look closes by itself in an app that is not in front.
+        for _ in 0..<5 where !(NSApp.isActive && main.window.isKeyWindow) { NSApp.activate(ignoringOtherApps: true); main.window.makeKeyAndOrderFront(nil); wait(2) { NSApp.isActive && self.main.window.isKeyWindow } }
+        check("the test is in front", NSApp.isActive && main.window.isKeyWindow, "another app holds the front; run it again"); p.focus(); cursor("Notes.txt"); main.run(.quickLook)
         let look = QLPreviewPanel.shared()!
         func shows(_ side: Panel, _ n: String) -> Bool { look.isVisible && (look.currentPreviewItem?.previewItemURL)??.path == side.tab.location.path + "/" + n }
         check("Quick Look opens", wait(5) { shows(p, "Notes.txt") })

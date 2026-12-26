@@ -11,6 +11,9 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
     /// Kept in memory only, never written to disk.
     var passwords: [String: String] = [:]
     private let split = PanelSplit()
+    /// The panels, and the preview beside them.
+    private let outer = NSSplitView()
+    private(set) lazy var preview = PreviewPane { [weak self] in _ = self?.run(.togglePreview) }
     private(set) lazy var centre = ButtonBar(upright: true, { [weak self] in _ = self?.run($0) }, addon: { [weak self] in self?.run($0) })
     private let bottom = stack([], .vertical, spacing: 0)
     private(set) lazy var toolbar = ButtonBar({ [weak self] in _ = self?.run($0) }, addon: { [weak self] in self?.run($0) })
@@ -41,9 +44,17 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         split.bar = centre
         let line = NSBox()
         line.boxType = .separator
-        let all = stack([toolbar, split, line, OperationManager.shared.strip, bottom], .vertical, spacing: 0)
+        outer.isVertical = true
+        outer.dividerStyle = .thin
+        outer.addArrangedSubview(split)
+        outer.addArrangedSubview(preview)
+        outer.setHoldingPriority(.init(249), forSubviewAt: 0)
+        outer.setHoldingPriority(.init(260), forSubviewAt: 1)
+        split.widthAnchor.constraint(greaterThanOrEqualToConstant: 2 * 260 + 36).isActive = true
+        preview.isHidden = true
+        let all = stack([toolbar, outer, line, OperationManager.shared.strip, bottom], .vertical, spacing: 0)
         for v in all.arrangedSubviews { v.widthAnchor.constraint(equalTo: all.widthAnchor).isActive = true }
-        split.setContentHuggingPriority(.init(1), for: .vertical)
+        outer.setContentHuggingPriority(.init(1), for: .vertical)
         let c = NSView()
         c.fill(all)
         window.contentView = c
@@ -53,6 +64,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
     public func show() {
         window.makeKeyAndOrderFront(nil)
         window.layoutIfNeeded()
+        placePreview()
         split.setPosition((split.bounds.width - split.dividerThickness) * settings.split, ofDividerAt: 0)
         splitReady = true
         left.focus()
@@ -70,6 +82,15 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
             split.adjustSubviews()
             if splitReady { split.setPosition((split.bounds.width - gap) * share, ofDividerAt: 0) }
         }
+        if preview.isHidden == settings.showPreview {
+            window.minSize.width = settings.showPreview ? 800 : 720
+            preview.isHidden = !settings.showPreview
+            if settings.showPreview { updatePreview(active) } else { preview.clear() }
+            if splitReady {
+                window.layoutIfNeeded()
+                placePreview()
+            }
+        }
         updateToolbar()
         bottom.arrangedSubviews.forEach { $0.removeFromSuperview() }
         if settings.showFunctionBar {
@@ -86,7 +107,19 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         let room = split.bounds.width - split.dividerThickness
         return room > 0 ? left.view.frame.width / room : 0.5
     }
+    private func placePreview() {
+        guard !preview.isHidden else { return }
+        outer.setPosition(outer.bounds.width - outer.dividerThickness - max(200, settings.previewWidth), ofDividerAt: 0)
+    }
+    private func keepPreviewWidth() {
+        if !preview.isHidden { Store.shared.update(notify: false) { $0.previewWidth = preview.frame.width } }
+    }
+    func updatePreview(_ p: Panel) {
+        guard p === active, settings.showPreview else { return }
+        preview.show(p.cursorRow, in: p.location)
+    }
     func saveSession() {
+        keepPreviewWidth()
         Store.shared.update(notify: false) { ($0.left, $0.right, $0.split) = (left.state, right.state, share) }
         Store.shared.saveNow()
     }
@@ -163,6 +196,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         old.updateActive()
         p.updateActive()
         panelChanged(p)
+        updatePreview(p)
     }
     func panelChanged(_ p: Panel) {
         guard p === active else { return }
@@ -198,7 +232,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
             case .up: active.location.parent != nil
             default: true
             }
-        }, on: { [unowned self] in $0 == .toggleHidden && settings.showHidden || $0 == .lockTab && active.tab.locked }) }
+        }, on: { [unowned self] in $0 == .toggleHidden && settings.showHidden || $0 == .togglePreview && settings.showPreview || $0 == .lockTab && active.tab.locked }) }
     }
     func menuItem(_ c: Command) -> NSMenuItem {
         let i = NSMenuItem(title: c.title, action: #selector(menuClicked), keyEquivalent: "")
@@ -271,6 +305,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         // A shortcut meant for a panel must not act behind another window.
         guard window.isKeyWindow, Sheet.current == nil else { return false }
         if c == .toggleHidden { i.state = settings.showHidden ? .on : .off }
+        if c == .togglePreview { i.state = settings.showPreview ? .on : .off }
         if c == .toggleCentre { i.state = settings.showCentre ? .on : .off }
         if c == .lockTab { i.state = active.tab.locked ? .on : .off }
         if c == .toggleToolbar { i.state = settings.showToolbar ? .on : .off }
@@ -340,6 +375,9 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         case .folderSizes: folderSizes(p, p.targets)
         case .toggleHidden: Store.shared.update { $0.showHidden.toggle() }
         case .toggleToolbar: Store.shared.update { $0.showToolbar.toggle() }
+        case .togglePreview:
+            keepPreviewWidth()
+            Store.shared.update { $0.showPreview.toggle() }
         case .toggleCentre: Store.shared.update { $0.showCentre.toggle() }
         case .openItem: open(p)
         case .openAsArchive: openAsFolder(p)

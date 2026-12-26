@@ -189,16 +189,20 @@ final class FileTable: NSTableView, QLPreviewPanelDataSource, QLPreviewPanelDele
 
     override func acceptsPreviewPanelControl(_: QLPreviewPanel!) -> Bool { true }
     override func beginPreviewPanelControl(_ p: QLPreviewPanel!) {
-        updatePreview()
         p.dataSource = self
         p.delegate = self
+        updatePreview()
     }
-    override func endPreviewPanelControl(_ p: QLPreviewPanel!) { p.dataSource = nil }
+    override func endPreviewPanelControl(_ p: QLPreviewPanel!) { if p.dataSource === self { p.dataSource = nil } }
     func updatePreview() {
         previews = owner?.targetURLs() ?? []
         guard QLPreviewPanel.sharedPreviewPanelExists(), let q = QLPreviewPanel.shared(), q.isVisible else { return }
         // The system does not notice by itself that the other panel has the keyboard now.
-        if q.dataSource !== self, window?.firstResponder === self { q.updateController() }
+        if q.dataSource !== self, window?.firstResponder === self {
+            q.updateController()
+            // It asks the window in front, which can be the preview itself.
+            if q.dataSource !== self { beginPreviewPanelControl(q) }
+        }
         if q.dataSource === self { q.reloadData() }
     }
     nonisolated func numberOfPreviewItems(in _: QLPreviewPanel!) -> Int { MainActor.assumeIsolated { previews.count } }

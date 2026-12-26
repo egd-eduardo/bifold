@@ -68,7 +68,7 @@ enum Command: String, CaseIterable {
     case back, forward, up, home, goTo, places, connect, addFavourite, workspaces, refresh
     case palette, inspect, addons
     case mark, markAll, unmarkAll, invert, selectGroup, unselectGroup, filter, folderSizes
-    case toggleHidden, toggleToolbar, toggleCentre, find, compareFolders, compareFiles, duplicates, usage, operations, shortcuts, undo, redo
+    case toggleHidden, toggleToolbar, toggleCentre, togglePreview, find, compareFolders, compareFiles, duplicates, usage, operations, shortcuts, undo, redo
 
     var title: String { tr(english) }
     private var english: String {
@@ -132,6 +132,7 @@ enum Command: String, CaseIterable {
         case .filter: "Filter"
         case .folderSizes: "Calculate Folder Sizes"
         case .toggleHidden: "Show Hidden Files"
+        case .togglePreview: "Preview Pane"
         case .toggleToolbar: "Show Toolbar"
         case .toggleCentre: "Show Centre Buttons"
         case .find: "Find Files…"
@@ -199,6 +200,7 @@ enum Command: String, CaseIterable {
         case .folderSizes: ["ctrl+l"]
         case .toggleHidden: ["cmd+shift+.", "ctrl+h"]
         case .toggleToolbar: ["cmd+alt+t"]
+        case .togglePreview: ["cmd+alt+p", "ctrl+q"]
         case .find: ["cmd+f", "alt+f7"]
         case .compareFolders: ["cmd+shift+s"]
         case .shortcuts: ["cmd+/", "f1"]
@@ -221,6 +223,7 @@ enum Command: String, CaseIterable {
         case .makeDir: "folder.badge.plus"
         case .newFile: "doc.badge.plus"
         case .toggleHidden: "eye"
+        case .togglePreview: "sidebar.right"
         case .compareFolders: "arrow.left.arrow.right"
         case .swapPanels: "rectangle.2.swap"
         case .pack: "archivebox"
@@ -288,6 +291,7 @@ enum Command: String, CaseIterable {
         case .makeDir: "Create a folder here"
         case .newFile: "Create an empty text file here"
         case .toggleHidden: "Show or hide files that are normally invisible"
+        case .togglePreview: "Show the file under the cursor beside the panels"
         case .compareFolders: "Show the differences between the two panels and make them the same"
         case .swapPanels: "Exchange the left and right panels"
         case .pack: "Pack the selected items into a ZIP, 7z or TAR archive"
@@ -344,7 +348,7 @@ enum Command: String, CaseIterable {
                   nil, .trash, .deletePermanently, nil, .properties, .reveal, .copyPath, .terminal, nil, .closeTab]),
         ("Select", [.mark, .markAll, .unmarkAll, .invert, nil, .selectGroup, .unselectGroup, nil, .filter, .folderSizes]),
         ("Go", [.back, .forward, .up, .home, .goTo, nil, .places, .connect, .addFavourite, .workspaces, nil, .switchPanel, .swapPanels, .samePath, .openInOther, nil, .nextTab, .previousTab, .lockTab]),
-        ("View", [.toggleToolbar, .toggleCentre, .toggleHidden, .refresh]),
+        ("View", [.toggleToolbar, .toggleCentre, .togglePreview, .toggleHidden, .refresh]),
         ("Tools", [.palette, nil, .find, .duplicates, .usage, nil, .compareFolders, .compareFiles, nil, .pack, .unpack, .testArchive, nil, .checksums, .verifyChecksums, .inspect, nil, .split, .join, nil, .addons]),
     ]
 

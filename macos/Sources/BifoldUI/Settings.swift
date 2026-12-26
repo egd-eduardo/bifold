@@ -40,6 +40,9 @@ struct Settings: Codable, Equatable {
     var showToolbar = true
     var toolbar = ButtonBar.standard
     var showCentre = true
+    /// The file under the cursor, beside the panels.
+    var showPreview = false
+    var previewWidth = 320.0
     var centre = ButtonBar.centre
     /// Buttons stay where they are.
     var lockBars = true
@@ -116,9 +119,10 @@ public final class Store {
         var s = fromJSON(Settings.self, all) ?? Settings()
         for c in Settings().columns where !s.columns.contains(where: { $0.id == c.id }) { s.columns.append(c) }
         s.columns.removeAll { Column.titles[$0.id] == nil }
-        // The button for undoing came later than some people's toolbar.
+        // These buttons came later than some people's toolbar.
         if s.revision < 1, !s.toolbar.contains("undo"), let i = s.toolbar.firstIndex(of: "operations") { s.toolbar.insert("undo", at: i) }
-        s.revision = 1
+        if s.revision < 2, !s.toolbar.contains("togglePreview"), let i = s.toolbar.firstIndex(of: "quickLook") { s.toolbar.insert("togglePreview", at: i + 1) }
+        s.revision = 2
         return s
     }
 

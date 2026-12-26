@@ -431,6 +431,7 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
             v.needsDisplay = true
         }
         table.updatePreview()
+        main.updatePreview(self)
     }
     func marksChanged() {
         table.redrawRows()
