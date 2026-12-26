@@ -38,6 +38,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         split.addArrangedSubview(left.view)
         split.addArrangedSubview(right.view)
         split.addSubview(centre)
+        split.bar = centre
         let line = NSBox()
         line.boxType = .separator
         let all = stack([toolbar, split, line, OperationManager.shared.strip, bottom], .vertical, spacing: 0)
@@ -291,7 +292,8 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         case .swapPanels: left.swap(with: right)
         case .samePath: other.go(loc)
         case .openInOther:
-            if let r = p.cursorRow, r.isDir { other.go(r.isParent ? loc.parent?.0 ?? loc : loc.child(r.name)) }
+            // On a file, the folder it is in; as on Windows and Linux.
+            if let r = p.cursorRow, r.isDir { other.go(r.isParent ? loc.parent?.0 ?? loc : loc.child(r.name)) } else { other.go(loc) }
         case .newTab: p.newTab()
         case .closeTab: if p.tabs.count > 1 { p.closeTab(p.activeTab) } else { window.performClose(nil) }
         case .lockTab: p.toggleLock(p.activeTab)
@@ -707,6 +709,13 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
 final class PanelSplit: NSSplitView {
     var gap: CGFloat = 1
     override var dividerThickness: CGFloat { gap }
+    /// The buttons on the divider. A split view takes every click there for
+    /// itself, so they are asked first; between them it is still dragged.
+    weak var bar: NSView?
+    override func hitTest(_ p: NSPoint) -> NSView? {
+        if let bar, !isHidden, let v = bar.hitTest(convert(p, from: superview)) { return v }
+        return super.hitTest(p)
+    }
 }
 
 /// Files taken out of archives for viewing. Removed when the app quits.

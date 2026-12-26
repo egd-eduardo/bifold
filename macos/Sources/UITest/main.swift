@@ -289,6 +289,43 @@ let gone = Past.all().first
         let halves = { abs(self.main.left.view.frame.width - self.main.right.view.frame.width) }, before = halves()
         for w in [900.0, 1500, 1240] { main.window.setContentSize(.init(width: w, height: 760)); pump(0.05) }
         check("resizing keeps the proportion", abs(halves() - before) < 6, "\(before) \(halves())")
+        // A real click goes through the window, which decides what lies under the pointer
+        func click(_ b: NSView, _ at: NSPoint? = nil) {
+            let w = main.window, p = b.convert(at ?? NSPoint(x: b.bounds.midX, y: b.bounds.midY), to: nil)
+            func e(_ t: NSEvent.EventType) -> NSEvent { NSEvent.mouseEvent(with: t, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: t == .leftMouseDown ? 1 : 0)! }
+            NSApp.postEvent(e(.leftMouseUp), atStart: false)
+            w.sendEvent(e(.leftMouseDown)); pump(0.1)
+        }
+        for (name, b) in [("centre", mid), ("toolbar", bar)] {
+            let missed = b.buttons.flatMap { c, v in [NSPoint(x: 2, y: 2), .init(x: v.bounds.midX, y: v.bounds.midY), .init(x: v.bounds.maxX - 2, y: v.bounds.maxY - 2)].compactMap { at -> String? in
+                let root = main.window.contentView!, hit = root.hitTest(root.superview!.convert(v.convert(at, to: nil), from: nil))
+                return hit === v ? nil : "\(c) \(at): \(hit.map { "\(type(of: $0))" } ?? "nothing")"
+            } }
+            check("every \(name) button is under the pointer", missed.isEmpty, "\(missed)")
+        }
+        for lock in [true, false] {
+            Store.shared.update { $0.lockBars = lock }; pump(0.1)
+            click(mid.buttons[.markAll]!); check("click select all, locked \(lock)", p.listing!.selected.count == p.listing!.count - 1, "\(p.listing!.selected.count)")
+            click(mid.buttons[.unmarkAll]!); check("click select nothing, locked \(lock)", p.listing!.selected.isEmpty)
+            click(mid.buttons[.invert]!); check("click invert, locked \(lock)", p.listing!.selected.count == p.listing!.count - 1)
+            click(mid.buttons[.unmarkAll]!)
+        }
+        // Every other centre button, by a real click as well
+        let start = (main.left.location, main.right.location)
+        click(mid.buttons[.selectGroup]!); sheet("click select group"); press(1)
+        for (c, name) in [(Command.copy, "copy"), (.move, "move")] { cursor("Notes.txt"); click(mid.buttons[c]!); sheet("click \(name)"); press(1) }
+        check("cancelled copies leave the file", has(l + "/Notes.txt"))
+        cursor("Notes.txt"); click(mid.buttons[.openInOther]!); check("click open in other panel, on a file", wait(3) { main.right.location == start.0 })
+        go(main.right, r); click(mid.buttons[.samePath]!); check("click same folder", wait(3) { main.right.location == start.0 })
+        go(main.right, r); click(mid.buttons[.swapPanels]!); check("click swap panels", wait(3) { main.left.location.path == r && main.right.location == start.0 })
+        click(mid.buttons[.swapPanels]!); check("click swaps back", wait(3) { main.left.location == start.0 && main.right.location.path == r })
+        let shown = NSApp.windows.filter(\.isVisible)
+        click(mid.buttons[.compareFolders]!); check("click compare folders", wait(3) { NSApp.windows.contains { $0.isVisible && !shown.contains($0) } })
+        NSApp.windows.filter { $0.isVisible && !shown.contains($0) }.forEach { $0.close() }
+        main.window.makeKeyAndOrderFront(nil); go(main.right, start.1.path); main.window.makeFirstResponder(p.table); pump(0.1)
+        // Between the buttons, the column still resizes the panels
+        let root = main.window.contentView!, empty = root.hitTest(root.superview!.convert(mid.convert(.init(x: mid.bounds.midX, y: 3), to: nil), from: nil))
+        check("the rest of the column is the divider", empty is NSSplitView, "\(empty.map { "\(type(of: $0))" } ?? "nothing")")
         // Real mouse events, posted ahead for the loop that follows the pointer
         func drag(_ from: ButtonBar, _ c: Command, _ to: NSPoint) {
             let b = from.buttons[c]!, a = b.convert(NSPoint(x: b.bounds.midX, y: b.bounds.midY), to: nil), w = main.window

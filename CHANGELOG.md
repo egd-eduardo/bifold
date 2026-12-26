@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1 – not released yet
+
+- Mac: the buttons between the panels work with the mouse. The divider behind them took the clicks, so Select All and the others did nothing
+- Mac: “Open in Other Panel” opens the current folder when the cursor is on a file, as on Windows and Linux; it did nothing before
+
 ## 0.4.0 – 2026-12-25
 
 - **Undo and redo** (⌘Z, Ctrl+Z) for copying, moving, renaming, the Trash, new folders and files, extracting, creating archives, splitting and synchronising. It still works after a restart, and it brings back files that were replaced
