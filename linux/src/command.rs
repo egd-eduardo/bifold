@@ -105,7 +105,7 @@ pub const MENUS: &[(&str, &[Option<Command>])] = &[
     ("_Help", &[Some(Shortcuts), Some(Website), Some(About)]),
 ];
 pub const TOOLBAR: &[&str] = &[
-    "refresh", "|", "back", "forward", "up", "home", "|", "view", "edit", "copy", "move", "makeDir", "newFile", "trash", "|", "pack", "unpack", "|", "find", "multiRename",
+    "refresh", "|", "back", "forward", "up", "home", "connect", "|", "view", "edit", "copy", "move", "makeDir", "newFile", "trash", "|", "pack", "unpack", "|", "find", "multiRename",
     "compareFolders", "compareFiles", "|", "swapPanels", "samePath", "|", "togglePreview", "toggleHidden", "folderSizes", "usage", "|", "properties", "terminal", "|", "undo", "operations", "settings",
 ];
 pub const CENTRE: &[&str] = &["markAll", "unmarkAll", "invert", "selectGroup", "|", "copy", "move", "|", "openInOther", "samePath", "swapPanels", "|", "compareFolders"];

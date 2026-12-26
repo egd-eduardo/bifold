@@ -98,9 +98,9 @@ Select the files and press **Ctrl+M**, also on a Mac. Type a pattern, such as `T
 
 ## Servers
 
-On Mac and Linux, a server can be one of your panels. Press **⌘K** or **Ctrl+Shift+K**, choose the service and fill in the details. Then copy to and from it with the same keys. Bifold connects with the free program rclone, and offers to download it the first time. Deleting on a server is permanent.
+A server can be one of your panels. Press **⌘K** or **Ctrl+Shift+K**, or choose Connect to Server… in the Go menu, choose the service and fill in the details. Then copy to and from it with the same keys. Bifold connects with the free program rclone, and offers to download it the first time. Deleting on a server is permanent.
 
-Bifold for Windows does not have this yet. Google Drive, OneDrive and Dropbox are on the list too, but [they have hardly been tested](known-limitations.md#servers-and-cloud-storage).
+Google Drive, OneDrive and Dropbox are on the list too, but [they have hardly been tested](known-limitations.md#servers-and-cloud-storage).
 
 For Google Drive, a client ID of your own avoids Google’s “rate limit exceeded”. Choose **Get a Client ID…** in the connection window, follow the steps, and load the file that Google gives you.
 
@@ -166,7 +166,7 @@ Bifold speaks English, French, German, Lithuanian, Portuguese, Spanish and Ukrai
 | Create, extract archive | ⌥F5, ⌥F9 | Alt+F5, Alt+F9 |
 | Find files | ⌘F | Ctrl+F |
 | Compare and synchronise | ⇧⌘S | Ctrl+Shift+Y |
-| Connect to server | ⌘K | Ctrl+Shift+K (Linux only) |
+| Connect to server | ⌘K | Ctrl+Shift+K |
 | Hidden files | ⇧⌘. | Ctrl+H |
 | Settings | F9 or ⌘, | F9 or Ctrl+, |
 | Quit | ⌘Q | Alt+F4 |

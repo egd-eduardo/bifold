@@ -43,7 +43,7 @@ Or [build it yourself](docs/building.md).
 - **Viewer** for text in many encodings, hexadecimal, and on a Mac everything Quick Look can show
 - **Preview pane**, if you switch it on: shows the text or picture under the cursor, on a Mac also PDF, documents, sound and film
 - **Find files** by name, content, size, date and type, also inside archives by name
-- **Servers and cloud storage** (macOS and Linux): SFTP, FTP, WebDAV, S3, Google Drive, OneDrive and Dropbox, with encrypted sign-in details
+- **Servers and cloud storage**: SFTP, FTP, WebDAV, S3, Google Drive, OneDrive and Dropbox, with encrypted sign-in details
 - **See what fills the disk**, as a picture and a list
 - **Compare and synchronise** folders, with every change shown before anything happens
 - **Batch rename** with live preview, checksums, duplicate finder, split and join

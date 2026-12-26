@@ -58,6 +58,8 @@ commands! {
     Home "home" "Home" "Go to your user folder" "alt+home";
     GoTo "goTo" "Go to Folder…" "Type the path of a folder" "ctrl+l";
     Places "places" "Drives and Places" "Drives, common folders and favourites" "alt+f1 ctrl+d";
+    Connect "connect" "Connect to Server…" "Use a server or cloud storage like a folder" "ctrl+shift+k";
+    Disconnect "disconnect" "Remove Server…" "Forget a server. Nothing on it changes" "";
     AddFavourite "addFavourite" "Add to Favourites" "Remember this folder, or forget it again" "ctrl+shift+d";
     Workspaces "workspaces" "Workspaces" "Open or save both panels with all their tabs" "ctrl+shift+o";
     Refresh "refresh" "Refresh" "Read both panels again" "ctrl+r ctrl+f5";
@@ -95,14 +97,14 @@ use Command::*;
 pub const MENUS: &[(&str, &[Option<Command>])] = &[
     ("_File", &[Some(OpenItem), Some(View), Some(Edit), None, Some(Copy), Some(Move), Some(Rename), Some(MultiRename), None, Some(MakeDir), Some(NewFile), None, Some(Trash), Some(DeletePermanently), None, Some(Undo), Some(Redo), Some(Operations), None, Some(ClipCopy), Some(ClipPaste), Some(CopyPath), None, Some(Properties), Some(Reveal), Some(Terminal), None, Some(Quit)]),
     ("_Select", &[Some(Mark), Some(MarkAll), Some(UnmarkAll), Some(Invert), None, Some(SelectGroup), Some(DeselectGroup), None, Some(Filter), Some(FolderSizes)]),
-    ("_Go", &[Some(Back), Some(Forward), Some(Up), Some(Home), None, Some(GoTo), Some(Places), Some(AddFavourite), Some(Workspaces), None, Some(SwitchPanel), Some(OpenInOther), Some(SamePath), Some(SwapPanels)]),
+    ("_Go", &[Some(Back), Some(Forward), Some(Up), Some(Home), None, Some(GoTo), Some(Places), Some(AddFavourite), Some(Workspaces), None, Some(Connect), Some(Disconnect), None, Some(SwitchPanel), Some(OpenInOther), Some(SamePath), Some(SwapPanels)]),
     ("Ta_b", &[Some(NewTab), Some(CloseTab), Some(LockTab), None, Some(NextTab), Some(PreviousTab)]),
     ("_Tools", &[Some(Palette), None, Some(Find), Some(Duplicates), Some(Usage), None, Some(CompareFolders), Some(CompareFiles), None, Some(Pack), Some(Unpack), Some(TestArchive), None, Some(Checksums), Some(VerifyChecksums), Some(Inspect), None, Some(Split), Some(Join), None, Some(Addons)]),
     ("_View", &[Some(ToggleToolbar), Some(ToggleCentre), Some(TogglePreview), Some(ToggleHidden), None, Some(Refresh), None, Some(Settings)]),
     ("_Help", &[Some(Shortcuts), Some(Website), Some(About)]),
 ];
 pub const TOOLBAR: &[&str] = &[
-    "refresh", "|", "back", "forward", "up", "home", "|", "view", "edit", "copy", "move", "makeDir", "newFile", "trash", "|", "pack", "unpack", "|", "find", "multiRename",
+    "refresh", "|", "back", "forward", "up", "home", "connect", "|", "view", "edit", "copy", "move", "makeDir", "newFile", "trash", "|", "pack", "unpack", "|", "find", "multiRename",
     "compareFolders", "compareFiles", "|", "swapPanels", "samePath", "|", "togglePreview", "toggleHidden", "folderSizes", "usage", "|", "properties", "terminal", "|", "undo", "operations", "settings",
 ];
 pub const CENTRE: &[&str] = &["markAll", "unmarkAll", "invert", "selectGroup", "|", "copy", "move", "|", "openInOther", "samePath", "swapPanels", "|", "compareFolders"];

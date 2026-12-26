@@ -13,6 +13,10 @@ pub enum Field {
     Text { label: &'static str, value: String, secret: bool },
     /// A program, with a button to look for it
     Program { label: &'static str, value: String },
+    /// Something to do on a page of the web, with a button that opens it
+    Step { text: String, url: &'static str },
+    /// A remark across the whole width
+    Note(String),
     /// Text to read, in letters of equal width
     Report(String),
     Check { label: String, on: bool },
@@ -49,6 +53,7 @@ pub struct Form {
     pub message: String,
     pub window: Cell<HWND>,
     fields: RefCell<Vec<(HWND, u8)>>,
+    links: RefCell<Vec<&'static str>>,
     buttons: Vec<(String, usize)>,
     done: Cell<Option<usize>>,
 }
@@ -61,6 +66,7 @@ thread_local! {
 const RUN_SCRIPT: u32 = WM_APP + 90;
 
 const BROWSE: usize = 300;
+const LINK: usize = 400;
 impl Form {
     pub fn set(&self, i: usize, v: &str) {
         let (h, kind) = self.fields.borrow()[i];
@@ -73,6 +79,10 @@ impl Form {
     }
     pub fn press(&self, i: usize) {
         self.done.set(Some(self.buttons[i].1));
+    }
+    /// For the self-test
+    pub fn value(&self, i: usize) -> String {
+        self.values()[i].clone()
     }
     fn values(&self) -> Vec<String> {
         self.fields.borrow().iter().map(|(h, kind)| match kind {
@@ -89,10 +99,14 @@ impl Handler for Form {
             WM_COMMAND if w >> 16 == BN_CLICKED as usize && self.buttons.iter().any(|b| b.1 == w & 0xffff) => self.done.set(Some(w & 0xffff)),
             WM_COMMAND if w >> 16 == BN_CLICKED as usize && (BROWSE..BROWSE + 99).contains(&(w & 0xffff)) => {
                 let field = self.fields.borrow().get((w & 0xffff) - BROWSE).map(|f| f.0);
-                if let (Some(e), Some(p)) = (field, choose_program(h)) {
+                if let (Some(e), Some(p)) = (field, choose_file(h, tr("Programs"), "*.exe;*.com;*.bat;*.cmd")) {
                     set_text(e, &p);
                     focus(e);
                 }
+            }
+            WM_COMMAND if w >> 16 == BN_CLICKED as usize && (LINK..LINK + 99).contains(&(w & 0xffff)) => {
+                let url = self.links.borrow().get((w & 0xffff) - LINK).copied();
+                url.inspect(|u| _ = crate::app::shell("open", u, "", &crate::app::home()));
             }
             WM_COMMAND if w == IDCANCEL as usize => self.done.set(Some(IDCANCEL as usize)),
             WM_CLOSE => self.done.set(Some(IDCANCEL as usize)),
@@ -121,14 +135,14 @@ pub fn ask(owner: HWND, title: &str, message: &str, fields: Vec<Field>, buttons:
     let title = tr(title);
     let message = &tr(message).replace('\n', "\r\n");
     let ids: Vec<_> = buttons.iter().enumerate().map(|(i, b)| (tr(b).to_string(), if *b == "Cancel" || i > 0 && *b == "Close" { IDCANCEL as usize } else if i == 0 { IDOK as usize } else { 100 + i })).collect();
-    let form = Rc::new(Form { title: title.into(), message: message.into(), window: Cell::new(null_mut()), fields: RefCell::default(), buttons: ids.clone(), done: Cell::new(None) });
+    let form = Rc::new(Form { title: title.into(), message: message.into(), window: Cell::new(null_mut()), fields: RefCell::default(), links: RefCell::default(), buttons: ids.clone(), done: Cell::new(None) });
     let h = open(form.clone(), "Bifold", WS_POPUP | WS_CAPTION | WS_SYSMENU, WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, owner, (480, 200));
     form.window.set(h);
     let p = |v| px(h, v);
     let widths: Vec<_> = buttons.iter().map(|b| (text_width(h, tr(b)) + p(26)).max(p(84))).collect();
     let row_of_buttons = widths.iter().sum::<i32>() + p(8) * (widths.len() as i32 - 1);
     let report = fields.iter().any(|f| matches!(f, Field::Report(_)));
-    let (left, inside) = (p(16), p(if report { 620 } else { 448 }).max(row_of_buttons));
+    let (left, inside) = (p(16), p(if report || fields.iter().any(|f| matches!(f, Field::Step { .. })) { 620 } else { 448 }).max(row_of_buttons));
     let mut y = p(14);
     let head = create("STATIC", title, SS_NOPREFIX | SS_EDITCONTROL, 0, h, 0);
     let bold = bold(h);
@@ -159,6 +173,24 @@ pub fn ask(owner: HWND, title: &str, message: &str, fields: Vec<Field>, buttons:
                 place(e, left + names, y, inside - names - wide - p(6), tall);
                 place(create("BUTTON", tr("Choose…"), WS_TABSTOP, 0, h, BROWSE + form.fields.borrow().len()), left + inside - wide, y - p(1), wide, tall + p(2));
                 (e, 0)
+            }
+            Field::Step { text, url } => {
+                let wide = text_width(h, tr("Open")) + p(26);
+                let room = inside - wide - p(14);
+                let l = create("STATIC", &text, SS_NOPREFIX | SS_EDITCONTROL, 0, h, 0);
+                let high = (text_height(h, &text, room) + p(2)).max(tall + p(2));
+                place(l, left, y, room, high);
+                place(create("BUTTON", tr("Open"), WS_TABSTOP, 0, h, LINK + form.links.borrow().len()), left + inside - wide, y, wide, tall + p(2));
+                form.links.borrow_mut().push(url);
+                y += high - tall;
+                (l, 3)
+            }
+            Field::Note(s) => {
+                let l = create("STATIC", &s, SS_NOPREFIX | SS_EDITCONTROL, 0, h, 0);
+                let high = text_height(h, &s, inside) + p(2);
+                place(l, left, y + p(2), inside, high);
+                y += high - tall;
+                (l, 3)
             }
             Field::Report(s) => {
                 let e = create("EDIT", &s.replace('\n', "\r\n"), WS_TABSTOP | WS_VSCROLL | (ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL) as u32, WS_EX_CLIENTEDGE, h, 0);
@@ -231,9 +263,9 @@ pub fn ask(owner: HWND, title: &str, message: &str, fields: Vec<Field>, buttons:
     }
 }
 /// The system's own window for choosing a file.
-fn choose_program(h: HWND) -> Option<String> {
+pub fn choose_file(h: HWND, kind: &str, pattern: &str) -> Option<String> {
     use windows_sys::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_PATHMUSTEXIST, OPENFILENAMEW};
-    let filter: Vec<u16> = format!("{}\0*.exe;*.com;*.bat;*.cmd\0*.*\0*.*\0\0", tr("Programs")).encode_utf16().collect();
+    let filter: Vec<u16> = format!("{kind}\0{pattern}\0*.*\0*.*\0\0").encode_utf16().collect();
     let mut name = [0u16; 1024];
     unsafe {
         let mut o: OPENFILENAMEW = std::mem::zeroed();

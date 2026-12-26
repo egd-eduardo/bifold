@@ -11,7 +11,7 @@ use crate::panel::{CHANGED, PASSWORDS, Panel, child, display, folder, name_of};
 use crate::preview::{self, Pane};
 use crate::win::{self, *};
 use crate::settings::Workspace;
-use crate::{palette, settings, tools, viewer};
+use crate::{palette, servers, settings, tools, viewer};
 use bifold_core::addons::{Addon, Scene};
 use bifold_core::archive::{self, Edit, Extract, Format};
 use bifold_core::criteria::Criteria;
@@ -19,7 +19,7 @@ use bifold_core::error::{Error, Kind, Result};
 use bifold_core::job::JobCtl;
 use bifold_core::listing::{DIR, DISGUISED, Location};
 use bifold_core::ops::{self, Conflict, Options, Report};
-use bifold_core::platform;
+use bifold_core::{platform, remote};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
@@ -610,6 +610,7 @@ impl App {
         let (h, p) = (self.window.get(), self.panel());
         let at = p.at();
         let packed = at.inner.is_some();
+        let far = packed || remote::is_remote(&at.path);
         match c {
             View => self.view(p, false),
             Edit => self.view(p, true),
@@ -622,6 +623,7 @@ impl App {
             MultiRename => self.with_files(|v| tools::batch_rename(v, tools::rule(&["[N]", "[E]", "", "", "0", "0", "1", "1", "1"].map(String::from)))),
             Properties => self.with_files(|v| self.properties(&v[0])),
             Reveal => self.with_files(|v| { shell("open", &windows_dir().join("explorer.exe").display().to_string(), &format!("/select,\"{}\"", v[0].display()), &at.path); }),
+            Terminal if remote::is_remote(&at.path) => self.on_disk(),
             Terminal => {
                 let d = if packed { at.path.parent().unwrap_or(&at.path).to_path_buf() } else { at.path };
                 // The folder's name is not an argument: Windows Terminal takes what follows a ";" for a command.
@@ -652,7 +654,7 @@ impl App {
             VerifyChecksums => self.with_files(|v| tools::verify(v[0].clone())),
             Inspect => {
                 let v = p.target_paths();
-                if packed { self.on_disk() } else { tools::inspect(if v.is_empty() { vec![at.path] } else { v }) }
+                if far { self.on_disk() } else { tools::inspect(if v.is_empty() { vec![at.path] } else { v }) }
             }
             Palette => palette::show(),
             Addons => tools::addons(),
@@ -731,14 +733,16 @@ impl App {
                 });
                 self.layout();
             }
-            Find => tools::find(at.path),
+            Connect => servers::connect(),
+            Disconnect => servers::remove(),
+            Find => if remote::is_remote(&at.path) { self.on_disk() } else { tools::find(at.path) },
             CompareFolders => {
                 let o = self.other().at();
-                if packed || o.inner.is_some() { self.on_disk() } else { tools::compare(self.panels[0].at().path, self.panels[1].at().path) }
+                if far || o.inner.is_some() || remote::is_remote(&o.path) { self.on_disk() } else { tools::compare(self.panels[0].at().path, self.panels[1].at().path) }
             }
             CompareFiles => self.compare_files(),
-            Duplicates => if packed { self.on_disk() } else { tools::duplicates(at.path) },
-            Usage => if packed { self.on_disk() } else { tools::usage(at.path) },
+            Duplicates => if far { self.on_disk() } else { tools::duplicates(at.path) },
+            Usage => if far { self.on_disk() } else { tools::usage(at.path) },
             Operations => tools::history(),
             Undo | Redo => match history::next(c == Redo) {
                 Some(e) => self.undo(h, &e, || {}),
@@ -747,7 +751,7 @@ impl App {
             Settings => self.settings(),
             Shortcuts => tools::shortcuts(),
             Website => { shell("open", "https://github.com/egd-eduardo/bifold", "", &home()); },
-            About => tell(h, &format!("Bifold {}", env!("CARGO_PKG_VERSION")), "A two-panel file manager.\n\nCreated by Eduardo Dias. Many parts were made using AI.\n\nOpen source under the Apache License 2.0. The licences of the libraries it uses are in THIRD-PARTY-NOTICES.md, beside the program.\n\nBifold collects nothing and does not use the network."),
+            About => tell(h, &format!("Bifold {}", env!("CARGO_PKG_VERSION")), "A two-panel file manager.\n\nCreated by Eduardo Dias. Many parts were made using AI.\n\nOpen source under the Apache License 2.0. The licences of the libraries it uses are in THIRD-PARTY-NOTICES.md, beside the program.\n\nBifold collects nothing, and uses the network only for servers that you connect to."),
             Quit => post(h, WM_CLOSE, 0, 0),
             #[allow(unreachable_patterns)]
             _ => {}
@@ -758,14 +762,18 @@ impl App {
         self.panels.iter().for_each(|p| p.reload(None));
     }
     fn on_disk(&self) {
-        tell(self.window.get(), "Extract the files first", "This works on files on disk, not inside an archive.");
+        tell(self.window.get(), "Copy the files to this computer first", "This works on files on this computer, not inside an archive or on a server.");
     }
     fn with_files(&self, f: impl FnOnce(Vec<PathBuf>)) {
         let v = self.panel().target_paths();
-        if self.panel().at().inner.is_some() { self.on_disk() } else if !v.is_empty() { f(v) }
+        let l = self.panel().at();
+        if l.inner.is_some() || remote::is_remote(&l.path) { self.on_disk() } else if !v.is_empty() { f(v) }
     }
     fn archives(&self, p: &Panel, f: impl FnOnce(Vec<PathBuf>)) {
         let l = p.at();
+        if remote::is_remote(&l.path) {
+            return self.on_disk();
+        }
         let v: Vec<_> = if l.inner.is_some() { vec![l.path] } else { p.target_paths().into_iter().filter(|x| x.is_file() && Format::detect(x).is_some()).collect() };
         if v.is_empty() { tell(self.window.get(), "Select an archive", "None of the selected items is a supported archive.") } else { f(v) }
     }
@@ -776,7 +784,7 @@ impl App {
     /// Where results go: the other panel, or this one when that shows an archive.
     fn destination(&self) -> PathBuf {
         let o = self.other().at();
-        if o.inner.is_none() { o.path } else { self.panel().at().path }
+        if o.inner.is_none() && !remote::is_remote(&o.path) { o.path } else { self.panel().at().path }
     }
     pub fn job<T: std::any::Any + Send>(&self, title: &str, work: impl FnOnce(&JobCtl) -> Result<T> + Send + 'static, done: impl FnOnce(Result<T>) + 'static) {
         jobs::run(title, Show { owner: HWND2(self.window.get()), ..Show::default() }, work, move |r| {
@@ -796,10 +804,10 @@ impl App {
     /// Start a command of the person's own on what this panel shows.
     pub fn run_own(&self, a: &Addon) {
         let (at, o) = (self.panel().at(), self.other().at());
-        if at.inner.is_some() {
+        if at.inner.is_some() || remote::is_remote(&at.path) {
             return self.on_disk();
         }
-        let scene = Scene { files: self.panel().target_paths(), folder: at.path, other: if o.inner.is_some() { PathBuf::new() } else { o.path } };
+        let scene = Scene { files: self.panel().target_paths(), folder: at.path, other: if o.inner.is_some() || remote::is_remote(&o.path) { PathBuf::new() } else { o.path } };
         let (x, a, name) = (a.clone(), a.clone(), a.name.clone());
         jobs::run(&name, Show { owner: HWND2(self.window.get()), quiet: !a.output, outlives: true, ..Show::default() }, move |c| bifold_core::addons::run(c, &x, &scene), move |r| {
             app().refresh();
@@ -858,14 +866,34 @@ impl App {
             }
         }
         if l.inner.is_some() {
-            return self.take_out(&l, &r.name, |f| { shell("open", &f.display().to_string(), "", f.parent().unwrap_or(&f)); });
+            return self.take_out(&l, &r.name, |f| open_file(&f));
         }
         if self.is_archive(&c.path) {
             return p.go(Location { path: c.path, inner: Some(String::new()) }, None);
         }
+        if remote::is_remote(&c.path) {
+            return self.fetch(&c.path, |f| open_file(&f));
+        }
         if !shell("open", &c.path.display().to_string(), "", &l.path) {
             shell("openas", &c.path.display().to_string(), "", &l.path);
         }
+    }
+    /// Fetch one file from a server into a private folder, to look at it.
+    fn fetch(&self, p: &Path, then: impl FnOnce(PathBuf) + 'static) {
+        let dir = match tempfile::Builder::new().prefix("bifold-").tempdir() {
+            Ok(d) => d,
+            Err(e) => return tell(self.window.get(), "There is no place for the file", &e.to_string()),
+        };
+        let (from, to) = (vec![p.to_path_buf()], dir.path().to_path_buf());
+        let file = to.join(p.file_name().unwrap_or_default());
+        self.temp.borrow_mut().push(dir);
+        self.job_quietly(&t!("Open “{}”", name_of(&folder(p))), move |c| ops::copy(c, &from, &to, &Options { private: true, ..Options::default() }), move |r| match r {
+            Ok(_) if file.exists() => {
+                read_only(&file);
+                then(file);
+            }
+            r => jobs::report(app().window.get(), "The file could not be opened", &r),
+        });
     }
     /// Take one file out of an archive into a private folder, to look at it.
     fn take_out(&self, l: &Location, name: &str, then: impl FnOnce(PathBuf) + 'static) {
@@ -879,12 +907,7 @@ impl App {
         self.temp.borrow_mut().push(dir);
         self.job(&t!("Open “{}”", name), move |c| archive::extract(c, &x, &Options { private: true, ..Options::default() }), move |r| match r {
             Ok(_) if file.exists() => {
-                // Changes to this copy would be lost, so it cannot be changed.
-                if let Ok(m) = file.metadata() {
-                    let mut q = m.permissions();
-                    q.set_readonly(true);
-                    let _ = std::fs::set_permissions(&file, q);
-                }
+                read_only(&file);
                 then(file);
             }
             r => jobs::report(app().window.get(), "The file could not be opened", &r),
@@ -902,7 +925,13 @@ impl App {
             }
             return self.take_out(&l, &r.name, |f| viewer::show(&f));
         }
-        let f = l.path.join(&r.name);
+        let f = child(&l, &r.name).path;
+        if remote::is_remote(&f) {
+            if edit {
+                return tell(self.window.get(), "Copy the file to this computer first", "Edit it here, then copy it back. That way no change is lost if the connection breaks.");
+            }
+            return self.fetch(&f, |f| viewer::show(&f));
+        }
         let program = settings::with(|s| if edit { s.editor.clone() } else { s.viewer.clone() });
         if !edit && program.trim().is_empty() {
             return viewer::show(&f);
@@ -920,6 +949,10 @@ impl App {
             return;
         }
         let (from, to) = (p.at(), self.other().at());
+        let away = |l: &Location| remote::is_remote(&l.path);
+        if from.inner.is_some() && away(&to) || to.inner.is_some() && away(&from) {
+            return tell(h, "Extract the files first", "Files cannot be copied directly between an archive and a server.");
+        }
         if from.inner.is_some() && moving {
             return tell(h, "Copy the files instead", "Files can be copied out of an archive (F5) but not moved.");
         }
@@ -939,27 +972,40 @@ impl App {
         let packed = from.inner.is_some();
         let (verb, title) = if packed { ("Extract", t!("Extract {}", what(&names))) } else if moving { ("Move", t!("Move {}", what(&names))) } else { ("Copy", t!("Copy {}", what(&names))) };
         let mut dest = to.path.display().to_string();
-        if !dest.ends_with('\\') {
-            dest.push('\\');
+        let mark = if away(&to) { '/' } else { '\\' };
+        if !dest.ends_with(mark) {
+            dest.push(mark);
         }
+        let shown = dest.clone();
         let mut f = vec![text("To:", dest), choice("Existing items:", &["Ask", "Replace", "Replace if newer", "Keep both", "Skip"], 0)];
-        if !packed {
+        let local = !packed && !away(&from) && !away(&to);
+        if local {
             f.push(check("Verify the copy", settings::with(|s| s.verify)));
         }
         let Some(a) = form::ask(h, &title, "", f, &[verb, "Cancel"]) else { return };
-        let options = Options { conflict: conflict(&a, 1), verify: !packed && a.on(2), ..Options::default() };
+        let options = Options { conflict: conflict(&a, 1), verify: local && a.on(2), ..Options::default() };
         let typed = a.text(0).trim().trim_matches('"').to_string();
         if typed.is_empty() {
             return;
         }
         let base = if packed { from.path.parent().unwrap_or(&from.path).to_path_buf() } else { from.path.clone() };
-        let d = base.join(&typed);
+        let there = remote::is_remote(typed.as_ref());
+        // A relative path is meant from the folder that this panel shows.
+        let d = if there { folder(&typed).path } else if away(&from) && !Path::new(&typed).is_absolute() { child(&folder(base), &typed).path } else { base.join(&typed) };
+        if packed && there {
+            return tell(h, "Extract the files first", "Files cannot be copied directly between an archive and a server.");
+        }
         if packed {
             let x = Extract { archive: from.path.clone(), items: names.iter().filter_map(|n| child(&from, n).inner).collect(), base: from.inner.unwrap_or_default(), dest: d, password: password(&from.path), allow_huge: false };
             return self.extract(&title, x, options);
         }
         let paths = p.target_paths();
-        let pairs = if d.is_dir() {
+        let below = |d: &Path, s: &Path| child(&folder(d), &s.file_name().unwrap_or_default().to_string_lossy()).path;
+        let pairs = if remote::is_remote(&d) {
+            // A server is not asked here: what ends in "/" or is unchanged is a folder.
+            let into = typed == shown || typed.ends_with(['/', '\\']) || paths.len() > 1;
+            Some(paths.iter().map(|s| (s.clone(), if into { below(&d, s) } else { d.clone() })).collect())
+        } else if d.is_dir() {
             None
         } else if paths.len() == 1 && !typed.ends_with(['\\', '/']) {
             Some(vec![(paths[0].clone(), d.clone())])
@@ -1012,8 +1058,10 @@ impl App {
             }
             return;
         }
+        let away = remote::is_remote(&l.path);
+        let permanent = permanent || away;
         let yes = if permanent {
-            confirm(h, &t!("Permanently delete {}?", what(&names)), "The items do not go to the Recycle Bin. You can’t undo this.", "Delete")
+            confirm(h, &t!("Permanently delete {}?", what(&names)), if away { "They are deleted on the server, which has no Recycle Bin. You can’t undo this." } else { "The items do not go to the Recycle Bin. You can’t undo this." }, "Delete")
         } else {
             !settings::with(|s| s.confirm_trash) || confirm(h, &t!("Move {} to the Recycle Bin?", what(&names)), &l.path.display().to_string(), "Move to Recycle Bin")
         };
@@ -1034,6 +1082,13 @@ impl App {
         if l.inner.is_some() {
             return self.modify(l.path.clone(), Edit::Rename { item: child(&l, &r.name).inner.unwrap_or_default(), new_name: new });
         }
+        if remote::is_remote(&l.path) {
+            let (side, from, to) = (p.side, child(&l, &r.name).path, new.clone());
+            return self.job_quietly(&t!("Rename “{}”", r.name), move |_| ops::rename(&from, &to), move |r| match r {
+                Ok(_) => app().panels[side].reload(Some(new)),
+                Err(e) => tell(app().window.get(), "The item could not be renamed", &e.to_string()),
+            });
+        }
         match ops::rename(&l.path.join(&r.name), &new) {
             Ok(_) => p.reload(Some(new)),
             Err(e) => tell(h, &t!("“{}” could not be renamed", r.name), &e.to_string()),
@@ -1048,14 +1103,22 @@ impl App {
         let note = if dir { "Write several levels with a backslash between them." } else { "" };
         let Some(a) = form::ask(h, if dir { "New Folder" } else { "New File" }, note, vec![text("Name:", start)], &["Create", "Cancel"]) else { return };
         let n = a.text(0).trim().to_string();
+        let first = n.split(['\\', '/']).next().unwrap_or(&n).to_string();
+        if remote::is_remote(&l.path) {
+            let side = p.side;
+            return self.job_quietly(&t!("Create “{}”", n), move |_| if dir { ops::make_dir(&l.path, &n) } else { ops::make_file(&l.path, &n) }, move |r| match r {
+                Ok(_) => app().panels[side].reload(Some(first)),
+                Err(e) => tell(app().window.get(), "It could not be created", &e.to_string()),
+            });
+        }
         match if dir { ops::make_dir(&l.path, &n) } else { ops::make_file(&l.path, &n) } {
-            Ok(_) => p.reload(Some(n.split(['\\', '/']).next().unwrap_or(&n).into())),
+            Ok(_) => p.reload(Some(first)),
             Err(e) => tell(h, &t!("“{}” could not be created", n), &e.to_string()),
         }
     }
     fn pack(&self, p: &Panel) {
         let h = self.window.get();
-        if p.at().inner.is_some() {
+        if p.at().inner.is_some() || remote::is_remote(&p.at().path) {
             return self.on_disk();
         }
         let v = p.target_paths();
@@ -1122,9 +1185,9 @@ impl App {
         if l.inner.is_some() {
             return self.on_disk();
         }
-        let v: Vec<_> = p.targets().into_iter().filter(|n| l.path.join(n).is_dir()).collect();
+        let v: Vec<_> = p.targets().into_iter().filter(|n| p.listing.borrow().as_ref().and_then(|x| Some(x.row(x.find(n)?)?.0.is(DIR))) == Some(true)).collect();
         let side = p.side;
-        self.job_quietly("Add up folders", move |c| v.into_iter().map(|n| Ok((ops::measure(c, &l.path.join(&n))?.1, n))).collect::<Result<Vec<_>>>(), move |r| {
+        self.job_quietly("Add up folders", move |c| v.into_iter().map(|n| Ok((ops::measure(c, &child(&l, &n).path)?.1, n))).collect::<Result<Vec<_>>>(), move |r| {
             if let Ok(v) = r {
                 app().panels[side].select(|l| v.iter().for_each(|(s, n)| l.set_dir_size(n, *s)));
             }
@@ -1142,6 +1205,9 @@ impl App {
             ([x], [y, ..]) => (x.clone(), y.clone()),
             _ => return tell(h, "Select two files", "Either two in this panel, or one in each panel."),
         };
+        if remote::is_remote(&x) || remote::is_remote(&y) {
+            return self.on_disk();
+        }
         if x.is_dir() || y.is_dir() {
             return tell(h, "Select two files", "To compare folders, use Compare and Synchronise.");
         }
@@ -1250,6 +1316,17 @@ impl App {
     }
 }
 
+fn open_file(f: &Path) {
+    shell("open", &f.display().to_string(), "", f.parent().unwrap_or(f));
+}
+/// Changes to a copy that goes away would be lost, so it cannot be changed.
+fn read_only(f: &Path) {
+    if let Ok(m) = f.metadata() {
+        let mut p = m.permissions();
+        p.set_readonly(true);
+        let _ = std::fs::set_permissions(f, p);
+    }
+}
 /// What did not arrive can often be brought later.
 fn not_copied(r: Result<Report>) {
     match r {

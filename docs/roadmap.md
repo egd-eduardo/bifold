@@ -32,7 +32,8 @@ What follows, with effort, risk and criteria, is in the [assessment](assessment.
 - [ ] Automatic builds and tests on GitHub
 - [x] French, German, Lithuanian, Portuguese, Spanish and Ukrainian
 - [ ] Test on a real Intel/AMD computer with Windows, and one with Linux
-- [ ] Windows: servers, dark mode, dragging out
+- [x] Windows: servers and cloud storage
+- [ ] Windows: dark mode, dragging out
 - [ ] Linux: mounting drives, Flatpak
 - [ ] Windows and Linux: screen readers, keys changed in a window
 - [ ] Replace the date library `chrono`, which is no longer maintained

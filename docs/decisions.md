@@ -35,6 +35,10 @@ The free UnRAR source forbids recreating the RAR compressor, which is not compat
 
 Writing safe clients for seven protocols is a project of its own. rclone (MIT) is mature and covers them all. It runs as a separate process, so a fault in it cannot take the app down, and it is downloaded only by people who connect to servers, which keeps the app at a few megabytes.
 
+Bifold talks to it over a socket that is a file in a private folder, on Windows too, so there is no port that other people on the computer could reach. Windows sometimes loses the signal that such a connection was closed, so an answer is read by its stated length and never by waiting for the end. A job object ends rclone together with Bifold.
+
+Windows cannot store every name that a server can have. Such characters are moved to the private range of Unicode at U+F000, as WSL and Cygwin do, and back on the way up. Leaving the files out or changing their names for good would lose something.
+
 ## English text as the key for translations
 
 A message in the code stays readable, and a missing translation shows English instead of a code. The usual tools (gettext, Fluent) would each have needed a second system for the Mac app; one list in the engine serves all three. The price is that a corrected English text needs its key changed in every file, which a test points out.

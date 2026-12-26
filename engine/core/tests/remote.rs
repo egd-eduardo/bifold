@@ -1,6 +1,5 @@
 //! Servers, tested against rclone's own servers on this computer.
 //! Set `BIFOLD_RCLONE` to an rclone program; without it these tests are skipped.
-#![cfg(unix)]
 mod common;
 use common::*;
 use bifold_core::listing::{DIR, Listing, Location};
@@ -10,6 +9,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::OnceLock;
 use std::time::Duration;
 
+const NOTHING: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };
 static R: OnceLock<Option<(PathBuf, TempDir)>> = OnceLock::new();
 fn rclone_dir() -> &'static Path {
     R.get().unwrap().as_ref().unwrap().1.path()
@@ -34,9 +34,11 @@ impl Drop for Srv {
 fn serve(kind: &str, root: &Path, port: Option<u16>, extra: &[&str]) -> Srv {
     let port = port.unwrap_or_else(|| TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port());
     let c = Command::new(rclone().unwrap())
-        .args(["serve", kind, "--config", "/dev/null", "--addr", &format!("127.0.0.1:{port}")])
+        .args(["serve", kind, "--config", NOTHING, "--addr", &format!("127.0.0.1:{port}")])
         .args(extra)
         .arg(root)
+        // Where it keeps a key of its own
+        .env(if cfg!(windows) { "LOCALAPPDATA" } else { "XDG_CACHE_HOME" }, rclone_dir().join("cache"))
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
@@ -219,7 +221,57 @@ fn s3_storage() {
     everything("Bucket", &root.path().join("bucket"));
 }
 
+/// rclone's server shows a wide colon in a name on Windows as a real one, so
+/// names that Windows cannot have can be tested there.
+#[cfg(windows)]
+#[test]
+fn names_that_windows_cannot_have() {
+    if rclone().is_none() {
+        return;
+    }
+    let (root, here) = (tmp(), tmp());
+    let q = JobCtl::silent();
+    put(root.path(), "a：b.txt", "colon");
+    put(root.path(), "x＼y/what？.txt", "inside");
+    put(root.path(), "x/y/keep.txt", "another folder");
+    // A device of Windows is no name for a file.
+    put(root.path(), "x/set/ok.txt", "fine");
+    fs::write(format!(r"\\?\{}\aux", root.path().join(r"x\set").display()), "device").unwrap();
+    let s = serve("webdav", root.path(), None, &[]);
+    remote::connect(&q, "Odd", "webdav", params(json!({ "url": format!("http://127.0.0.1:{}", s.1), "vendor": "other" })), "").unwrap();
+    let odd = |s: &str| s.chars().map(|c| if ":\\?".contains(c) { char::from_u32(0xF000 + c as u32).unwrap() } else { c }).collect::<String>();
+    assert_eq!(names(&at("Odd", "")), ["a", "x"].map(|n| if n == "a" { odd("a:b.txt") } else { "x/".into() }).into_iter().chain([odd("x\\y") + "/"]).collect::<Vec<_>>());
+    // Paths as Windows itself puts them together
+    let top = at("Odd", "");
+    let all = [top.join(odd("a:b.txt")), top.join(odd("x\\y"))];
+    let r = copy(&q, &all, here.path(), &Options::default()).unwrap();
+    assert!(r.errors.is_empty(), "{:?}", r.errors);
+    assert_eq!(get(here.path().join(odd("a:b.txt"))), "colon");
+    assert_eq!(get(here.path().join(odd("x\\y")).join(odd("what?.txt"))), "inside");
+    // The same names on the way back, and a wide colon of one's own stays what it is.
+    make_dir(&top, r"back\again").unwrap();
+    put(here.path(), "第１章：はじめ.txt", "wide");
+    let r = copy(&q, &[here.path().join(odd("a:b.txt")), here.path().join(odd("x\\y")), here.path().join("第１章：はじめ.txt")], &at("Odd", "back/again"), &Options::default()).unwrap();
+    assert!(r.errors.is_empty(), "{:?}", r.errors);
+    let back = root.path().join("back/again");
+    assert_eq!((get(back.join("a：b.txt")), get(back.join("x＼y/what？.txt"))), ("colon".into(), "inside".into()));
+    let down = here.path().join("down");
+    fs::create_dir(&down).unwrap();
+    copy(&q, &[at("Odd", "back/again/第１章：はじめ.txt")], &down, &Options::default()).unwrap();
+    assert_eq!(get(down.join("第１章：はじめ.txt")), "wide");
+    // Neither renaming nor deleting reaches the folder that the name would lead to.
+    assert_eq!(rename(&top.join(odd("x\\y")), "z").unwrap_err().kind, Kind::Invalid);
+    assert_eq!(rename(&top.join(odd("a:b.txt")), "plain.txt").unwrap(), at("Odd", "plain.txt"));
+    let r = delete(&q, &[top.join(odd("x\\y"))], true, &Options::default()).unwrap();
+    assert_eq!((r.done, r.errors.len()), (1, 0), "{r:?}");
+    assert!(!root.path().join("x＼y").exists() && root.path().join("x/y/keep.txt").exists());
+    let r = copy(&q, &[at("Odd", "x/set")], here.path(), &Options::default()).unwrap();
+    assert_eq!((r.done, kinds(&r)), (1, vec![Kind::Invalid]), "{r:?}");
+    assert_eq!(get(here.path().join("set/ok.txt")), "fine");
+}
+
 /// OpenSSH's own server program, which unlike the others shows links.
+#[cfg(unix)]
 #[test]
 fn links_are_never_followed_by_changes() {
     if rclone().is_none() {
@@ -277,6 +329,32 @@ fn cancelling_leaves_nothing_behind() {
     assert!(root.path().join("big").exists());
 }
 
+/// No answer may get lost, also when many are asked for at once.
+#[test]
+fn many_requests() {
+    if rclone().is_none() {
+        return;
+    }
+    std::thread::scope(|s| {
+        for _ in 0..8 {
+            s.spawn(|| (0..400).for_each(|_| _ = remote::connections().unwrap()));
+        }
+    });
+}
+
+#[cfg(windows)]
+#[test]
+fn stopping_ends_rclone() {
+    if rclone().is_none() {
+        return;
+    }
+    // Starting again after each stop shows that nothing holds on to the settings.
+    for _ in 0..3 {
+        remote::connections().unwrap();
+        remote::stop();
+    }
+}
+
 #[test]
 fn bad_names_and_addresses_are_refused() {
     if rclone().is_none() {
@@ -310,4 +388,35 @@ fn googles_file_for_a_client_id() {
     }
     assert!(remote::google_client(d.path()).is_err());
     assert!(remote::google_client(&d.path().join("absent.json")).is_err());
+}
+
+/// Opens a real browser at Dropbox, so it only runs when asked for by name.
+#[test]
+#[ignore]
+fn a_sign_in_can_be_cancelled() {
+    if rclone().is_none() {
+        return;
+    }
+    let waits = || TcpStream::connect(("127.0.0.1", 53682)).is_ok();
+    // The second time shows that nothing is left of the first.
+    for _ in 0..2 {
+        assert!(!waits());
+        let ctl = JobCtl::silent();
+        std::thread::scope(|s| {
+            let r = s.spawn(|| remote::connect(&ctl, "Box", "dropbox", Map::new(), ""));
+            assert!((0..100).any(|_| {
+                std::thread::sleep(Duration::from_millis(100));
+                waits()
+            }), "nothing waits for the browser");
+            // Time to look at it
+            std::thread::sleep(Duration::from_secs(6));
+            ctl.cancel();
+            assert!(r.join().unwrap().unwrap_err().is_cancelled());
+        });
+        assert!((0..50).any(|_| {
+            std::thread::sleep(Duration::from_millis(100));
+            !waits()
+        }), "rclone still waits");
+        assert!(remote::connections().unwrap().iter().all(|c| c.name != "Box"));
+    }
 }

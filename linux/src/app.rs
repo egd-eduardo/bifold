@@ -1181,6 +1181,9 @@ impl App {
             ([x], [y, ..]) => (x.clone(), y.clone()),
             _ => return tell(h, "Select two files", "Either two in this panel, or one in each panel."),
         };
+        if remote::is_remote(&x) || remote::is_remote(&y) {
+            return self.on_disk();
+        }
         if x.is_dir() || y.is_dir() {
             return tell(h, "Select two files", "To compare folders, use Compare and Synchronise.");
         }

@@ -15,14 +15,28 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
-#[cfg(unix)]
-use std::io::Read;
 use std::io::Write;
-use std::path::{Component, Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
+
+#[cfg(windows)]
+#[path = "remote_windows.rs"]
+mod windows;
+#[cfg(windows)]
+use windows::{Leash, connect as dial, quiet};
+#[cfg(unix)]
+use std::{os::unix::net::UnixStream, process::ChildStdin as Leash};
+#[cfg(unix)]
+fn quiet(c: &mut Command) -> &mut Command {
+    c
+}
+#[cfg(unix)]
+fn dial(p: &Path) -> std::io::Result<UnixStream> {
+    UnixStream::connect(p)
+}
 
 pub const SCHEME: &str = "remote://";
 /// The oldest rclone that can pin the key of an SFTP server.
@@ -38,9 +52,52 @@ pub fn elsewhere() -> Error {
     Error::new(Kind::Unsupported, "This does not work on a server. Copy the items to this computer first.")
 }
 
+// ---------------------------------------------------------------- names
+
+/// Windows cannot have some names that servers can, and would take others for
+/// a drive or for a way through folders. Those characters are moved to a range
+/// that nobody writes with, as WSL and Cygwin do, and back again.
+const SHIFT: u32 = 0xF000;
+const FORBIDDEN: &str = "<>:\"|?*\\";
+fn shifted(name: &str) -> String {
+    let end = name.trim_end_matches([' ', '.']).len();
+    name.char_indices().map(|(i, c)| if (c as u32) < 32 || FORBIDDEN.contains(c) || i >= end { char::from_u32(SHIFT + c as u32).unwrap_or(c) } else { c }).collect()
+}
+fn unshifted(name: &str) -> String {
+    let back = |c: char| (c as u32).checked_sub(SHIFT).filter(|n| *n < 128).map(|n| n as u8 as char);
+    let end = name.trim_end_matches(|c| matches!(back(c), Some(' ' | '.'))).len();
+    name.char_indices().map(|(i, c)| back(c).filter(|b| (*b as u32) < 32 || FORBIDDEN.contains(*b) || i >= end).unwrap_or(c)).collect()
+}
+/// A server's name for an item as this computer writes it, and the reverse.
+fn to_here(name: &str) -> String {
+    if cfg!(windows) { shifted(name) } else { name.into() }
+}
+fn to_there(name: &str) -> String {
+    if cfg!(windows) { unshifted(name) } else { name.into() }
+}
+/// The name as the server has it, to show it.
+pub fn readable(name: &str) -> String {
+    to_there(name)
+}
+/// The same for a whole path, with `/` between its parts.
+fn all_here(rel: &str) -> String {
+    rel.split('/').map(to_here).collect::<Vec<_>>().join("/")
+}
+fn unusable() -> Error {
+    Error::invalid("Windows cannot use this name")
+}
+/// Between the parts of a path. On Windows, `Path` writes its own.
+fn is_separator(c: char) -> bool {
+    c == '/' || cfg!(windows) && c == '\\'
+}
+/// `Path::join` for places on servers, the same on every system.
+pub fn join(p: &Path, name: &str) -> PathBuf {
+    let s = p.to_string_lossy();
+    PathBuf::from(format!("{}{}{name}", s, if s.ends_with('/') { "" } else { "/" }))
+}
+
 // ---------------------------------------------------------------- rclone
 
-#[cfg_attr(not(unix), allow(dead_code))]
 struct Setup {
     program: PathBuf,
     dir: PathBuf,
@@ -49,7 +106,7 @@ struct Setup {
 struct Server {
     child: Mutex<Child>,
     /// Closing this ends rclone, also when this process is killed.
-    leash: Mutex<Option<ChildStdin>>,
+    leash: Mutex<Option<Leash>>,
     /// Holds the socket.
     dir: tempfile::TempDir,
     /// Kind and starting folder of each connection.
@@ -60,7 +117,7 @@ static SERVER: Mutex<Option<Arc<Server>>> = Mutex::new(None);
 
 /// Say which rclone to use and where its settings live. Nothing starts yet.
 pub fn configure(program: PathBuf, dir: PathBuf, secret: String) -> Result<String> {
-    let out = Command::new(&program).arg("version").stdin(Stdio::null()).output().at(&program)?;
+    let out = quiet(&mut Command::new(&program)).arg("version").stdin(Stdio::null()).output().at(&program)?;
     let text = String::from_utf8_lossy(&out.stdout);
     let version = text.lines().next().unwrap_or("").trim_start_matches("rclone v").to_string();
     let mut n = version.split(['.', '-']).map(|p| p.parse().unwrap_or(0));
@@ -89,13 +146,17 @@ impl Drop for Server {
 
 /// rclone keeps a file encrypted but does not start one that way, so do that
 /// before anything secret goes in, and never carry on without.
-#[cfg(unix)]
 fn encrypted_settings(s: &Setup) -> Result<PathBuf> {
     let file = s.dir.join("connections.conf");
     let locked = || fs::read(&file).is_ok_and(|b| String::from_utf8_lossy(&b).lines().any(|l| l.starts_with("RCLONE_ENCRYPT_V")));
     if !locked() {
-        let _ = Command::new(&s.program)
-            .args(["config", "encryption", "set", "--password-command", "/usr/bin/printenv BIFOLD_SECRET", "--config"])
+        // It prints the secret from its surroundings, so that no command line shows it.
+        #[cfg(unix)]
+        let print = "/usr/bin/printenv BIFOLD_SECRET";
+        #[cfg(windows)]
+        let print = format!("\"{}\" /d /c echo %BIFOLD_SECRET%", windows::system("cmd.exe").display());
+        let _ = quiet(&mut Command::new(&s.program))
+            .args(["config", "encryption", "set", "--password-command", print.as_ref(), "--config"])
             .arg(&file)
             .env("BIFOLD_SECRET", &s.secret)
             .stdin(Stdio::null())
@@ -107,44 +168,76 @@ fn encrypted_settings(s: &Setup) -> Result<PathBuf> {
     Ok(file)
 }
 
+const SERVE: [&str; 9] = ["--contimeout", "15s", "--timeout", "60s", "--low-level-retries", "3", "--ask-password=false", "--use-json-log=false", "--rc-no-auth"];
 #[cfg(unix)]
-fn launch() -> Result<Server> {
-    let setup = SETUP.lock().unwrap();
-    let s = setup.as_ref().ok_or_else(|| Error::new(Kind::Unsupported, "Connections to servers are not set up yet"))?;
-    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
-    fs::DirBuilder::new().recursive(true).mode(0o700).create(&s.dir).at(&s.dir)?;
-    let file = encrypted_settings(s)?;
-    let dir = tempfile::Builder::new().prefix("bifold-").permissions(fs::Permissions::from_mode(0o700)).tempdir()?;
-    let socket = dir.path().join("s");
+fn begin(s: &Setup, file: &Path, dir: &Path) -> Result<(Child, Leash)> {
     let mut child = Command::new("/bin/sh")
         // The shell outlives neither us nor its use: `read` returns once our end closes.
         .args(["-c", "d=$1; shift; \"$@\" </dev/null >/dev/null 2>&1 & p=$!; read -r _; kill $p; wait $p; rm -f \"$d/s\"; rmdir \"$d\"", "sh"])
-        .arg(dir.path())
+        .arg(dir)
         .arg(&s.program)
-        .args(["rcd", "--rc-no-auth", "--rc-addr"])
-        .arg(format!("unix://{}", socket.display()))
+        .args(["rcd", "--rc-addr"])
+        .arg(format!("unix://{}", dir.join("s").display()))
         .arg("--config")
         .arg(file)
-        .args(["--contimeout", "15s", "--timeout", "60s", "--low-level-retries", "3", "--ask-password=false", "--use-json-log=false"])
+        .args(SERVE)
         .env("RCLONE_CONFIG_PASS", &s.secret)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()?;
     let leash = child.stdin.take().ok_or_else(|| Error::new(Kind::Io, "rclone could not be started"))?;
+    Ok((child, leash))
+}
+#[cfg(windows)]
+fn begin(s: &Setup, file: &Path, dir: &Path) -> Result<(Child, Leash)> {
+    let mut child = quiet(&mut Command::new(&s.program))
+        .args(["rcd", "--rc-addr"])
+        .arg(format!("unix://{}", dir.join("s").display()))
+        .arg("--config")
+        .arg(file)
+        .args(SERVE)
+        .env("RCLONE_CONFIG_PASS", &s.secret)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    match Leash::new(&child) {
+        Ok(l) => Ok((child, l)),
+        Err(e) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            Err(e.into())
+        }
+    }
+}
+fn launch() -> Result<Server> {
+    let setup = SETUP.lock().unwrap();
+    let s = setup.as_ref().ok_or_else(|| Error::new(Kind::Unsupported, "Connections to servers are not set up yet"))?;
+    let (mut own, mut temporary) = (fs::DirBuilder::new(), tempfile::Builder::new());
+    own.recursive(true);
+    temporary.prefix("bifold-");
+    // On Windows, both are below folders that belong to this person alone.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+        own.mode(0o700);
+        temporary.permissions(fs::Permissions::from_mode(0o700));
+    }
+    own.create(&s.dir).at(&s.dir)?;
+    let file = encrypted_settings(s)?;
+    let dir = temporary.tempdir()?;
+    let socket = dir.path().join("s");
+    let (child, leash) = begin(s, &file, dir.path())?;
     let server = Server { child: Mutex::new(child), leash: Mutex::new(Some(leash)), dir, known: Mutex::new(None) };
     let start = Instant::now();
-    while std::os::unix::net::UnixStream::connect(&socket).is_err() {
-        if start.elapsed() > Duration::from_secs(15) {
+    while dial(&socket).is_err() {
+        if start.elapsed() > Duration::from_secs(15) || server.child.lock().unwrap().try_wait()?.is_some() {
             return Err(Error::new(Kind::Io, "rclone did not start"));
         }
         std::thread::sleep(Duration::from_millis(15));
     }
     Ok(server)
-}
-#[cfg(not(unix))]
-fn launch() -> Result<Server> {
-    Err(Error::new(Kind::Unsupported, "Connections to servers do not work on this system yet"))
 }
 
 fn server() -> Result<Arc<Server>> {
@@ -158,27 +251,58 @@ fn server() -> Result<Arc<Server>> {
 }
 
 impl Server {
-    #[cfg(unix)]
-    fn exchange(&self, command: &str, body: &[u8]) -> std::io::Result<Vec<u8>> {
-        let mut c = std::os::unix::net::UnixStream::connect(self.dir.path().join("s"))?;
-        // HTTP/1.0 keeps the answer in one piece that ends with the connection.
-        write!(c, "POST /{command} HTTP/1.0\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n", body.len())?;
+    /// Whether it went well, and the answer.
+    fn exchange(&self, command: &str, body: &[u8]) -> std::io::Result<(bool, Vec<u8>)> {
+        let mut c = dial(&self.dir.path().join("s"))?;
+        write!(c, "POST /{command} HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n", body.len())?;
         c.write_all(body)?;
-        let mut out = Vec::new();
-        c.read_to_end(&mut out)?;
-        Ok(out)
+        answer(&mut std::io::BufReader::new(c))
     }
-    #[cfg(not(unix))]
-    fn exchange(&self, _: &str, _: &[u8]) -> std::io::Result<Vec<u8>> {
-        let _ = self.dir.path();
-        Err(std::io::ErrorKind::Unsupported.into())
+}
+/// Read one answer by the length that it states. Its end must not be told from
+/// the other side closing: Windows sometimes loses that signal on these sockets,
+/// and the wait would never end.
+fn answer(r: &mut dyn std::io::BufRead) -> std::io::Result<(bool, Vec<u8>)> {
+    use std::io::{BufRead, Read};
+    let bad = || std::io::Error::from(std::io::ErrorKind::InvalidData);
+    let line = |r: &mut dyn BufRead| -> std::io::Result<String> {
+        let mut s = String::new();
+        r.take(64 << 10).read_line(&mut s)?;
+        s.strip_suffix("\r\n").map(String::from).ok_or_else(bad)
+    };
+    let ok = line(r)?.split(' ').nth(1) == Some("200");
+    let (mut length, mut chunked) = (None, false);
+    loop {
+        let l = line(r)?.to_ascii_lowercase();
+        match l.split_once(':').map(|(k, v)| (k, v.trim())) {
+            Some(("content-length", v)) => length = Some(v.parse::<u64>().map_err(|_| bad())?),
+            Some(("transfer-encoding", v)) => chunked = v == "chunked",
+            None if l.is_empty() => break,
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    let mut piece = |r: &mut dyn BufRead, n: u64| if r.take(n).read_to_end(&mut out)? as u64 == n { Ok(()) } else { Err(bad()) };
+    if !chunked {
+        piece(r, length.ok_or_else(bad)?)?;
+        return Ok((ok, out));
+    }
+    loop {
+        let n = u64::from_str_radix(line(r)?.split(';').next().unwrap_or("").trim(), 16).map_err(|_| bad())?;
+        piece(r, n)?;
+        if !line(r)?.is_empty() {
+            return Err(bad());
+        }
+        if n == 0 {
+            return Ok((ok, out));
+        }
     }
 }
 
 /// One request to rclone. Blocks until it is answered.
 fn call(command: &str, args: Value) -> Result<Value> {
     let s = server()?;
-    let raw = s.exchange(command, args.to_string().as_bytes()).map_err(|_| {
+    let (ok, raw) = s.exchange(command, args.to_string().as_bytes()).map_err(|_| {
         // It ended by itself; the next request starts a new one.
         let mut now = SERVER.lock().unwrap();
         if now.as_ref().is_some_and(|n| Arc::ptr_eq(n, &s)) {
@@ -186,9 +310,7 @@ fn call(command: &str, args: Value) -> Result<Value> {
         }
         Error::new(Kind::Io, "The connection was interrupted. Try again.")
     })?;
-    let cut = raw.windows(4).position(|w| w == b"\r\n\r\n").ok_or_else(|| Error::new(Kind::Io, "rclone gave no answer"))?;
-    let ok = raw.starts_with(b"HTTP/1.0 200") || raw.starts_with(b"HTTP/1.1 200");
-    let v: Value = serde_json::from_slice(&raw[cut + 4..]).map_err(|e| Error::new(Kind::Io, t!("rclone's answer was not understood: {}", e)))?;
+    let v: Value = serde_json::from_slice(&raw).map_err(|e| Error::new(Kind::Io, t!("rclone's answer was not understood: {}", e)))?;
     if ok { Ok(v) } else { Err(explain(v["error"].as_str().unwrap_or("Unknown error"))) }
 }
 
@@ -229,7 +351,7 @@ fn explain(e: &str) -> Error {
         (Kind::PermissionDenied, "The server did not accept the sign-in details")
     } else if has(&["invalid_grant", "token expired", "couldn't fetch token", "empty token"]) {
         (Kind::PermissionDenied, "The sign-in has expired. Remove the connection and add it again.")
-    } else if has(&["no such host", "connection refused", "i/o timeout", "network is unreachable", "no route to host", "couldn't connect"]) {
+    } else if has(&["no such host", "connection refused", "i/o timeout", "network is unreachable", "no route to host", "couldn't connect", "actively refused it", "unreachable network", "unreachable host", "did not properly respond"]) {
         (Kind::Io, "The server cannot be reached")
     } else if has(&["permission denied", "accessdenied", "403 "]) {
         (Kind::PermissionDenied, "Permission denied by the server")
@@ -237,7 +359,7 @@ fn explain(e: &str) -> Error {
         (Kind::NotFound, "The item no longer exists")
     } else if has(&["context canceled"]) {
         return Error::cancelled();
-    } else if has(&["no space left", "quota", "insufficient storage"]) {
+    } else if has(&["no space left", "not enough space on the disk", "quota", "insufficient storage"]) {
         (Kind::NoSpace, "There is not enough free space")
     } else {
         return Error::new(Kind::Io, t!("The server reported: {}", e));
@@ -285,10 +407,10 @@ fn forget() {
 impl Spot {
     fn new(p: &Path) -> Result<Self> {
         let s = p.to_str().and_then(|s| s.strip_prefix(SCHEME)).ok_or_else(|| Error::invalid("Not a place on a server").at(p))?;
-        let mut parts = s.split('/').filter(|p| !p.is_empty());
-        let name = parts.next().ok_or_else(|| Error::new(Kind::Unsupported, "Open a connection first").at(p))?.to_string();
-        let rel: Vec<&str> = parts.collect();
-        if rel.iter().any(|p| matches!(*p, "." | "..")) {
+        let mut parts = s.split(is_separator).filter(|p| !p.is_empty()).map(to_there);
+        let name = parts.next().ok_or_else(|| Error::new(Kind::Unsupported, "Open a connection first").at(p))?;
+        let rel: Vec<String> = parts.collect();
+        if rel.iter().any(|p| matches!(p.as_str(), "." | "..")) {
             return Err(Error::invalid("This is not a valid path").at(p));
         }
         let (kind, base) = known(&name).at(p)?;
@@ -316,7 +438,7 @@ impl Spot {
         Self { rel, ..self.clone() }
     }
     fn path(&self) -> PathBuf {
-        PathBuf::from(format!("{SCHEME}{}{}{}", self.name, if self.rel.is_empty() { "" } else { "/" }, self.rel))
+        PathBuf::from(format!("{SCHEME}{}{}{}", self.name, if self.rel.is_empty() { "" } else { "/" }, all_here(&self.rel)))
     }
     fn args(&self) -> Value {
         json!({ "fs": self.fs(), "remote": self.rel })
@@ -389,7 +511,7 @@ pub fn list(p: &Path) -> Result<Vec<Entry>> {
     Ok(items
         .into_iter()
         .filter_map(|i| {
-            let name = i.rel.rsplit('/').next().filter(|n| !n.is_empty())?.to_string();
+            let name = i.rel.rsplit('/').next().filter(|n| !n.is_empty()).map(to_here)?;
             let mut flags = if i.dir { DIR } else { 0 };
             if !i.dir && i.size >= 0 {
                 flags |= SIZE_KNOWN;
@@ -409,7 +531,7 @@ fn walk(ctl: &JobCtl, s: &Spot) -> Result<(Vec<Item>, Vec<PathBuf>)> {
             i.rel = i.rel.strip_prefix(&s.rel).and_then(|r| r.strip_prefix('/')).unwrap_or(&i.rel).to_string();
         }
         // These names become paths on this computer, so none may lead elsewhere.
-        if !Path::new(&i.rel).components().all(|c| matches!(c, Component::Normal(_))) || i.rel.is_empty() {
+        if i.rel.split('/').any(|n| matches!(n, "" | "." | "..")) {
             return Err(Error::new(Kind::Unsafe, "The server sent an invalid file name").at(s.path()));
         }
         Ok(i)
@@ -484,12 +606,16 @@ pub fn rename(p: &Path, name: &str) -> Result<PathBuf> {
     if from.rel != to.rel {
         relocate(&JobCtl::silent(), &from, &to)?;
     }
-    Ok(target)
+    Ok(to.path())
 }
 /// Move within one connection, without the data passing through this computer
 /// where the server can do that. `to` must not exist.
 fn relocate(ctl: &JobCtl, from: &Spot, to: &Spot) -> Result<()> {
     let i = from.own()?;
+    // For whole folders, rclone on Windows takes this for a way through folders.
+    if cfg!(windows) && i.dir && (from.rel.contains('\\') || to.rel.contains('\\')) {
+        return Err(unusable().at(from.path()));
+    }
     if to.stat()?.is_some() {
         return Err(Error::new(Kind::AlreadyExists, "An item with this name already exists").at(to.path()));
     }
@@ -507,8 +633,9 @@ fn relocate(ctl: &JobCtl, from: &Spot, to: &Spot) -> Result<()> {
     Ok(())
 }
 pub fn make_dir(parent: &Path, name: &str) -> Result<PathBuf> {
-    name.split('/').try_for_each(ops::validate_name)?;
-    let p = parent.join(name);
+    let parts: Vec<_> = name.split(is_separator).collect();
+    parts.iter().try_for_each(|n| ops::validate_name(n))?;
+    let p = join(parent, &parts.join("/"));
     let s = Spot::new(&p)?;
     if s.stat()?.is_some() {
         return Err(Error::new(Kind::AlreadyExists, "An item with this name already exists").at(&p));
@@ -518,7 +645,7 @@ pub fn make_dir(parent: &Path, name: &str) -> Result<PathBuf> {
 }
 pub fn make_file(parent: &Path, name: &str) -> Result<PathBuf> {
     ops::validate_name(name)?;
-    let p = parent.join(name);
+    let p = join(parent, name);
     let s = Spot::new(&p)?;
     if s.stat()?.is_some() {
         return Err(Error::new(Kind::AlreadyExists, "An item with this name already exists").at(&p));
@@ -541,7 +668,12 @@ impl Side {
     }
     fn at(&self, rel: &str) -> Self {
         match self {
-            Self::Here(p) => Self::Here(if rel.is_empty() { p.clone() } else { p.join(rel) }),
+            Self::Here(p) if rel.is_empty() => Self::Here(p.clone()),
+            Self::Here(p) => {
+                let mut p = p.clone();
+                p.extend(rel.split('/').map(to_here));
+                Self::Here(p)
+            }
             Self::There(s) => Self::There(s.at(rel)),
         }
     }
@@ -555,6 +687,9 @@ impl Side {
         match self {
             Self::Here(p) => {
                 let s = p.to_str().ok_or_else(|| Error::invalid("This name cannot be sent to a server").at(p))?;
+                #[cfg(windows)]
+                return split_drive(p).filter(|_| !s.contains('\0')).ok_or_else(|| Error::invalid("An absolute path is required").at(p));
+                #[cfg(unix)]
                 Ok(("/".into(), s.trim_start_matches('/').into()))
             }
             Self::There(s) => Ok((s.fs(), s.rel.clone())),
@@ -596,7 +731,7 @@ impl Side {
                     if m.is_dir() {
                         for e in fs::read_dir(&p).at(&p)? {
                             let e = e.at(&p)?;
-                            let Some(n) = e.file_name().to_str().map(String::from) else {
+                            let Some(n) = e.file_name().to_str().map(to_there).filter(|n| *to_here(n) == *e.file_name()) else {
                                 report.errors.push(Error::invalid("This name cannot be sent to a server").at(e.path()));
                                 continue;
                             };
@@ -610,6 +745,25 @@ impl Side {
         }
         Ok(out)
     }
+}
+
+/// How rclone names a place on this computer: the drive or shared folder, and
+/// what is below it. The names are ours already, so rclone must not adapt them.
+#[cfg(windows)]
+fn split_drive(p: &Path) -> Option<(String, String)> {
+    use std::path::{Component, Prefix};
+    let mut c = p.components();
+    let Some(Component::Prefix(x)) = c.next() else { return None };
+    let root = match x.kind() {
+        Prefix::Disk(d) | Prefix::VerbatimDisk(d) => format!("{}:/", d as char),
+        Prefix::UNC(s, d) | Prefix::VerbatimUNC(s, d) => format!("//{}/{}/", s.to_str()?, d.to_str()?),
+        _ => return None,
+    };
+    if c.next() != Some(Component::RootDir) {
+        return None;
+    }
+    let rest = c.map(|c| if let Component::Normal(n) = c { n.to_str() } else { None }).collect::<Option<Vec<_>>>()?;
+    Some((format!(":local,encoding=Raw:{root}"), rest.join("/")))
 }
 
 struct Task {
@@ -721,7 +875,7 @@ fn prepare(ctl: &JobCtl, src: &Path, dst: &Path, opts: &mut Options, moving: boo
                     // A link at the destination counts as something that is in the way.
                     exists.extend(to.tree(ctl, &mut ignored)?.into_iter().map(|i| (i.rel.clone(), i)));
                     for e in ignored.errors {
-                        if let Some(rel) = e.path.as_deref().and_then(|p| Path::new(p).strip_prefix(dst).ok()?.to_str().map(String::from)) {
+                        if let Some(rel) = e.path.as_deref().and_then(|p| Some(Path::new(p).strip_prefix(dst).ok()?.to_str()?.split(is_separator).map(to_there).collect::<Vec<_>>().join("/"))) {
                             exists.insert(rel.clone(), Item { rel, dir: false, size: 0, mtime: 0 });
                         }
                     }
@@ -752,6 +906,14 @@ fn prepare(ctl: &JobCtl, src: &Path, dst: &Path, opts: &mut Options, moving: boo
             report.errors.push(Error::new(Kind::Unsupported, "Online documents can be copied, but not moved").at(from.at(&i.rel).path()));
             continue;
         }
+        // Such as "aux", which no program expects as a file on Windows
+        if cfg!(windows)
+            && let Side::Here(p) = to.at(&rel)
+            && !p.file_name().and_then(|n| n.to_str()).is_some_and(ops::windows_safe)
+        {
+            report.errors.push(unusable().at(from.at(&i.rel).path()));
+            continue;
+        }
         let mut replace = false;
         if let Some(old) = exists.get(&rel).filter(|o| !(o.dir && i.dir)) {
             match decide(ctl, opts, &from.at(&i.rel).path(), i, &to.at(&rel).path(), old)? {
@@ -762,13 +924,18 @@ fn prepare(ctl: &JobCtl, src: &Path, dst: &Path, opts: &mut Options, moving: boo
                 Choice::Replace => replace = true,
                 Choice::KeepBoth if rel.is_empty() => {
                     // The whole item gets a new name, next to the one that is there.
-                    let to = free_name(dst, i.dir, |p| Ok(Side::new(p)?.stat()?.is_some()))?;
+                    let name = dst.file_name().unwrap_or_default().to_string_lossy();
+                    let to = dst.with_file_name(free_name(&name, i.dir, |n| Ok(Side::new(&dst.with_file_name(n))?.stat()?.is_some()))?);
                     let mut quiet = opts.clone();
                     return prepare(ctl, src, &to, &mut quiet, moving, plan, report);
                 }
                 Choice::KeepBoth => {
-                    let used = |p: &Path| p.to_str().is_some_and(|p| exists.contains_key(p) || taken.contains(p));
-                    rel = free_name(Path::new(&rel), i.dir, |p| Ok(used(p)))?.to_string_lossy().into_owned();
+                    let (parent, name) = rel.rsplit_once('/').map_or((String::new(), rel.as_str()), |(p, n)| (format!("{p}/"), n));
+                    let free = free_name(name, i.dir, |n| {
+                        let n = format!("{parent}{n}");
+                        Ok(exists.contains_key(&n) || taken.contains(&n))
+                    })?;
+                    rel = format!("{parent}{free}");
                 }
             }
         }
@@ -792,12 +959,11 @@ fn prepare(ctl: &JobCtl, src: &Path, dst: &Path, opts: &mut Options, moving: boo
     Ok(())
 }
 /// `a.txt` → `a copy.txt`, `a copy 2.txt`, … until one is free.
-fn free_name(p: &Path, dir: bool, mut taken: impl FnMut(&Path) -> Result<bool>) -> Result<PathBuf> {
-    let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
-    let (stem, ext) = if dir { (name.as_str(), "") } else { ops::split_ext(&name) };
+fn free_name(name: &str, dir: bool, mut taken: impl FnMut(&str) -> Result<bool>) -> Result<String> {
+    let (stem, ext) = if dir { (name, "") } else { ops::split_ext(name) };
     let mut n = 1;
     loop {
-        let try_this = p.with_file_name(if n == 1 { format!("{stem}{}{ext}", t!(" copy")) } else { format!("{stem}{} {n}{ext}", t!(" copy")) });
+        let try_this = if n == 1 { format!("{stem}{}{ext}", t!(" copy")) } else { format!("{stem}{} {n}{ext}", t!(" copy")) };
         if !taken(&try_this)? {
             return Ok(try_this);
         }
@@ -903,12 +1069,14 @@ fn one(t: &Task, moving: bool, group: &str) -> Result<()> {
         Side::Here(to) => {
             let mut part = TempGuard::new(ops::temp_sibling(to));
             copy_file(&t.from, &Side::Here(part.path().into()), group)?;
-            let f = fs::File::open(part.path()).at(to)?;
-            if t.item.size >= 0 && f.metadata().at(to)?.len() != t.item.size as u64 {
+            if t.item.size >= 0 && fs::metadata(part.path()).at(to)?.len() != t.item.size as u64 {
                 return Err(changed());
             }
             platform::mark_downloaded(part.path());
-            platform::sync_file(&f, moving).at(to)?;
+            #[cfg(unix)]
+            platform::sync_file(&fs::File::open(part.path()).at(to)?, moving).at(to)?;
+            #[cfg(windows)]
+            platform::sync_path(part.path()).at(to)?;
             part.persist(to, t.replace).at(to)?;
         }
         Side::There(to) => {
@@ -1038,18 +1206,43 @@ pub fn host_key(host: &str, port: u16) -> Result<HostKey> {
     if host.is_empty() || host.starts_with('-') || host.chars().any(|c| c.is_whitespace() || c.is_control() || ",/".contains(c)) {
         return Err(Error::invalid("The server address is not valid"));
     }
-    let out = Command::new("ssh-keyscan").args(["-T", "10", "-t", "ed25519,ecdsa,rsa", "-p", &port.to_string(), host]).stdin(Stdio::null()).stderr(Stdio::null()).output()?;
+    #[cfg(unix)]
+    let program = PathBuf::from("ssh-keyscan");
+    #[cfg(windows)]
+    let program = windows::system(r"OpenSSH\ssh-keyscan.exe");
+    #[cfg(windows)]
+    if !program.is_file() {
+        return Err(Error::new(Kind::NotFound, "Windows needs its OpenSSH client for this. Add it in Settings › System › Optional features"));
+    }
+    let out = quiet(&mut Command::new(program)).args(["-T", "10", "-t", "ed25519,ecdsa,rsa", "-p", &port.to_string(), host]).stdin(Stdio::null()).stderr(Stdio::null()).output()?;
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
     let keys: Vec<Vec<&str>> = text.lines().filter(|l| !l.starts_with('#')).map(|l| l.split_whitespace().collect()).filter(|p: &Vec<_>| p.len() == 3).collect();
     let k = ["ssh-ed25519", "ecdsa-", "ssh-rsa"].iter().find_map(|a| keys.iter().find(|k| k[1].starts_with(a))).ok_or_else(|| Error::new(Kind::Io, "The server cannot be reached"))?;
-    let mut c = Command::new("ssh-keygen").args(["-lf", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
-    if let Some(mut i) = c.stdin.take() {
-        writeln!(i, "{} {}", k[1], k[2])?;
-    }
-    let shown = String::from_utf8_lossy(&c.wait_with_output()?.stdout).into_owned();
-    let fingerprint = shown.split_whitespace().find(|w| w.starts_with("SHA256:")).ok_or_else(|| Error::new(Kind::Io, "The server's key was not understood"))?.to_string();
+    let fingerprint = fingerprint(k[2]).ok_or_else(|| Error::new(Kind::Io, "The server's key was not understood"))?;
     let algorithms = if k[1] == "ssh-rsa" { "rsa-sha2-512 rsa-sha2-256 ssh-rsa" } else { k[1] };
     Ok(HostKey { key: format!("{} {}", k[1], k[2]), algorithms: algorithms.into(), fingerprint })
+}
+
+/// The SHA-256 of a key in Base64, both ways as OpenSSH writes them.
+fn fingerprint(key: &str) -> Option<String> {
+    use sha2::Digest;
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let (mut bytes, mut now, mut n) = (vec![], 0u32, 0);
+    for c in key.trim_end_matches('=').bytes() {
+        now = now << 6 | LETTERS.iter().position(|l| *l == c)? as u32;
+        n += 6;
+        if n >= 8 {
+            n -= 8;
+            bytes.push((now >> n) as u8);
+        }
+    }
+    let hash = sha2::Sha256::digest(&bytes);
+    let mut out = String::from("SHA256:");
+    for c in hash.chunks(3) {
+        let v = (0..3).fold(0u32, |v, i| v << 8 | *c.get(i).unwrap_or(&0) as u32);
+        (0..=c.len()).for_each(|i| out.push(LETTERS[(v >> (18 - 6 * i) & 63) as usize] as char));
+    }
+    (!bytes.is_empty()).then_some(out)
 }
 
 /// A person's own access to Google, from the file that Google gives for it.
@@ -1076,5 +1269,49 @@ pub fn google_client(path: &Path) -> Result<GoogleClient> {
     match (part("client_id"), part("client_secret")) {
         (Some(client_id), Some(client_secret)) if client_id.ends_with(".apps.googleusercontent.com") => Ok(GoogleClient { client_id, client_secret }),
         _ => Err(wrong()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn answers_end_where_they_say() {
+        let read = |s: &str| answer(&mut s.as_bytes()).map(|(ok, b)| (ok, String::from_utf8(b).unwrap())).ok();
+        // What follows is not waited for.
+        assert_eq!(read("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}more"), Some((true, "{}".into())));
+        assert_eq!(read("HTTP/1.1 500 No\r\ntransfer-encoding: Chunked\r\n\r\n3\r\n{\"a\r\n1;x=y\r\n\"\r\n0\r\n\r\n"), Some((false, "{\"a\"".into())));
+        for cut in ["", "HTTP/1.1 200 OK\r\n", "HTTP/1.1 200 OK\r\n\r\n{}", "HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\n{}", "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n"] {
+            assert_eq!(read(cut), None, "{cut}");
+        }
+    }
+    #[test]
+    fn names_that_windows_cannot_have_come_back_as_they_were() {
+        for n in ["a", "a:b", r"..\..\x", "what?", "end.", "end .. ", "...", "a\u{1}b", "tab\t", "CON", "第１章：はじめ.txt", ".hidden", "a b.c", "<>\"|*"] {
+            let s = shifted(n);
+            assert!(s == "CON" || ops::windows_safe(&s), "{n}");
+            assert!(!s.contains(['\\', ':']));
+            assert_eq!(unshifted(&s), n);
+        }
+        assert_eq!(shifted("a b.txt"), "a b.txt");
+        // These two would lead out of a folder, so the caller must see what they are.
+        assert_eq!(unshifted("\u{f02e}\u{f02e}"), "..");
+        assert_eq!(unshifted("a\u{f020}b"), "a\u{f020}b");
+    }
+    #[test]
+    fn fingerprints_are_those_of_openssh() {
+        let k = "AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
+        assert_eq!(fingerprint(k).unwrap(), "SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU");
+        assert!(fingerprint("").is_none() && fingerprint("no key!").is_none());
+    }
+    #[cfg(windows)]
+    #[test]
+    fn places_on_drives_and_shared_folders() {
+        let s = |p: &str| split_drive(Path::new(p)).map(|(a, b)| format!("{a} {b}"));
+        assert_eq!(s(r"C:\a\b c").unwrap(), ":local,encoding=Raw:C:/ a/b c");
+        assert_eq!(s(r"\\?\C:\a").unwrap(), ":local,encoding=Raw:C:/ a");
+        assert_eq!(s(r"\\server\share\a\b").unwrap(), ":local,encoding=Raw://server/share/ a/b");
+        assert!(s("C:a").is_none() && s(r"\a").is_none() && s("a").is_none());
     }
 }

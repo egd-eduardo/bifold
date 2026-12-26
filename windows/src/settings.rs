@@ -57,6 +57,8 @@ pub struct Settings {
     pub workspace: String,
     /// What was open before a workspace took its place.
     pub before_workspace: Option<Workspace>,
+    /// Names of the connections; their details are encrypted elsewhere.
+    pub servers: Vec<String>,
     /// The person's own commands.
     pub addons: Vec<Addon>,
     pub shortcuts: HashMap<String, Vec<String>>,
@@ -78,7 +80,7 @@ impl Default for Settings {
         Settings {
             left: PanelState::default(), right: PanelState::default(), split: 0.5, window: None, maximised: false,
             show_hidden: false, show_toolbar: true, show_centre: true, show_preview: false, preview_width: 320, toolbar: own(command::TOOLBAR), centre: own(command::CENTRE), lock_bars: true,
-            favourites: vec![], workspaces: vec![], workspace: String::new(), before_workspace: None, addons: vec![], shortcuts: HashMap::new(), language: String::new(), editor: "notepad.exe".into(), viewer: String::new(),
+            favourites: vec![], workspaces: vec![], workspace: String::new(), before_workspace: None, servers: vec![], addons: vec![], shortcuts: HashMap::new(), language: String::new(), editor: "notepad.exe".into(), viewer: String::new(),
             verify: false, confirm_trash: true, keep_replaced: true, revision: 0, columns: [260, 90, 130],
         }
     }
@@ -114,7 +116,11 @@ pub fn load() {
         if s.revision < 2 && !s.toolbar.iter().any(|b| b == "togglePreview") && let Some(i) = s.toolbar.iter().position(|b| b == "toggleHidden") {
             s.toolbar.insert(i, "togglePreview".into());
         }
-        s.revision = 2;
+        // And the one for servers
+        if s.revision < 3 && !s.toolbar.iter().any(|b| b == "connect") && let Some(i) = s.toolbar.iter().position(|b| b == "home") {
+            s.toolbar.insert(i + 1, "connect".into());
+        }
+        s.revision = 3;
     });
     let own = std::env::var("BIFOLD_LANGUAGE").unwrap_or_else(|_| with(|s| s.language.clone()));
     if own.is_empty() { i18n::choose(system_languages()) } else { i18n::choose([own]) }

@@ -6,7 +6,7 @@ use crate::command::{ALL, Command, Key};
 use crate::form::{Form, SCRIPT, UNEXPECTED};
 use crate::panel::{Panel, folder};
 use crate::win::*;
-use crate::{jobs, settings, tools, viewer};
+use crate::{jobs, secret, servers, settings, tools, viewer};
 use bifold_core::listing::Location;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -680,9 +680,161 @@ impl Test {
         a.run(Command::Shortcuts);
         self.check("the list of keys", last().is_some_and(|x| x.rows().len() == ALL.len()));
         tools::close_all();
+        let bad = ["http://example.com/dav", "http://localhost.example.com", "http://localhost@example.com/", "ftp://x"].iter().all(|u| servers::readable(u));
+        let good = ["https://example.com", "http://localhost:8080/x", "http://127.0.0.1", "http://[::1]:80/"].iter().all(|u| !servers::readable(u));
+        self.check("an unprotected password is noticed", bad && good);
+        self.google();
+        let name = format!("Bifold self-test {}", std::process::id());
+        let k = [secret::key_named(&name), secret::key_named(&name)].map(|k| k.unwrap_or_default());
+        self.check("the Credential Manager keeps one key", k[0].len() == 64 && k[0] == k[1] && secret::forget(&name) && !secret::forget(&name));
         a.save();
         settings::load();
         self.check("settings are kept", settings::with(|s| s.left.tabs[0].path == l && s.right.tabs[0].path == r));
+        let old = settings::with(|s| s.toolbar.clone());
+        settings::update(|s| {
+            s.toolbar.retain(|b| b != "connect");
+            s.revision = 2;
+        });
+        settings::load();
+        self.check("older toolbars get the button for servers", settings::with(|s| s.toolbar == old));
+    }
+    /// The file that Google gives for a client ID
+    fn google(&mut self) {
+        let g = self.l.with_file_name("client_secret_test.json");
+        let none_left = || SCRIPT.with_borrow(|s| s.as_ref().is_some_and(|s| s.is_empty()));
+        write(&g, r#"{"installed":{"client_id":"12-test.apps.googleusercontent.com","client_secret":"only a test"}}"#);
+        next(|f| f.press(1));
+        servers::load_google(g.clone());
+        settle();
+        self.check("a damaged file from Google is refused", none_left());
+        write(&g, r#"{"installed":{"client_id":"12-test.apps.googleusercontent.com","client_secret":"only-a-test"}}"#);
+        let seen: Rc<std::cell::RefCell<Vec<String>>> = Rc::default();
+        let look = |n: usize| {
+            let s = seen.clone();
+            move |f: &Form| {
+                s.borrow_mut().extend([f.value(1), f.value(2)]);
+                if n == 0 {
+                    f.set(2, "");
+                }
+                f.press(n);
+            }
+        };
+        self.next_shot("google", look(2));
+        self.next_shot("google-steps", |f| f.press(1));
+        next(look(0));
+        next(|f| f.press(1));
+        servers::load_google(g);
+        settle();
+        let both = ["12-test.apps.googleusercontent.com", "only-a-test"].map(String::from);
+        self.check("Google's file fills in the form, and the steps keep it", *seen.borrow() == [both.clone(), both].concat());
+        self.check("half of the details is not enough", none_left());
+    }
+}
+
+/// Connecting through the real dialogs, to a server that runs only for this.
+/// `BIFOLD_RCLONE` names the program; without it this part is left out.
+impl Test {
+    fn servers(&mut self, a: &Rc<App>) {
+        use std::os::windows::process::CommandExt;
+        let Some(tool) = std::env::var_os("BIFOLD_RCLONE").map(PathBuf::from) else { return };
+        let (l, r) = (self.l.clone(), self.r.clone());
+        let [p, q] = &a.panels;
+        p.go(folder(&l), None);
+        q.go(folder(&r), None);
+        self.check("the test folders are open", shows(p, &l) && shows(q, &r));
+        if std::env::var_os("BIFOLD_TEST_DOWNLOAD").is_some() {
+            self.next_shot("download", |f| f.press(0));
+        } else {
+            let own = servers::own();
+            fs::create_dir_all(own.parent().expect("a folder")).expect("test folder");
+            fs::copy(&tool, own).expect("the program");
+        }
+        let root = l.with_file_name("served");
+        write(root.join("Remote\\far.txt"), "from afar");
+        // Its server shows a wide question mark as a real one.
+        write(root.join("Remote\\why？.txt"), "because");
+        let port = std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).expect("a port").port();
+        let mut server = std::process::Command::new(&tool)
+            .args(["serve", "sftp", "--user", "test", "--pass", "only a test", "--config", "NUL", "--addr", &format!("127.0.0.1:{port}")]).arg(&root)
+            .env("LOCALAPPDATA", l.with_file_name("cache")).creation_flags(0x0800_0000)
+            .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().expect("a server");
+        let up = (0..200).any(|_| {
+            std::thread::sleep(Duration::from_millis(50));
+            std::net::TcpStream::connect(("127.0.0.1", port)).is_ok()
+        });
+        let long = |f: &dyn Fn() -> bool| (0..12).any(|_| wait(f));
+        a.activate(0);
+        self.next_shot("connect", |f| f.press(0));
+        self.next_shot("sftp", move |f| {
+            for (i, v) in ["Test", "127.0.0.1", &port.to_string(), "test", "only a test"].iter().enumerate() {
+                f.set(i, v);
+            }
+            f.press(0);
+        });
+        self.next_shot("hostkey", |f| f.press(0));
+        key("ctrl+shift+k");
+        self.check("a server is connected", up && long(&|| p.at().path == Path::new("remote://Test") && !p.loading.get()));
+        cursor_on(p, "Remote");
+        key("return");
+        self.check("its folders open", p.at().path == Path::new("remote://Test/Remote") && long(&|| p.listing.borrow().as_ref().is_some_and(|l| l.find("far.txt").is_some())));
+        cursor_on(p, "far.txt");
+        self.shot("server", a.window.get());
+        next(|f| f.press(0));
+        key("f5");
+        self.check("F5 downloads", long(&|| read(r.join("far.txt")) == "from afar"));
+        // As WSL writes it, because Windows cannot have the question mark
+        cursor_on(p, "why\u{f03f}.txt");
+        next(|f| f.press(0));
+        key("f5");
+        self.check("also names that Windows cannot have", long(&|| read(r.join("why\u{f03f}.txt")) == "because"));
+        cursor_on(q, "only-right.txt");
+        a.activate(1);
+        next(|f| f.press(0));
+        key("f5");
+        self.check("F5 uploads", long(&|| read(root.join("Remote\\only-right.txt")) == "r"));
+        a.activate(0);
+        next(|f| {
+            f.set(0, "New\\Inside");
+            f.press(0);
+        });
+        key("f7");
+        self.check("F7 creates folders there", long(&|| root.join("Remote\\New\\Inside").is_dir() && p.row().is_some_and(|r| r.name == "New")));
+        next(|f| {
+            f.set(0, "Newer");
+            f.press(0);
+        });
+        key("f2");
+        self.check("F2 renames there", long(&|| root.join("Remote\\Newer\\Inside").is_dir() && p.row().is_some_and(|r| r.name == "Newer")));
+        self.next_shot("delete-there", |f| f.press(1));
+        key("f8");
+        self.check("deleting asks first", root.join("Remote\\Newer").exists());
+        next(|f| f.press(0));
+        key("f8");
+        self.check("and then deletes", long(&|| !root.join("Remote\\Newer").exists()) && root.join("Remote\\far.txt").exists());
+        cursor_on(p, "far.txt");
+        key("f3");
+        self.check("F3 fetches and shows a file", long(&|| viewer::content(viewer::LAST.get()).contains("from afar")));
+        send(viewer::LAST.get(), WM_CLOSE, 0, 0);
+        next(|f| f.press(0));
+        a.run(Command::Checksums);
+        self.check("other commands say that they need the files here", wait(|| SCRIPT.with_borrow(|s| s.as_ref().is_some_and(|s| s.is_empty()))));
+        key("backspace");
+        self.check("Backspace goes up, onto that folder", long(&|| p.at().path == Path::new("remote://Test") && !p.loading.get() && p.row().is_some_and(|r| r.name == "Remote")));
+        p.typed("remote://Test\\Remote\\");
+        self.check("a typed place on a server opens", long(&|| p.at().path == Path::new("remote://Test/Remote") && !p.loading.get()));
+        let conf = fs::read(servers::own().parent().and_then(Path::parent).expect("a folder").join("connections.conf")).unwrap_or_default();
+        let conf = String::from_utf8_lossy(&conf);
+        self.check("the sign-in details are encrypted", conf.contains("RCLONE_ENCRYPT_V") && !conf.contains("127.0.0.1"));
+        let menu = in_menu(&[VK_ESCAPE], self.shots.as_ref().map(|d| d.join("places.png")));
+        p.show_places();
+        self.check("the places list the server", menu.join().is_ok_and(|x| x));
+        self.next_shot("remove", |f| f.press(0));
+        a.run(Command::Disconnect);
+        self.check("a server is removed", long(&|| settings::with(|s| s.servers.is_empty()) && !p.at().path.starts_with("remote://Test")));
+        settle();
+        let _ = server.kill();
+        let _ = server.wait();
+        bifold_core::remote::stop();
     }
 }
 
@@ -699,6 +851,8 @@ pub fn run(shots: Option<PathBuf>) -> i32 {
     write(r.join("only-right.txt"), "r");
     // SAFETY: nothing else runs yet.
     unsafe { std::env::set_var("BIFOLD_SETTINGS", base.join("settings.json")) };
+    // The Credential Manager is tried under another name.
+    unsafe { std::env::set_var("BIFOLD_TEST_SECRET", "a secret for this test only") };
     // English, unless the caller wants to see another language.
     if std::env::var_os("BIFOLD_LANGUAGE").is_none() {
         unsafe { std::env::set_var("BIFOLD_LANGUAGE", "en") };
@@ -722,10 +876,14 @@ pub fn run(shots: Option<PathBuf>) -> i32 {
     let mut t = Test { start: Instant::now(), passed: 0, log: String::new(), shots: shots.clone(), l, r };
     app::start();
     let a = app();
-    unsafe { SetForegroundWindow(a.window.get()) };
+    // Above other programs, which may lie where the test clicks. Its dialogs follow it.
+    unsafe {
+        SetWindowPos(a.window.get(), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+        SetForegroundWindow(a.window.get());
+    }
     settle();
     a.activate(0);
-    let parts: [(&str, fn(&mut Test, &Rc<App>)); 8] = [("panels", Test::panels), ("tabs", Test::tabs), ("bars", Test::bars), ("files", Test::files), ("archives", Test::archives), ("tools", Test::tools), ("addons", Test::addons), ("pane", Test::pane)];
+    let parts: [(&str, fn(&mut Test, &Rc<App>)); 9] = [("panels", Test::panels), ("tabs", Test::tabs), ("bars", Test::bars), ("files", Test::files), ("archives", Test::archives), ("tools", Test::tools), ("addons", Test::addons), ("pane", Test::pane), ("servers", Test::servers)];
     for (name, f) in parts {
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut t, &a))).is_err() {
             t.check(&format!("{name}: the program failed"), false);

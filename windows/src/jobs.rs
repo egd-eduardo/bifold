@@ -74,6 +74,14 @@ pub struct Show {
     pub items: Option<Rc<dyn Fn(serde_json::Value)>>,
     pub progress: Option<Rc<dyn Fn(&Progress)>>,
 }
+impl Show {
+    pub fn over(owner: HWND) -> Show {
+        Show { owner: HWND2(owner), ..Show::default() }
+    }
+    pub fn quietly(owner: HWND) -> Show {
+        Show { quiet: true, ..Show::over(owner) }
+    }
+}
 #[derive(Clone, Copy)]
 pub struct HWND2(pub HWND);
 impl Default for HWND2 {

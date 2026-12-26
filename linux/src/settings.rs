@@ -116,7 +116,11 @@ pub fn load() {
         if s.revision < 2 && !s.toolbar.iter().any(|b| b == "togglePreview") && let Some(i) = s.toolbar.iter().position(|b| b == "toggleHidden") {
             s.toolbar.insert(i, "togglePreview".into());
         }
-        s.revision = 2;
+        // And the one for servers
+        if s.revision < 3 && !s.toolbar.iter().any(|b| b == "connect") && let Some(i) = s.toolbar.iter().position(|b| b == "home") {
+            s.toolbar.insert(i + 1, "connect".into());
+        }
+        s.revision = 3;
     });
     let own = std::env::var("BIFOLD_LANGUAGE").unwrap_or_else(|_| with(|s| s.language.clone()));
     if own.is_empty() { i18n::choose(system_languages()) } else { i18n::choose([own]) }

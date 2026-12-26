@@ -724,7 +724,7 @@ fn pairs_into(sources: &[PathBuf], dest_dir: &Path) -> Result<Vec<(PathBuf, Path
     if !is_remote(dest_dir) && !fs::metadata(dest_dir).at(dest_dir)?.is_dir() {
         return Err(Error::invalid("The destination is not a folder").at(dest_dir));
     }
-    sources.iter().map(|s| Ok((s.clone(), dest_dir.join(file_name(s)?)))).collect()
+    sources.iter().map(|s| Ok((s.clone(), if is_remote(dest_dir) { remote::join(dest_dir, &file_name(s)?.to_string_lossy()) } else { dest_dir.join(file_name(s)?) }))).collect()
 }
 
 pub fn copy(ctl: &JobCtl, sources: &[PathBuf], dest_dir: &Path, opts: &Options) -> Result<Report> {

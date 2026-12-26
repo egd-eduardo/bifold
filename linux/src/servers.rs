@@ -338,6 +338,10 @@ fn go(s: &'static Service, name: String, p: Map<String, Value>, start: String, n
         }
     });
 }
+/// Whether a place is on this server.
+fn on(p: &Path, name: &str) -> bool {
+    p.to_str().and_then(|p| p.strip_prefix(remote::SCHEME)).and_then(|p| p.split('/').next()) == Some(name)
+}
 /// Go › Remove Server.
 pub fn remove() {
     let all = settings::with(|s| s.servers.clone());
@@ -352,7 +356,7 @@ pub fn remove() {
         Ok(()) => {
             settings::update(|s| s.servers.retain(|x| *x != name));
             for p in &app().panels {
-                if p.at().path.starts_with(format!("remote://{name}")) {
+                if on(&p.at().path, &name) {
                     p.go(folder(home()), None);
                 }
             }

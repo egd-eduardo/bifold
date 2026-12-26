@@ -43,9 +43,9 @@ Also seen: FerrumFS, Guth, Gall, Bosum, ZManager, VeloFiler and RCommander. All 
 | Archives: ZIP, 7z, TAR; reading others | Tested | Tested | Tested |
 | Find, duplicates, compare, synchronise, batch rename, checksums | Tested | Tested | Tested |
 | Seven languages | Tested, not reviewed by native speakers | Same | Same |
-| SFTP, FTP, WebDAV, S3 | Tested against local servers | **Missing** | Tested against local servers |
-| Google Drive | Signed in once, with an own client ID | **Missing** | **Never signed in** |
-| OneDrive, Dropbox | **Never signed in** | **Missing** | **Never signed in** |
+| SFTP, FTP, WebDAV, S3 | Tested against local servers | Tested against local servers | Tested against local servers |
+| Google Drive | Signed in once, with an own client ID | **Never signed in** | **Never signed in** |
+| OneDrive, Dropbox | **Never signed in** | **Never signed in** | **Never signed in** |
 | Dark mode | Tested | **Missing** | Works |
 | Picture of what fills the disk | Tested | List only | List only |
 | Preview of pictures and documents | Quick Look and a preview pane, tested | Pictures and text in a preview pane, tested | Pictures and text in a preview pane, tested |
@@ -58,7 +58,7 @@ Also seen: FerrumFS, Guth, Gall, Bosum, ZManager, VeloFiler and RCommander. All 
 | Misleading names, content check (**new**) | Tested | Tested | Tested |
 | Continue an interrupted copy (**new**) | Tested | Tested | Tested |
 
-Results on 26 December 2026: macOS 294 checks, Windows 133 on ARM and 133 for x64 under emulation, Linux 143 on X11 and 143 on Wayland, and 137 for Intel/AMD under emulation without the server checks, all passed. The interruption is staged by the tests; nobody has pulled the plug in the middle of a copy.
+Results for 0.6.0 on 26 December 2026: Windows 166 checks on ARM and 166 for x64 under emulation, Linux 146 on X11 and 146 on Wayland, and 140 for Intel/AMD under emulation without the server checks, all passed. macOS 291 of 294: the other three, about Quick Look, need Bifold in front of all other programs, which was not possible that day. They passed with 0.5.1, and the code of the Mac app has not changed since. The interruption is staged by the tests; nobody has pulled the plug in the middle of a copy.
 
 **Planned, not built:** saved rules, directory tree, indexed search, similar pictures, editing and searching on servers.
 
@@ -76,7 +76,7 @@ Results on 26 December 2026: macOS 294 checks, Windows 133 on ARM and 133 for x6
 The order for closing the gap:
 
 1. Run all tests on one real Intel/AMD computer with Windows and one with Linux. Until then neither is called finished.
-2. Windows: servers. The engine has them; the window and safe storage for the key are missing.
+2. Sign in to Google Drive, OneDrive and Dropbox once on each system, and copy, rename and delete there.
 3. Windows: dark mode, then dragging out.
 4. Linux: mounting drives; dragging tested with other programs.
 5. Both: names and states for screen readers, as on the Mac.
@@ -95,7 +95,7 @@ The order for closing the gap:
 
 **Weak**
 
-- Windows has no servers, dark mode or dragging out
+- Windows has no dark mode or dragging out
 - Not tested on ordinary computers, and no automatic tests on GitHub
 - Not signed, so the first start shows a warning
 - No tree, indexed search, or plugins; PDF and documents are previewed on the Mac only
@@ -113,7 +113,7 @@ Effort for one maintainer with AI help: S is days, M one to two weeks, L more.
 | 3 | Command palette | About 70 commands, hard to find | S | Low | **Built** |
 | 4 | Own commands | Lets people extend Bifold without a plugin system | M | Medium: runs programs | **Built** |
 | 5 | Test on real Intel/AMD computers, automatic tests | Everything else rests on it | S | Low; needs the owner | Next |
-| 6 | Servers on Windows | The largest gap | M | Medium: storing the key | Next |
+| 6 | Servers on Windows | The largest gap | M | Medium: storing the key | **Built** in 0.6 |
 | 7 | Dark mode and dragging out on Windows | Missed on the first day | M | Medium: old controls | Next |
 | 8 | Accessibility on Windows and Linux | Some people cannot use it without | M | Medium | Next |
 | 9 | Saved rules with a preview, undoable | rustyfiles has rules; lasting undo makes ours safer | L | High: acts on many files | After |
@@ -126,8 +126,8 @@ Left out on purpose: an AI assistant, plugins of Total Commander, previews made 
 | Version | Content |
 | --- | --- |
 | **0.5** (done) | Opportunities 1 to 4 and the preview pane, on all three systems |
-| **0.6** | Real Intel/AMD tests, automatic tests, Windows servers |
-| **0.7** | Windows dark mode and dragging out, Linux drives, accessibility |
+| **0.6** (done) | Windows servers |
+| **0.7** | Real Intel/AMD tests, automatic tests, Windows dark mode and dragging out, Linux drives, accessibility |
 | **0.8** | Saved rules |
 | Later | Similar pictures, tree, indexed search, signing |
 

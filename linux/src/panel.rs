@@ -1,6 +1,7 @@
 //! One side of the window: tabs, path, list, filter and status.
 
 use crate::app::app;
+use crate::command::Command;
 use crate::form;
 use crate::format::{bytes, count, date};
 use crate::jobs::{self, Show};
@@ -845,12 +846,12 @@ impl Panel {
             add(format!("{name}  {}", p.display()), Some(p));
         }
         let (favourites, servers) = settings::with(|s| (s.favourites.clone(), s.servers.clone()));
-        if !servers.is_empty() {
-            add(String::new(), None);
-        }
+        add(String::new(), None);
         for s in servers {
             add(t!("Server: {}", s), Some(format!("remote://{s}").into()));
         }
+        // Without a path: the command that adds one
+        add(Command::Connect.title().into(), Some(PathBuf::new()));
         if !favourites.is_empty() {
             add(String::new(), None);
         }
@@ -861,6 +862,9 @@ impl Panel {
         popup(&self.places, 0.0, self.places.height() as f64, &m, move |i| {
             if let Some(Some(p)) = to.get(i).cloned() {
                 app().activate(side);
+                if p.as_os_str().is_empty() {
+                    return app().run(Command::Connect);
+                }
                 app().panels[side].go(folder(p), None);
             }
         });

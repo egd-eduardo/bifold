@@ -24,7 +24,11 @@ mod peek;
 #[cfg(windows)]
 mod preview;
 #[cfg(windows)]
+mod secret;
+#[cfg(windows)]
 mod selftest;
+#[cfg(windows)]
+mod servers;
 #[cfg(windows)]
 mod settings;
 #[cfg(windows)]
@@ -53,6 +57,7 @@ fn main() {
     }
     app::app().offer_to_continue();
     while win::step() {}
+    bifold_core::remote::stop();
 }
 #[cfg(not(windows))]
 fn main() {

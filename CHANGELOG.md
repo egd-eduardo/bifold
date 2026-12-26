@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 – 2026-12-26
+
+- **Windows: servers and cloud storage** (Go › Connect to Server…, Ctrl+Shift+K, the toolbar, or the ▾ menu above a panel): SFTP, FTP, WebDAV and Nextcloud, S3 storage, Google Drive, OneDrive and Dropbox, as on the Mac and Linux. Sign-in details are stored encrypted, with the key in the Credential Manager of Windows. rclone is downloaded once, when you first connect
+- Windows: files whose names Windows cannot have, such as `why?.txt`, can be copied from a server. They get a stand-in character, as in WSL, and their real name when they go back
+- Windows and Linux: Connect to Server has a button on the toolbar and a line in the ▾ menu of places. Both add the button to a toolbar that you arranged; it can be removed again
+- Linux: comparing two files on a server says that they must be copied first
+
 ## 0.5.1 – 2026-12-26
 
 - Mac and Linux: Google Drive is easier to connect with a client ID of your own. The connection window lists the six steps, opens Google’s pages, gives the addresses that Google asks for, and reads the file that Google gives you. It also explains why Google may refuse a sign-in without one (“rate limit exceeded”)

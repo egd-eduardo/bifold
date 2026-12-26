@@ -2,6 +2,7 @@
 
 use bifold_core::{disguise, i18n, t};
 use crate::app::app;
+use crate::command::Command;
 use crate::form;
 use crate::format::{bytes, count, date};
 use crate::jobs::{self, HWND2, Show};
@@ -10,7 +11,7 @@ use crate::win::*;
 use bifold_core::criteria::Criteria;
 use bifold_core::error::{Error, Kind};
 use bifold_core::listing::{DIR, DISGUISED, ENCRYPTED, HIDDEN, Listing, Location, PARENT, SIZE_KNOWN, SortKey};
-use bifold_core::platform;
+use bifold_core::{platform, remote};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -83,8 +84,11 @@ pub fn display(l: &Location) -> String {
         _ => l.path.display().to_string(),
     }
 }
+/// A place on a server is always written with `/`.
 pub fn folder(p: impl Into<PathBuf>) -> Location {
-    Location { path: p.into(), inner: None }
+    let p = p.into();
+    let path = if remote::is_remote(&p) { p.to_string_lossy().replace('\\', "/").into() } else { p };
+    Location { path, inner: None }
 }
 /// The enclosing folder, and the name to put the cursor on there.
 pub fn parent(l: &Location) -> Option<(Location, String)> {
@@ -92,11 +96,16 @@ pub fn parent(l: &Location) -> Option<(Location, String)> {
         let (up, name) = i.rsplit_once('/').unwrap_or(("", i));
         return Some((Location { path: l.path.clone(), inner: Some(up.into()) }, name.into()));
     }
+    // The scheme is not a folder.
+    if remote::is_remote(&l.path) && l.path.components().count() < 3 {
+        return None;
+    }
     Some((folder(l.path.parent()?), l.path.file_name()?.to_string_lossy().into_owned()))
 }
 pub fn child(l: &Location, name: &str) -> Location {
     match &l.inner {
         Some(i) => Location { path: l.path.clone(), inner: Some(if i.is_empty() { name.into() } else { format!("{i}/{name}") }) },
+        None if remote::is_remote(&l.path) => folder(remote::join(&l.path, name)),
         None => folder(l.path.join(name)),
     }
 }
@@ -237,11 +246,14 @@ impl Panel {
     }
     pub fn typed(&self, s: &str) {
         let s = s.trim().trim_matches('"');
+        if remote::is_remote(s.as_ref()) {
+            return self.go(folder(if s.len() > remote::SCHEME.len() { s.trim_end_matches(['/', '\\']) } else { s }), None);
+        }
         let mut p = PathBuf::from(s);
         if s.len() == 2 && s.ends_with(':') {
             p = PathBuf::from(format!("{s}\\"));
         } else if !p.is_absolute() {
-            p = self.at().path.join(p);
+            p = child(&folder(self.at().path), s).path;
         }
         if p.is_file() && !app().is_archive(&p) {
             let name = p.file_name().map(|n| n.to_string_lossy().into_owned());
@@ -356,6 +368,9 @@ impl Panel {
         let (sort, hidden, filter) = (self.sort.get(), settings::with(|s| s.show_hidden), self.criteria());
         let side = self.side;
         jobs::run("", Show { owner: HWND2(app().window.get()), quiet: true, ..Show::default() }, move |_| {
+            if remote::is_remote(&l.path) {
+                crate::servers::prepare()?;
+            }
             let mut x = Listing::open(l, password.as_deref())?;
             x.set_sort(sort.0, sort.1)?;
             x.set_filter(filter, hidden)?;
@@ -414,7 +429,7 @@ impl Panel {
             }
         }
         // A folder that has gone: its parent, unless the tab must stay.
-        if e.kind == Kind::NotFound && !self.tab().locked && let Some((up, name)) = parent(&l).or_else(|| Some((folder(crate::app::home()), String::new()))).filter(|p| p.0 != l) {
+        if e.kind == Kind::NotFound && !self.tab().locked && !remote::is_remote(&l.path) && let Some((up, name)) = parent(&l).or_else(|| Some((folder(crate::app::home()), String::new()))).filter(|p| p.0 != l) {
             self.change(|t| (t.at, t.cursor) = (up, Some(name)));
             return self.load(true);
         }
@@ -441,7 +456,7 @@ impl Panel {
         if let Some(old) = self.watch.take() {
             old.store(true, Ordering::Relaxed);
         }
-        if l.inner.is_some() {
+        if l.inner.is_some() || remote::is_remote(&l.path) {
             return;
         }
         let stop = Arc::new(AtomicBool::new(false));
@@ -490,7 +505,7 @@ impl Panel {
     }
     pub fn target_paths(&self) -> Vec<PathBuf> {
         let l = self.at();
-        if l.inner.is_some() { vec![] } else { self.targets().iter().map(|n| l.path.join(n)).collect() }
+        if l.inner.is_some() { vec![] } else { self.targets().iter().map(|n| child(&l, n).path).collect() }
     }
     pub fn select(&self, f: impl FnOnce(&mut Listing)) {
         if let Some(l) = self.listing.borrow_mut().as_mut() {
@@ -602,7 +617,7 @@ impl Panel {
             p.join(" · ")
         });
         set_text(self.status, &t.unwrap_or_default());
-        let free = if l.inner.is_none() { platform::free_space(&l.path) } else { None };
+        let free = if l.inner.is_none() && !remote::is_remote(&l.path) { platform::free_space(&l.path) } else { None };
         set_text(self.space, &free.map(|f| t!("{} free", bytes(f))).unwrap_or_default());
     }
     // ------------------------------------------------------------ messages
@@ -629,11 +644,13 @@ impl Panel {
                 LVN_GETDISPINFOW => {
                     let i = &mut (*p.cast::<NMLVDISPINFOW>()).item;
                     let l = self.listing.borrow();
-                    let Some((e, _)) = l.as_ref().and_then(|l| l.row(i.iItem as usize)) else { return 0 };
+                    let Some(((e, _), place)) = l.as_ref().and_then(|l| Some((l.row(i.iItem as usize)?, &l.location.path))) else { return 0 };
                     if i.mask & LVIF_TEXT != 0 {
                         let t = match i.iSubItem {
                             0 if e.is(PARENT) => "[..]".into(),
                             0 if e.is(DISGUISED) => format!("⚠ {}", disguise::shown(&e.name)),
+                            // Letters that Windows cannot have in names look like themselves here.
+                            0 if remote::is_remote(&place) => remote::readable(&e.name),
                             0 => e.name.clone(),
                             1 if e.is(PARENT) || e.is(DIR) && !e.is(SIZE_KNOWN) => String::new(),
                             1 => bytes(e.size),
@@ -720,7 +737,13 @@ impl Panel {
         if let Some(o) = std::env::var_os("OneDrive").map(PathBuf::from).filter(|p| p.is_dir()) {
             add("OneDrive".into(), Some(o));
         }
-        let favourites = settings::with(|s| s.favourites.clone());
+        let (favourites, servers) = settings::with(|s| (s.favourites.clone(), s.servers.clone()));
+        add(String::new(), None);
+        for s in servers {
+            add(t!("Server: {}", s), Some(format!("remote://{s}").into()));
+        }
+        // Without a path: the command that adds one
+        add(Command::Connect.title().into(), Some(PathBuf::new()));
         if !favourites.is_empty() {
             add(String::new(), None);
         }
@@ -729,6 +752,10 @@ impl Panel {
         }
         let r = window_rect(self.places);
         if let Some(Some(p)) = popup(app().window.get(), &m, POINT { x: r.left, y: r.bottom }).and_then(|i| to.get(i).cloned()) {
+            app().activate(self.side);
+            if p.as_os_str().is_empty() {
+                return app().run(Command::Connect);
+            }
             self.go(folder(p), None);
             focus(self.list);
         }

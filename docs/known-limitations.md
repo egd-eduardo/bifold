@@ -10,10 +10,13 @@
 
 The Windows app was tested on Windows 11 on ARM, in a virtual machine at 125 % scaling. The x64 version was tested there too, through Windows' own translation. **Neither has run on a PC with an Intel or AMD processor, nor on Windows 10.**
 
-- Not there yet: servers and cloud storage, dark mode, dragging files out to other programs, the picture of what takes up space (there is a list), own programs by file type.
+- Not there yet: dark mode, dragging files out to other programs, the picture of what takes up space (there is a list), own programs by file type.
 - Keys are changed in the settings file.
 - The preview pane shows text and pictures. Other files, such as PDF and film, appear only if Windows itself has a preview picture for them. SVG is shown as text.
 - The program and installer are not signed.
+- Connecting to an SFTP server needs the OpenSSH client of Windows, which is normally there. Bifold says so if it is missing.
+- The key to your connections stays in the Credential Manager of the computer, also with the portable version. On another computer, connect again.
+- Names that Windows cannot have, such as `why?.txt` on a server, get a stand-in character, as in WSL. Bifold’s list of the server shows the real name; other programs show a placeholder for that character.
 - Drives without a Recycle Bin, such as USB sticks and network drives, need Shift+Delete.
 - An archive marked read-only cannot be changed.
 - RAR, CAB, ISO and the like need the `tar.exe` that comes with Windows.
@@ -54,7 +57,7 @@ The Linux app was tested on Debian 13 in a virtual machine on ARM, with X11 and 
 
 ## Servers and cloud storage
 
-- **Signing in to OneDrive and Dropbox has not been tested.** Signing in to Google Drive worked once, on a Mac, with a client ID of its own (26 December 2026); copying, renaming and deleting there have not been tested, nor has signing in on Linux. SFTP, FTP, WebDAV and S3 were tested with servers on the same computer, not with commercial services.
+- **Signing in to OneDrive and Dropbox has not been tested.** Signing in to Google Drive worked once, on a Mac, with a client ID of its own (26 December 2026); copying, renaming and deleting there have not been tested, nor has signing in on Windows or Linux. On Windows, only that the sign-in starts and can be cancelled was tested. SFTP, FTP, WebDAV and S3 were tested with servers on the same computer, not with commercial services.
 - Without a client ID of your own, Google Drive goes through one shared by all rclone users. Google limits new sign-ins through it, so it may refuse yours with “rate limit exceeded”, and has announced that it will stop working. Bifold lists the steps for getting your own and reads the file that Google gives you; they worked on 26 December 2026, but they are long. Two steps were corrected after that, and the corrected list has not been followed from beginning to end: Bifold’s own address was accepted as the privacy policy, but has not been tried as the home page.
 - Files on a server cannot be edited, searched, compared or packed in place. Copy them to your computer first.
 - Deleting on a server is permanent.
