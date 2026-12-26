@@ -187,6 +187,7 @@ impl Panel {
         root.append(&line);
 
         let me = move || app();
+        at_row.connect_selected_notify(move |_| crate::app::follow(side));
         plus.connect_clicked(move |_| {
             me().activate(side);
             me().panels[side].new_tab();
@@ -520,9 +521,10 @@ impl Panel {
         self.change(|t| t.cursor = c);
     }
     pub fn reload(&self, select: Option<String>) {
-        match select {
-            Some(s) => self.change(|t| t.cursor = Some(s)),
-            None => self.keep_cursor(),
+        // Without a name, `show` keeps the cursor where it is by then: it may
+        // move while the folder is being read.
+        if select.is_some() {
+            self.change(|t| t.cursor = select);
         }
         self.load(false);
     }
@@ -564,7 +566,9 @@ impl Panel {
         Criteria { pattern: self.filter.text().into(), mode: bifold_core::criteria::Mode::Contains, ..Criteria::default() }
     }
     fn show(&self, mut x: Listing, fresh: bool) {
+        let here = self.row().map(|r| r.name);
         let old = self.listing.take();
+        let here = here.filter(|_| !fresh && old.as_ref().is_some_and(|o| o.location == x.location));
         if let Some(o) = old.filter(|o| !fresh && o.location == x.location) {
             let names: HashSet<String> = o.selected_names().iter().map(|s| s.to_string()).collect();
             x.select_names(&names);
@@ -576,7 +580,7 @@ impl Panel {
         }
         let was = self.cursor();
         let n = x.len();
-        let at = self.tab().cursor.and_then(|c| x.find(&c)).unwrap_or(if fresh { 0 } else { was.min(n.saturating_sub(1)) });
+        let at = self.change(|t| t.cursor.take()).or(here).and_then(|c| x.find(&c)).unwrap_or(if fresh { 0 } else { was.min(n.saturating_sub(1)) });
         let l = x.location.clone();
         self.listing.replace(Some(x));
         let keyboard = self.has_keyboard();
@@ -589,6 +593,7 @@ impl Panel {
             self.watch(&l);
         }
         app().update_state();
+        crate::app::follow(self.side);
     }
     fn failed(&self, e: Error) {
         let l = self.at();
@@ -619,6 +624,7 @@ impl Panel {
             self.resize();
         }
         self.update_status();
+        crate::app::follow(self.side);
         if !e.is_cancelled() && !matches!(e.kind, Kind::PasswordRequired | Kind::WrongPassword) {
             form::tell(h, &t!("“{}” cannot be opened", name_of(&l)), &e.to_string());
         }

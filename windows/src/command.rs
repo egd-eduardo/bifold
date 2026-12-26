@@ -72,6 +72,7 @@ commands! {
     ToggleHidden "toggleHidden" "Show Hidden Files" "Show or hide files that are normally invisible" "ctrl+h";
     ToggleToolbar "toggleToolbar" "Show Toolbar" "Show or hide the buttons at the top" "";
     ToggleCentre "toggleCentre" "Show Centre Buttons" "Show or hide the buttons between the panels" "";
+    TogglePreview "togglePreview" "Preview Pane" "Show the file under the cursor beside the panels" "f11 ctrl+q";
     Find "find" "Find Files…" "Search by name, content, size or date" "ctrl+f alt+f7";
     CompareFolders "compareFolders" "Compare and Synchronise…" "Show the differences between the two panels and make them the same" "ctrl+shift+y";
     CompareFiles "compareFiles" "Compare Files" "Check whether two files are the same" "";
@@ -97,12 +98,12 @@ pub const MENUS: &[(&str, &[Option<Command>])] = &[
     ("_Go", &[Some(Back), Some(Forward), Some(Up), Some(Home), None, Some(GoTo), Some(Places), Some(AddFavourite), Some(Workspaces), None, Some(SwitchPanel), Some(OpenInOther), Some(SamePath), Some(SwapPanels)]),
     ("Ta_b", &[Some(NewTab), Some(CloseTab), Some(LockTab), None, Some(NextTab), Some(PreviousTab)]),
     ("_Tools", &[Some(Palette), None, Some(Find), Some(Duplicates), Some(Usage), None, Some(CompareFolders), Some(CompareFiles), None, Some(Pack), Some(Unpack), Some(TestArchive), None, Some(Checksums), Some(VerifyChecksums), Some(Inspect), None, Some(Split), Some(Join), None, Some(Addons)]),
-    ("_View", &[Some(ToggleToolbar), Some(ToggleCentre), Some(ToggleHidden), None, Some(Refresh), None, Some(Settings)]),
+    ("_View", &[Some(ToggleToolbar), Some(ToggleCentre), Some(TogglePreview), Some(ToggleHidden), None, Some(Refresh), None, Some(Settings)]),
     ("_Help", &[Some(Shortcuts), Some(Website), Some(About)]),
 ];
 pub const TOOLBAR: &[&str] = &[
     "refresh", "|", "back", "forward", "up", "home", "|", "view", "edit", "copy", "move", "makeDir", "newFile", "trash", "|", "pack", "unpack", "|", "find", "multiRename",
-    "compareFolders", "compareFiles", "|", "swapPanels", "samePath", "|", "toggleHidden", "folderSizes", "usage", "|", "properties", "terminal", "|", "undo", "operations", "settings",
+    "compareFolders", "compareFiles", "|", "swapPanels", "samePath", "|", "togglePreview", "toggleHidden", "folderSizes", "usage", "|", "properties", "terminal", "|", "undo", "operations", "settings",
 ];
 pub const CENTRE: &[&str] = &["markAll", "unmarkAll", "invert", "selectGroup", "|", "copy", "move", "|", "openInOther", "samePath", "swapPanels", "|", "compareFolders"];
 

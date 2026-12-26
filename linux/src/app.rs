@@ -8,6 +8,7 @@ use crate::format::{bytes, count, date};
 use crate::jobs::{self, Show};
 use crate::settings::Workspace;
 use crate::panel::{PASSWORDS, Panel, child, display, folder, name_of};
+use crate::preview::{self, Pane};
 use crate::ui::{self, class, popup};
 use crate::{palette, servers, settings, tools, viewer};
 use bifold_core::{disguise, history, i18n, t};
@@ -30,6 +31,12 @@ use std::rc::Rc;
 thread_local! { static APP: OnceCell<Rc<App>> = const { OnceCell::new() }; }
 pub fn app() -> Rc<App> {
     APP.with(|a| a.get().expect("the main window exists").clone())
+}
+/// Something changed under the cursor of a panel.
+pub fn follow(side: usize) {
+    if let Some(a) = APP.with(|a| a.get().cloned()).filter(|a| a.side.get() == side) {
+        a.preview.follow();
+    }
 }
 pub fn home() -> PathBuf {
     Some(glib::home_dir()).filter(|p| p.is_dir()).unwrap_or_else(|| "/".into())
@@ -60,10 +67,15 @@ pub struct App {
     pub toolbar: Rc<Bar>,
     pub centre: Rc<Bar>,
     split: gtk::Paned,
+    /// The panels, and the pane beside them
+    pub outer: gtk::Paned,
+    pub preview: Pane,
     actions: gio::SimpleActionGroup,
     /// The part of a menu with the person's own commands
     own: gio::Menu,
     placed: Cell<bool>,
+    /// The pane is there and has its width.
+    shown: Cell<bool>,
     pub closed: Cell<bool>,
     pub temp: RefCell<Vec<tempfile::TempDir>>,
 }
@@ -87,6 +99,8 @@ pub fn start() {
     right.append(&centre.outer);
     right.append(&panels[1].root);
     let split = gtk::Paned::builder().orientation(gtk::Orientation::Horizontal).start_child(&panels[0].root).end_child(&right).shrink_start_child(false).shrink_end_child(false).vexpand(true).build();
+    let preview = Pane::new(move || run(Command::TogglePreview));
+    let outer = gtk::Paned::builder().orientation(gtk::Orientation::Horizontal).start_child(&split).end_child(&preview.root).resize_end_child(false).shrink_start_child(false).shrink_end_child(false).vexpand(true).build();
     let keys = gtk::Box::builder().homogeneous(true).spacing(4).build();
     keys.add_css_class("bifold-keys");
     ui::margin(&keys, 3);
@@ -99,7 +113,7 @@ pub fn start() {
     }
     let actions = gio::SimpleActionGroup::new();
     for c in ALL.iter().copied() {
-        let toggle = matches!(c, Command::ToggleHidden | Command::ToggleToolbar | Command::ToggleCentre | Command::LockTab);
+        let toggle = matches!(c, Command::ToggleHidden | Command::ToggleToolbar | Command::ToggleCentre | Command::TogglePreview | Command::LockTab);
         let a = if toggle { gio::SimpleAction::new_stateful(c.name(), None, &false.to_variant()) } else { gio::SimpleAction::new(c.name(), None) };
         a.connect_activate(move |_, _| run(c));
         actions.add_action(&a);
@@ -112,10 +126,10 @@ pub fn start() {
     let all = ui::column(0);
     all.append(&menu_bar(&own));
     all.append(&toolbar.outer);
-    all.append(&split);
+    all.append(&outer);
     all.append(&keys);
     window.set_child(Some(&all));
-    let a = Rc::new(App { window: window.clone(), panels, side: Cell::new(0), toolbar, centre, split, actions, own, placed: Cell::new(false), closed: Cell::new(false), temp: RefCell::default() });
+    let a = Rc::new(App { window: window.clone(), panels, side: Cell::new(0), toolbar, centre, split, outer, preview, actions, own, placed: Cell::new(false), shown: Cell::new(false), closed: Cell::new(false), temp: RefCell::default() });
     APP.with(|x| x.set(a.clone()).ok());
 
     let k = gtk::EventControllerKey::new();
@@ -133,6 +147,13 @@ pub fn start() {
             a.place_split();
         }
     });
+    a.outer.connect_max_position_notify(|_| {
+        let a = app();
+        if a.window.is_mapped() && a.outer.max_position() < i32::MAX && a.outer.width() > 0 && !a.shown.get() {
+            a.place_preview();
+        }
+    });
+    a.preview.root.set_visible(false);
     a.own_changed();
     a.panels.iter().for_each(Panel::sort_mark);
     if s.maximised {
@@ -271,6 +292,7 @@ impl App {
         self.side.set(side);
         self.panels.iter().for_each(|p| class(&p.root, "bifold-active", p.side == side));
         self.update_state();
+        self.preview.follow();
     }
     /// The title, the menus and the buttons follow the active panel.
     pub fn update_state(&self) {
@@ -318,6 +340,36 @@ impl App {
         self.centre.outer.set_visible(middle);
         self.toolbar.layout();
         self.centre.layout();
+        self.place_preview();
+    }
+    /// Show or hide the pane, as wide as it was.
+    fn place_preview(&self) {
+        let (on, wide) = settings::with(|s| (s.show_preview, s.preview_width.clamp(preview::LEAST, 4000)));
+        let r = &self.preview.root;
+        if on == r.is_visible() && on == self.shown.get() {
+            return;
+        }
+        if !on {
+            self.keep_width();
+            r.set_visible(false);
+            self.shown.set(false);
+            return self.preview.clear();
+        }
+        r.set_visible(true);
+        let all = self.outer.width();
+        if all > 0 {
+            self.outer.set_position(all - wide);
+            self.shown.set(true);
+        }
+        self.preview.follow();
+    }
+    /// Remember how wide the pane is.
+    fn keep_width(&self) {
+        // With the border before it, which `place_preview` counts too
+        let w = self.outer.width() - self.outer.position();
+        if self.shown.get() && w >= preview::LEAST {
+            settings::update(|s| s.preview_width = w);
+        }
     }
     pub fn state(&self, c: Command) -> (bool, bool) {
         let p = self.panel();
@@ -328,6 +380,7 @@ impl App {
             Command::ToggleHidden => (true, settings::with(|s| s.show_hidden)),
             Command::ToggleToolbar => (true, settings::with(|s| s.show_toolbar)),
             Command::ToggleCentre => (true, settings::with(|s| s.show_centre)),
+            Command::TogglePreview => (true, settings::with(|s| s.show_preview)),
             Command::LockTab => (true, p.tab().locked),
             Command::CloseTab => (p.tabs.borrow().len() > 1, false),
             _ => (true, false),
@@ -428,6 +481,7 @@ impl App {
     }
 
     pub fn save(&self) {
+        self.keep_width();
         let wide = self.split.width();
         settings::update(|s| {
             (s.left, s.right) = (self.panels[0].state(), self.panels[1].state());
@@ -487,6 +541,15 @@ impl App {
                 // Text fields keep their own keys; the function keys always work.
                 _ if !k.is_function() => return false,
                 _ => {}
+            }
+        } else if within(self.preview.text.upcast_ref()) {
+            // The text there keeps its own keys too, and lets go with these.
+            if matches!(key, gdk::Key::Escape | gdk::Key::Tab) {
+                self.activate(self.side.get());
+                return true;
+            }
+            if !k.is_function() {
+                return false;
             }
         } else if focus.is_some() && !self.panels.iter().any(|p| within(p.root.upcast_ref())) {
             return false;
@@ -646,8 +709,12 @@ impl App {
                 settings::update(|s| s.show_hidden = !s.show_hidden);
                 self.refresh();
             }
-            ToggleToolbar | ToggleCentre => {
-                settings::update(|s| if c == ToggleToolbar { s.show_toolbar = !s.show_toolbar } else { s.show_centre = !s.show_centre });
+            ToggleToolbar | ToggleCentre | TogglePreview => {
+                settings::update(|s| match c {
+                    ToggleToolbar => s.show_toolbar = !s.show_toolbar,
+                    ToggleCentre => s.show_centre = !s.show_centre,
+                    _ => s.show_preview = !s.show_preview,
+                });
                 self.layout();
             }
             Find => if remote::is_remote(&at.path) { self.on_disk() } else { tools::find(at.path) },
@@ -1200,7 +1267,7 @@ impl App {
     fn settings(&self) {
         let s = settings::get();
         let f = vec![
-            text("Editor (F4):", &s.editor), text("Viewer (F3):", &s.viewer), check("Show hidden files", s.show_hidden), check("Show the toolbar", s.show_toolbar), check("Show the buttons between the panels", s.show_centre),
+            text("Editor (F4):", &s.editor), text("Viewer (F3):", &s.viewer), check("Show hidden files", s.show_hidden), check("Show the toolbar", s.show_toolbar), check("Show the buttons between the panels", s.show_centre), check("Preview Pane", s.show_preview),
             check("Ask before moving items to the Trash", s.confirm_trash), check("Verify copies by reading them again", s.verify),
             check("Keep replaced files for 30 days, 5 GB at most", s.keep_replaced),
             Field::Choice { label: i18n::tr("Language:"), items: [i18n::tr("The computer’s")].into_iter().chain(i18n::LANGUAGES.iter().map(|l| l.name)).map(String::from).collect(), at: i18n::LANGUAGES.iter().position(|l| l.code == s.language).map_or(0, |i| i + 1) },
@@ -1210,8 +1277,8 @@ impl App {
         let Some(a) = form::ask(&self.window, "Settings", &note, f, &["Save", "Add-ons…", "Cancel"]) else { return };
         settings::update(|s| {
             (s.editor, s.viewer) = (a.text(0).into(), a.text(1).into());
-            (s.show_hidden, s.show_toolbar, s.show_centre, s.confirm_trash, s.verify, s.keep_replaced) = (a.on(2), a.on(3), a.on(4), a.on(5), a.on(6), a.on(7));
-            s.language = a.at(8).checked_sub(1).map_or("", |i| i18n::LANGUAGES[i].code).into();
+            (s.show_hidden, s.show_toolbar, s.show_centre, s.show_preview, s.confirm_trash, s.verify, s.keep_replaced) = (a.on(2), a.on(3), a.on(4), a.on(5), a.on(6), a.on(7), a.on(8));
+            s.language = a.at(9).checked_sub(1).map_or("", |i| i18n::LANGUAGES[i].code).into();
         });
         settings::start_history();
         self.layout();

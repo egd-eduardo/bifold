@@ -46,6 +46,7 @@ selectGroup
 filter
 folderSizes
 toggleHidden
+togglePreview
 find
 compareFolders
 compareFiles

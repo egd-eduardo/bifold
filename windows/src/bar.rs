@@ -20,22 +20,29 @@ thread_local! { static PICTURES: (Vec<u8>, HashMap<&'static str, usize>) = {
     flate2::read::ZlibDecoder::new(&include_bytes!("../assets/icons.bin")[..]).read_to_end(&mut v).expect("the pictures are part of the program");
     (v, include_str!("../assets/icons.txt").lines().enumerate().map(|(i, n)| (n, i)).collect())
 }; }
-/// Make a square picture smaller by averaging. Windows itself only leaves out
+/// Make a picture smaller by averaging. Windows itself only leaves out
 /// pixels, which makes edges rough. Colours are premultiplied, so this is exact.
-fn shrink(from: &[u8], s: usize, n: usize) -> Vec<u8> {
-    let step = s as f32 / n as f32;
+pub fn shrink(from: &[u8], old: (usize, usize), new: (usize, usize)) -> Vec<u8> {
     // Which pixels a new one covers, and how much of each
-    let parts: Vec<Vec<(usize, f32)>> = (0..n).map(|i| {
-        let (a, b) = (i as f32 * step, (i + 1) as f32 * step);
-        (a as usize..(b.ceil() as usize).min(s)).map(|k| (k, (b.min(k as f32 + 1.0) - a.max(k as f32)) / step)).collect()
-    }).collect();
-    let mut out = Vec::with_capacity(n * n * 4);
-    for rows in &parts {
-        for columns in &parts {
-            for c in 0..4 {
-                let sum: f32 = rows.iter().flat_map(|(y, v)| columns.iter().map(move |(x, u)| from[(y * s + x) * 4 + c] as f32 * u * v)).sum();
-                out.push(sum.round() as u8);
+    let parts = |s: usize, n: usize| -> Vec<Vec<(usize, f32)>> {
+        let step = s as f32 / n as f32;
+        (0..n).map(|i| {
+            let (a, b) = (i as f32 * step, (i + 1) as f32 * step);
+            (a as usize..(b.ceil() as usize).min(s)).map(|k| (k, (b.min(k as f32 + 1.0) - a.max(k as f32)) / step)).collect()
+        }).collect()
+    };
+    let (across, down) = (parts(old.0, new.0), parts(old.1, new.1));
+    let mut out = Vec::with_capacity(new.0 * new.1 * 4);
+    for rows in &down {
+        for columns in &across {
+            let mut sum = [0f32; 4];
+            for (y, v) in rows {
+                for (x, u) in columns {
+                    let p = &from[(y * old.0 + x) * 4..][..4];
+                    (0..4).for_each(|c| sum[c] += p[c] as f32 * u * v);
+                }
             }
+            out.extend(sum.map(|c| c.round() as u8));
         }
     }
     out
@@ -49,25 +56,30 @@ fn picture(dc: HDC, name: &str, x: i32, y: i32, size: i32, alpha: u8) {
         let s = SIZES[k];
         let one = (s * s * 4) as usize;
         let pixels = &data[skip + at * one..][..one];
-        let smaller = (size < s).then(|| shrink(pixels, s as usize, size as usize));
+        let smaller = (size < s).then(|| shrink(pixels, (s as usize, s as usize), (size as usize, size as usize)));
         let (pixels, s) = smaller.as_ref().map_or((pixels, s), |p| (&p[..], size));
-        unsafe {
-            let mut i: BITMAPINFO = std::mem::zeroed();
-            i.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: s, biHeight: -s, biPlanes: 1, biBitCount: 32, ..std::mem::zeroed() };
-            let mut bits = null_mut();
-            let b = CreateDIBSection(dc, &i, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
-            if b.is_null() {
-                return;
-            }
-            std::ptr::copy_nonoverlapping(pixels.as_ptr(), bits.cast(), pixels.len());
-            let m = CreateCompatibleDC(dc);
-            let old = SelectObject(m, b as HGDIOBJ);
-            AlphaBlend(dc, x, y, size, size, m, 0, 0, s, s, BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: alpha, AlphaFormat: AC_SRC_ALPHA as u8 });
-            SelectObject(m, old);
-            DeleteDC(m);
-            DeleteObject(b as HGDIOBJ);
-        }
+        paint(dc, pixels, (s, s), (x, y, size, size), alpha);
     })
+}
+/// Draw pixels with their transparency into a place: left, top, width, height.
+pub fn paint(dc: HDC, pixels: &[u8], (cx, cy): (i32, i32), to: (i32, i32, i32, i32), alpha: u8) {
+    assert!(cx > 0 && cy > 0 && pixels.len() == (cx * cy * 4) as usize);
+    unsafe {
+        let mut i: BITMAPINFO = std::mem::zeroed();
+        i.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: cx, biHeight: -cy, biPlanes: 1, biBitCount: 32, ..std::mem::zeroed() };
+        let mut bits = null_mut();
+        let b = CreateDIBSection(dc, &i, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
+        if b.is_null() {
+            return;
+        }
+        std::ptr::copy_nonoverlapping(pixels.as_ptr(), bits.cast(), pixels.len());
+        let m = CreateCompatibleDC(dc);
+        let old = SelectObject(m, b as HGDIOBJ);
+        AlphaBlend(dc, to.0, to.1, to.2, to.3, m, 0, 0, cx, cy, BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: alpha, AlphaFormat: AC_SRC_ALPHA as u8 });
+        SelectObject(m, old);
+        DeleteDC(m);
+        DeleteObject(b as HGDIOBJ);
+    }
 }
 /// A picture, and on a tile the first letter of the person's own command.
 pub fn draw(dc: HDC, (name, letter): &(String, String), x: i32, y: i32, size: i32, alpha: u8) {

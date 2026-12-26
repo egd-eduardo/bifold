@@ -94,7 +94,7 @@ final class SettingsWindow: ToolWindow, NSTableViewDelegate {
         size.changed = { v in Store.shared.update { $0.fontSize = Double(v) ?? 13 } }
         return form([
             (tr("Theme:"), choice([("system", tr("Match system")), ("light", tr("Light")), ("dark", tr("Dark"))], \.theme)), (tr("Rows:"), choice([("compact", tr("Compact")), ("regular", tr("Regular")), ("comfortable", tr("Comfortable"))], \.density)),
-            (tr("Text size:"), size), (tr("Show:"), toggle(tr("Toolbar"), \.showToolbar)), ("", toggle(tr("Function key bar"), \.showFunctionBar)), ("", toggle(tr("Hidden files"), \.showHidden)),
+            (tr("Text size:"), size), (tr("Show:"), toggle(tr("Toolbar"), \.showToolbar)), ("", toggle(tr("Function key bar"), \.showFunctionBar)), ("", toggle(tr("Preview Pane"), \.showPreview)), ("", toggle(tr("Hidden files"), \.showHidden)),
             (tr("Columns:"), label(tr("Right-click a column header to choose columns."), color: .secondaryLabelColor)), (tr("Toolbar:"), label(tr("Right-click the buttons, untick Lock Buttons, then drag them, or add and remove them."), color: .secondaryLabelColor, wrap: true)),
         ])
     }

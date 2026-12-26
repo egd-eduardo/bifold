@@ -40,7 +40,8 @@ Or [build it yourself](docs/building.md).
 - **Two panels with tabs** that can be locked, breadcrumbs, type-to-jump, quick filter, favourites, and columns you choose
 - **Copy and move safely**: files are written under a temporary name and swapped in when complete. Pause, cancel, retry, keep both, replace if newer, verify after copying
 - **Archives as folders**: browse, create and edit ZIP, 7z and TAR (GZ, BZ2, XZ). Passwords for ZIP and 7z. Read RAR, CAB, ISO and more
-- **Viewer** for text in many encodings, hexadecimal, and on a Mac everything Quick Look can show, also in a preview pane that follows the cursor
+- **Viewer** for text in many encodings, hexadecimal, and on a Mac everything Quick Look can show
+- **Preview pane**, if you switch it on: shows the text or picture under the cursor, on a Mac also PDF, documents, sound and film
 - **Find files** by name, content, size, date and type, also inside archives by name
 - **Servers and cloud storage** (macOS and Linux): SFTP, FTP, WebDAV, S3, Google Drive, OneDrive and Dropbox, with encrypted sign-in details
 - **See what fills the disk**, as a picture and a list

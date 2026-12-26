@@ -1040,6 +1040,7 @@
  "This file contains no checksums": "У цьому файлі немає контрольних сум",
  "This file does not contain Bifold settings": "У цьому файлі немає параметрів Bifold",
  "This file is not on this Mac yet. Opening it downloads it.": "Цього файлу ще немає на цьому Mac. Він завантажиться, коли ви його відкриєте.",
+ "This file is not on this computer yet. Opening it downloads it.": "Цього файлу ще немає на цьому комп’ютері. Він завантажиться, коли ви його відкриєте.",
  "This folder": "Ця папка",
  "This folder contains a link. Nothing in it was deleted.": "Ця папка містить посилання. У ній нічого не видалено.",
  "This folder is empty": "Ця папка порожня",

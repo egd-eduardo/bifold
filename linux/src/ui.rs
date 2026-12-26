@@ -39,6 +39,11 @@ const CSS: &str = "
 .bifold-list row:selected .bifold-odd label { color: #ffe2b8; }
 .bifold-panel:not(.bifold-active) .bifold-list row:selected .bifold-odd label { color: #c0392b; }
 .bifold-dark .bifold-panel:not(.bifold-active) .bifold-list row:selected .bifold-odd label { color: #ff8a75; }
+.bifold-preview { padding: 6px 8px 8px 8px; }
+.bifold-name { font-weight: bold; }
+.bifold-name.odd { color: #c0392b; }
+.bifold-dark .bifold-name.odd { color: #ff8a75; }
+.bifold-info { font-size: smaller; opacity: .7; }
 .bifold-palette entry { font-size: larger; }
 .bifold-title { font-weight: bold; font-size: larger; }
 .bifold-tip contents { padding: 6px 10px; }

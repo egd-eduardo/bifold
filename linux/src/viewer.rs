@@ -132,9 +132,8 @@ impl Viewer {
                 self.offset.set(offset);
                 self.next.set(next);
                 self.size.set(size);
-                // Text in GTK stops at a zero.
                 let b = self.text.buffer();
-                b.set_text(&t.replace("\r\n", "\n").replace('\0', "\u{2400}"));
+                b.set_text(&crate::peek::drawable(&t));
                 b.place_cursor(&b.start_iter());
                 self.text.scroll_to_mark(&b.get_insert(), 0.0, false, 0.0, 0.0);
                 let part = if next < size || offset > 0 { t!("  ·  part {} to {}", bytes(offset), bytes(next)) } else { String::new() };

@@ -47,7 +47,7 @@ Also seen: FerrumFS, Guth, Gall, Bosum, ZManager, VeloFiler and RCommander. All 
 | Google Drive, OneDrive, Dropbox | **Never signed in** | **Missing** | **Never signed in** |
 | Dark mode | Tested | **Missing** | Works |
 | Picture of what fills the disk | Tested | List only | List only |
-| Preview of pictures and documents | Quick Look and a preview pane, tested | **Missing** | **Missing** |
+| Preview of pictures and documents | Quick Look and a preview pane, tested | Pictures and text in a preview pane, tested | Pictures and text in a preview pane, tested |
 | Dragging to other programs | By hand | **Missing** | Not tested |
 | Drives: mount and eject | By hand | By the system | **Missing** |
 | Own programs by file type | Tested | **Missing** | **Missing** |
@@ -97,7 +97,7 @@ The order for closing the gap:
 - Windows has no servers, dark mode or dragging out
 - Not tested on ordinary computers, and no automatic tests on GitHub
 - Not signed, so the first start shows a warning
-- No tree, indexed search, plugins or picture preview outside the Mac
+- No tree, indexed search, or plugins; PDF and documents are previewed on the Mac only
 - Unknown: it has no stars or issues yet, so no feedback from others
 - Almost nothing done for screen readers on Windows and Linux
 
@@ -124,7 +124,7 @@ Left out on purpose: an AI assistant, plugins of Total Commander, previews made 
 
 | Version | Content |
 | --- | --- |
-| **0.5** | Opportunities 1 to 4, on all three systems |
+| **0.5** (done) | Opportunities 1 to 4 and the preview pane, on all three systems |
 | **0.6** | Real Intel/AMD tests, automatic tests, Windows servers |
 | **0.7** | Windows dark mode and dragging out, Linux drives, accessibility |
 | **0.8** | Saved rules |

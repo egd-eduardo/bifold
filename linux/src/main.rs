@@ -1,13 +1,16 @@
 #![allow(clippy::too_many_arguments, clippy::type_complexity)]
 
 macro_rules! modules { ($($m:ident)*) => { $(#[cfg(target_os = "linux")] mod $m;)* } }
-modules! { app bar command form jobs palette panel rows secret selftest servers settings tools ui viewer }
+modules! { app bar command form jobs palette panel preview rows secret selftest servers settings tools ui viewer }
 #[cfg(target_os = "linux")]
 #[path = "../../windows/src/format.rs"]
 mod format;
 #[cfg(target_os = "linux")]
 #[path = "../../windows/src/addons.rs"]
 mod addons;
+#[cfg(target_os = "linux")]
+#[path = "../../windows/src/peek.rs"]
+mod peek;
 
 #[cfg(target_os = "linux")]
 fn main() {

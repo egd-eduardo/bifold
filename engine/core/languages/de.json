@@ -1040,6 +1040,7 @@
  "This file contains no checksums": "Diese Datei enthält keine Prüfsummen",
  "This file does not contain Bifold settings": "Diese Datei enthält keine Einstellungen von Bifold",
  "This file is not on this Mac yet. Opening it downloads it.": "Diese Datei ist noch nicht auf diesem Mac. Beim Öffnen wird sie geladen.",
+ "This file is not on this computer yet. Opening it downloads it.": "Diese Datei ist noch nicht auf diesem Computer. Beim Öffnen wird sie geladen.",
  "This folder": "Dieser Ordner",
  "This folder contains a link. Nothing in it was deleted.": "Dieser Ordner enthält eine Verknüpfung. Darin wurde nichts gelöscht.",
  "This folder is empty": "Dieser Ordner ist leer",

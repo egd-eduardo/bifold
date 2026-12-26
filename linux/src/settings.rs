@@ -45,6 +45,8 @@ pub struct Settings {
     pub show_hidden: bool,
     pub show_toolbar: bool,
     pub show_centre: bool,
+    pub show_preview: bool,
+    pub preview_width: i32,
     pub toolbar: Vec<String>,
     pub centre: Vec<String>,
     /// Buttons stay where they are.
@@ -77,7 +79,7 @@ impl Default for Settings {
         let own = |l: &[&str]| l.iter().map(|s| s.to_string()).collect();
         Settings {
             left: PanelState::default(), right: PanelState::default(), split: 0.5, window: None, maximised: false,
-            show_hidden: false, show_toolbar: true, show_centre: true, toolbar: own(command::TOOLBAR), centre: own(command::CENTRE), lock_bars: true,
+            show_hidden: false, show_toolbar: true, show_centre: true, show_preview: false, preview_width: 320, toolbar: own(command::TOOLBAR), centre: own(command::CENTRE), lock_bars: true,
             favourites: vec![], workspaces: vec![], workspace: String::new(), before_workspace: None, servers: vec![], addons: vec![], shortcuts: HashMap::new(), language: String::new(), editor: String::new(), viewer: String::new(),
             verify: false, confirm_trash: true, keep_replaced: true, revision: 0, columns: [260, 90, 160],
         }
@@ -110,7 +112,11 @@ pub fn load() {
         if s.revision < 1 && !s.toolbar.iter().any(|b| b == "undo") && let Some(i) = s.toolbar.iter().position(|b| b == "operations") {
             s.toolbar.insert(i, "undo".into());
         }
-        s.revision = 1;
+        // And the one for the preview pane
+        if s.revision < 2 && !s.toolbar.iter().any(|b| b == "togglePreview") && let Some(i) = s.toolbar.iter().position(|b| b == "toggleHidden") {
+            s.toolbar.insert(i, "togglePreview".into());
+        }
+        s.revision = 2;
     });
     let own = std::env::var("BIFOLD_LANGUAGE").unwrap_or_else(|_| with(|s| s.language.clone()));
     if own.is_empty() { i18n::choose(system_languages()) } else { i18n::choose([own]) }

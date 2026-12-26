@@ -135,8 +135,9 @@ impl Test {
         self.check("Escape closes it", now().is_none());
 
         // Names and types
-        let (odd, evil) = (l.join("odd"), if cfg!(windows) { "invoice\u{202e}fdp.bat" } else { "invoice\u{202e}fdp.sh" });
-        script(&odd.join(evil), if cfg!(windows) { "mkdir \"%~dp0opened\"" } else { "mkdir \"${0%/*}/opened\"" });
+        let (odd, evil) = (l.join("odd"), if cfg!(windows) { "invoice\u{202e}fdp.txt" } else { "invoice\u{202e}fdp.sh" });
+        // On Windows only a text: a script with such a name makes the virus scanner warn whoever runs this test.
+        if cfg!(windows) { write(odd.join(evil), "harmless") } else { script(&odd.join(evil), "mkdir \"${0%/*}/opened\"") }
         write(odd.join("photo.jpg.exe"), "x");
         write(odd.join("wrong.jpg"), "%PDF-1.4");
         write(odd.join("fine.txt"), "x");
@@ -209,6 +210,138 @@ impl Test {
             let _ = fs::remove_dir_all(d);
         }
         let _ = fs::remove_file(&ran);
+        a.refresh();
+        settle();
+    }
+
+    /// The pane beside the panels
+    pub fn pane(&mut self, a: &Rc<App>) {
+        let (l, r) = (self.l.clone(), self.r.clone());
+        let [p, q] = &a.panels;
+        let d = l.join("pane");
+        write(d.join("letter.txt"), "Dear reader,\r\nthis is a letter.\r\n");
+        write(d.join("long.txt"), &"a line of a long text\n".repeat(20_000));
+        write(d.join("endless.js"), &"f(1),".repeat(60_000));
+        write(d.join("not.jpg"), "words, not a picture");
+        write(d.join("folder").join("x.txt"), "x");
+        write(d.join("invoice\u{202e}fdp.txt"), "odd");
+        let _ = fs::write(d.join("data.bin"), [0u8, 1, 2, 3, 255].repeat(4000));
+        sample(&d.join("wide.png"), 1600, 800);
+        sample(&d.join("small.png"), 40, 60);
+        #[cfg(unix)]
+        let _ = std::process::Command::new("mkfifo").arg(d.join("pipe")).status();
+        let zip = [l.join("a.zip"), r.join("a.zip")].into_iter().find(|p| p.is_file());
+        a.activate(0);
+        p.go(folder(&d), None);
+        shows(p, &d);
+        q.go(folder(&r), None);
+        shows(q, &r);
+        let v = &a.preview;
+        let at = |n: &str| wait(|| v.path().ends_with(n));
+
+        self.check("the preview pane is off at first", v.width() == 0 && !settings::with(|s| s.show_preview));
+        cursor_on(p, "letter.txt");
+        settle();
+        let before = v.path();
+        key("f11");
+        self.check("F11 opens it, and nothing was read before", before.is_empty() && wait(|| v.width() > 200) && settings::with(|s| s.show_preview));
+        self.check("it shows the file under the cursor", at("letter.txt") && wait(|| v.content() == "Dear reader,\nthis is a letter.\n"));
+        let (name, info, _) = v.head_text();
+        self.check("with its name and size", name == "letter.txt" && info.contains(" · "));
+        self.shot("pane-text", bare(&a.window));
+        #[cfg(unix)]
+        self.check("from its first letter on", [gtk::prelude::ScrollableExt::vadjustment(&v.text), gtk::prelude::ScrollableExt::hadjustment(&v.text)].into_iter().flatten().all(|a| gtk::prelude::AdjustmentExt::value(&a) == 0.0));
+        write(d.join("letter.txt"), "This letter has changed.");
+        a.refresh();
+        self.check("new content is shown too", wait(|| v.content() == "This letter has changed."));
+        cursor_on(p, "long.txt");
+        self.check("of a long text only the beginning", wait(|| v.content().starts_with("a line")) && v.content().len() <= 128 * 1024 && v.head_text().1.contains("only the beginning"));
+        let start = Instant::now();
+        cursor_on(p, "endless.js");
+        self.check("one endless line does not hold Bifold up", wait(|| v.content().starts_with("f(1)")) && !v.content().lines().any(|l| l.len() > 1000) && { settle(); start.elapsed() < Duration::from_secs(3) });
+        cursor_on(p, "wide.png");
+        self.check("a picture", wait(|| v.size().is_some_and(|s| s.0 >= 500 && (s.0 - s.1 * 2).abs() <= 2)) && v.content().is_empty());
+        self.shot("pane-picture", bare(&a.window));
+        cursor_on(p, "small.png");
+        self.check("a small picture in its own size", wait(|| v.size() == Some((40, 60))));
+        self.shot("pane-small", bare(&a.window));
+        cursor_on(p, "not.jpg");
+        self.check("what is no picture is read as text", wait(|| v.content() == "words, not a picture") && v.size().is_none());
+        cursor_on(p, "data.bin");
+        self.check("nothing for data that only programs read", at("data.bin") && wait(|| v.content().starts_with("There is nothing")));
+        self.shot("pane-note", bare(&a.window));
+        cursor_on(p, "folder");
+        self.check("nor for a folder", at("folder") && wait(|| v.content().starts_with("There is nothing")));
+        #[cfg(unix)]
+        {
+            cursor_on(p, "pipe");
+            self.check("a pipe is not waited for", at("pipe") && wait(|| !jobs::anything() && v.content().starts_with("There is nothing")));
+        }
+        cursor_on(p, "invoice\u{202e}fdp.txt");
+        self.check("a misleading name is red", wait(|| v.head_text().2) && v.head_text().0.contains("[U+202E]"));
+        self.shot("pane-odd", bare(&a.window));
+
+        // While a folder is read again, the cursor may move.
+        cursor_on(p, "folder");
+        p.reload(None);
+        cursor_on(p, "small.png");
+        settle();
+        self.check("a refresh leaves the cursor where it went meanwhile", p.row().is_some_and(|r| r.name == "small.png"));
+
+        // Resting on the last one reads only that.
+        for n in ["wide.png", "long.txt", "letter.txt"] {
+            cursor_on(p, n);
+        }
+        a.preview.follow();
+        self.check("a quick walk ends on the last file", wait(|| v.content() == "This letter has changed.") && v.size().is_none());
+        key("tab");
+        cursor_on(q, "only-right.txt");
+        self.check("it follows into the other panel", at("only-right.txt") && wait(|| v.content() == "r"));
+        key("tab");
+        self.check("and back", wait(|| v.content() == "This letter has changed."));
+        p.move_cursor(0);
+        self.check("nothing on the way up", wait(|| v.path().is_empty() && v.content().starts_with("Select a file")));
+        if let Some(z) = &zip {
+            p.go(Location { path: z.clone(), inner: Some("Projects".into()) }, None);
+            wait(|| p.at().path == *z && !p.loading.get());
+            cursor_on(p, "one.rs");
+            self.check("files in archives are not fetched", wait(|| v.path().ends_with("one.rs") && v.content().starts_with("Files in archives")));
+            p.go(folder(&d), None);
+            shows(p, &d);
+        }
+        self.check("there was an archive to look into", zip.is_some());
+
+        let wide = v.width();
+        wider(a, 60);
+        self.check("its border can be moved", wait(|| (v.width() - wide - 60).abs() <= 3));
+        let wide = v.width();
+        cursor_on(p, "letter.txt");
+        key("f11");
+        self.check("F11 closes it", wait(|| v.width() == 0) && v.path().is_empty() && v.content().starts_with("Select a file"));
+        let kept = settings::with(|s| s.preview_width);
+        cursor_on(p, "long.txt");
+        settle();
+        self.check("and nothing is read any more", v.path().is_empty());
+        key("f11");
+        self.check("it comes back as wide as it was", wait(|| (v.width() - wide).abs() <= 2) && at("long.txt"));
+        a.save();
+        self.check("the width is kept", (settings::with(|s| s.preview_width) - kept).abs() <= 1);
+        // Pictures of somebody's own files in the pane, to look at
+        if let Some(d) = std::env::var_os("BIFOLD_SAMPLES").map(PathBuf::from) {
+            p.go(folder(&d), None);
+            shows(p, &d);
+            for n in fs::read_dir(&d).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()) {
+                cursor_on(p, &n);
+                let ok = at(&n) && wait(|| !jobs::anything());
+                self.shot(&format!("sample-{n}"), bare(&a.window));
+                self.check(&format!("sample {n}: {:?} {}", v.size(), v.content().chars().take(40).collect::<String>()), ok);
+            }
+        }
+        shut(a);
+        self.check("its close button closes it", wait(|| v.width() == 0) && !settings::with(|s| s.show_preview));
+        p.go(folder(&l), None);
+        shows(p, &l);
+        let _ = fs::remove_dir_all(d);
         a.refresh();
         settle();
     }

@@ -10,8 +10,9 @@
 
 The Windows app was tested on Windows 11 on ARM, in a virtual machine at 125 % scaling. The x64 version was tested there too, through Windows' own translation. **Neither has run on a PC with an Intel or AMD processor, nor on Windows 10.**
 
-- Not there yet: servers and cloud storage, dark mode, dragging files out to other programs, a preview of pictures, the picture of what takes up space (there is a list), own programs by file type.
+- Not there yet: servers and cloud storage, dark mode, dragging files out to other programs, the picture of what takes up space (there is a list), own programs by file type.
 - Keys are changed in the settings file.
+- The preview pane shows text and pictures. Other files, such as PDF and film, appear only if Windows itself has a preview picture for them. SVG is shown as text.
 - The program and installer are not signed.
 - Drives without a Recycle Bin, such as USB sticks and network drives, need Shift+Delete.
 - An archive marked read-only cannot be changed.
@@ -22,8 +23,9 @@ The Windows app was tested on Windows 11 on ARM, in a virtual machine at 125 % s
 The Linux app was tested on Debian 13 in a virtual machine on ARM, with X11 and with Wayland. The Intel/AMD version was tested there too, through an emulator, without its server connections. **It has not run on a PC with an Intel or AMD processor, nor on Ubuntu, Fedora or a full GNOME or KDE desktop.**
 
 - It needs GTK 4.12. Ubuntu 22.04 and Debian 12 are too old.
-- Not there yet: mounting and ejecting drives, a preview of pictures, the picture of what takes up space (there is a list), own programs by file type.
+- Not there yet: mounting and ejecting drives, the picture of what takes up space (there is a list), own programs by file type.
 - Keys are changed in the settings file.
+- The preview pane shows text and pictures, but no HEIC, PDF, documents or film.
 - Dragging files to and from other programs has not been tested; between the panels it has.
 - Servers need a password store such as GNOME Keyring, KWallet or KeePassXC. Tested with GNOME Keyring only.
 - RAR, CAB, ISO and the like need `bsdtar` (package `libarchive-tools`).

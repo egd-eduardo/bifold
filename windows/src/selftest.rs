@@ -85,6 +85,44 @@ fn click_on(a: &App, id: &str) -> bool {
     }
     under == a.toolbar.window.get()
 }
+/// A picture that is red on the left and blue on the right
+fn sample(p: &Path, cx: u32, cy: u32) {
+    let v: Vec<u8> = (0..cx * cy).flat_map(|i| if i % cx < cx / 2 { [30, 30, 220, 255] } else { [220, 90, 30, 255] }).collect();
+    png(p, cx, cy, &v).expect("test picture");
+}
+/// A real click on the pane's close button
+fn shut(a: &App) {
+    let b = a.preview.shut();
+    let r = window_rect(b);
+    let at = POINT { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+    unsafe {
+        SetCursorPos(at.x, at.y);
+        if WindowFromPoint(at) == b {
+            mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
+            mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
+        }
+    }
+    settle();
+}
+/// Move the border of the preview pane with the real mouse.
+fn wider(a: &App, by: i32) {
+    let h = a.window.get();
+    let r = window_rect(a.preview.window.get());
+    let (x, y) = (r.left - px(h, 3), (r.top + r.bottom) / 2);
+    unsafe {
+        SetCursorPos(x, y);
+        // Never click into another program.
+        if WindowFromPoint(POINT { x, y }) != h {
+            return;
+        }
+        mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
+        settle();
+        SetCursorPos(x - px(h, by), y);
+        settle();
+        mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
+        settle();
+    }
+}
 fn read(p: impl AsRef<Path>) -> String {
     fs::read_to_string(p).unwrap_or_default()
 }
@@ -687,7 +725,7 @@ pub fn run(shots: Option<PathBuf>) -> i32 {
     unsafe { SetForegroundWindow(a.window.get()) };
     settle();
     a.activate(0);
-    let parts: [(&str, fn(&mut Test, &Rc<App>)); 7] = [("panels", Test::panels), ("tabs", Test::tabs), ("bars", Test::bars), ("files", Test::files), ("archives", Test::archives), ("tools", Test::tools), ("addons", Test::addons)];
+    let parts: [(&str, fn(&mut Test, &Rc<App>)); 8] = [("panels", Test::panels), ("tabs", Test::tabs), ("bars", Test::bars), ("files", Test::files), ("archives", Test::archives), ("tools", Test::tools), ("addons", Test::addons), ("pane", Test::pane)];
     for (name, f) in parts {
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut t, &a))).is_err() {
             t.check(&format!("{name}: the program failed"), false);

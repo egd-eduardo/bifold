@@ -199,17 +199,27 @@ pub const fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
     r as u32 | (g as u32) << 8 | (b as u32) << 16
 }
 
-thread_local! { static FONTS: RefCell<HashMap<(u32, bool), isize>> = RefCell::default(); }
+thread_local! { static FONTS: RefCell<HashMap<(u32, u8), isize>> = RefCell::default(); }
 /// The system's own text font, or one with letters of equal width.
 pub fn font(h: HWND, fixed: bool) -> HFONT {
+    a_font(h, fixed as u8)
+}
+/// The same with heavier letters
+pub fn heavy(h: HWND) -> HFONT {
+    a_font(h, 2)
+}
+fn a_font(h: HWND, kind: u8) -> HFONT {
     let dpi = unsafe { GetDpiForWindow(h) }.max(96);
     FONTS.with_borrow_mut(|f| {
-        *f.entry((dpi, fixed)).or_insert_with(|| unsafe {
+        *f.entry((dpi, kind)).or_insert_with(|| unsafe {
             let mut m: NONCLIENTMETRICSW = std::mem::zeroed();
             m.cbSize = size_of::<NONCLIENTMETRICSW>() as u32;
             SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, m.cbSize, (&raw mut m).cast(), 0, dpi);
             let mut l = m.lfMessageFont;
-            if fixed {
+            if kind == 2 {
+                l.lfWeight = FW_SEMIBOLD as i32;
+            }
+            if kind == 1 {
                 l.lfFaceName = [0; 32];
                 for (a, b) in l.lfFaceName.iter_mut().zip("Consolas".encode_utf16()) {
                     *a = b;

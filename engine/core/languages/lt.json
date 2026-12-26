@@ -1040,6 +1040,7 @@
  "This file contains no checksums": "Šiame faile nėra kontrolinių sumų",
  "This file does not contain Bifold settings": "Šiame faile nėra Bifold nustatymų",
  "This file is not on this Mac yet. Opening it downloads it.": "Šio failo šiame „Mac“ dar nėra. Atvėrus jis bus atsiųstas.",
+ "This file is not on this computer yet. Opening it downloads it.": "Šio failo šiame kompiuteryje dar nėra. Atvėrus jis bus atsiųstas.",
  "This folder": "Šis aplankas",
  "This folder contains a link. Nothing in it was deleted.": "Šiame aplanke yra nuoroda. Niekas jame neištrinta.",
  "This folder is empty": "Šis aplankas tuščias",

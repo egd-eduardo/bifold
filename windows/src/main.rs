@@ -20,6 +20,10 @@ mod palette;
 #[cfg(windows)]
 mod panel;
 #[cfg(windows)]
+mod peek;
+#[cfg(windows)]
+mod preview;
+#[cfg(windows)]
 mod selftest;
 #[cfg(windows)]
 mod settings;

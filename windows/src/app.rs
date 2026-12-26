@@ -8,6 +8,7 @@ use crate::form::{self, Answer, Field, check, choice, confirm, tell, text};
 use crate::format::count;
 use crate::jobs::{self, HWND2, Show};
 use crate::panel::{CHANGED, PASSWORDS, Panel, child, display, folder, name_of};
+use crate::preview::{self, Pane};
 use crate::win::{self, *};
 use crate::settings::Workspace;
 use crate::{palette, settings, tools, viewer};
@@ -31,6 +32,12 @@ use windows_sys::Win32::UI::Shell::*;
 thread_local! { static APP: OnceCell<Rc<App>> = const { OnceCell::new() }; }
 pub fn app() -> Rc<App> {
     APP.with(|a| a.get().expect("the main window exists").clone())
+}
+/// Something changed under the cursor of a panel.
+pub fn follow(side: usize) {
+    if let Some(a) = APP.with(|a| a.get().cloned()).filter(|a| a.side.get() == side) {
+        a.preview.follow();
+    }
 }
 pub fn home() -> PathBuf {
     std::env::var_os("USERPROFILE").map(PathBuf::from).filter(|p| p.is_dir()).unwrap_or_else(|| "C:\\".into())
@@ -76,9 +83,11 @@ pub struct App {
     pub side: Cell<usize>,
     pub toolbar: Rc<Bar>,
     pub centre: Rc<Bar>,
+    pub preview: Rc<Pane>,
     keys: Vec<HWND>,
     split: Cell<f64>,
-    dragging: Cell<bool>,
+    /// The border that the mouse moves: 1 between the panels, 2 beside the pane
+    dragging: Cell<u8>,
     ready: Cell<bool>,
     pub temp: RefCell<Vec<tempfile::TempDir>>,
     blue: HBRUSH,
@@ -106,13 +115,14 @@ pub fn start() {
     let toolbar = Bar::new(h, false, run, state);
     let panels = [Panel::new(h, 0, &s.left), Panel::new(h, 1, &s.right)];
     let centre = Bar::new(h, true, run, state);
+    let preview = Pane::new(h, || app().run(Command::TogglePreview));
     let keys = KEYS_BAR.iter().map(|c| {
         let key = c.keys(&s.shortcuts).first().map(|k| k.display()).unwrap_or_default();
         let title = if *c == Command::Trash { i18n::tr("Recycle") } else { c.title().trim_end_matches('…') };
         create("BUTTON", &format!("{key}  {title}"), BS_FLAT as u32, 0, h, MENU + position(*c))
     }).collect();
     let a = Rc::new(App {
-        window: Cell::new(h), panels, side: Cell::new(0), toolbar, centre, keys, split: Cell::new(s.split.clamp(0.1, 0.9)), dragging: Cell::new(false), ready: Cell::new(false),
+        window: Cell::new(h), panels, side: Cell::new(0), toolbar, centre, preview, keys, split: Cell::new(s.split.clamp(0.1, 0.9)), dragging: Cell::new(0), ready: Cell::new(false),
         temp: RefCell::default(), blue: unsafe { CreateSolidBrush(rgb(222, 235, 250)) },
     });
     APP.with(|x| x.set(a.clone()).ok());
@@ -206,6 +216,7 @@ impl App {
         set_text(self.window.get(), &format!("{} – Bifold", name_of(&self.panel().at())));
         redraw(self.toolbar.window.get());
         redraw(self.centre.window.get());
+        self.preview.follow();
     }
     fn menu_bar(&self) {
         let own = settings::with(|s| s.shortcuts.clone());
@@ -250,6 +261,14 @@ impl App {
             Button::Own(a) => (a.on, false),
         }
     }
+    /// Width of the preview pane with the border before it; 0 when it is off.
+    /// The panels always keep some room.
+    fn beside(&self) -> i32 {
+        let h = self.window.get();
+        let (on, wide) = settings::with(|s| (s.show_preview, s.preview_width));
+        let most = (client(h).right - px(h, 420)).max(px(h, preview::LEAST));
+        if on { px(h, wide.clamp(preview::LEAST, 4000)).min(most) + px(h, 6) } else { 0 }
+    }
     pub fn layout(&self) {
         if !self.ready.get() {
             return;
@@ -264,9 +283,13 @@ impl App {
         place(self.toolbar.window.get(), 0, 0, r.right, top);
         let bottom = r.bottom - keys;
         let gap = if middle { bar + px(h, 4) } else { px(h, 6) };
-        let left = ((r.right - gap) as f64 * self.split.get()) as i32;
+        let beside = self.beside();
+        let right = r.right - beside;
+        let left = ((right - gap) as f64 * self.split.get()) as i32;
         self.panels[0].layout(RECT { left: 0, top, right: left, bottom });
-        self.panels[1].layout(RECT { left: left + gap, top, right: r.right, bottom });
+        self.panels[1].layout(RECT { left: left + gap, top, right, bottom });
+        place(self.preview.window.get(), right + px(h, 6), top, beside - px(h, 6), bottom - top);
+        self.preview.show(beside > 0);
         place(self.centre.window.get(), left, top, gap, bottom - top);
         let n = self.keys.len() as i32;
         for (i, k) in self.keys.iter().enumerate() {
@@ -284,6 +307,7 @@ impl App {
             Command::ToggleHidden => (true, settings::with(|s| s.show_hidden)),
             Command::ToggleToolbar => (true, settings::with(|s| s.show_toolbar)),
             Command::ToggleCentre => (true, settings::with(|s| s.show_centre)),
+            Command::TogglePreview => (true, settings::with(|s| s.show_preview)),
             Command::LockTab => (true, p.tab().locked),
             Command::CloseTab => (p.tabs.borrow().len() > 1, false),
             _ => (true, false),
@@ -448,18 +472,24 @@ impl App {
                 SetBkColor(w as HDC, rgb(222, 235, 250));
                 return Some(self.blue as isize);
             },
-            WM_SETCURSOR if w as HWND == h && l & 0xffff == HTCLIENT as isize && self.on_divider(cursor()) => unsafe {
+            WM_SETCURSOR if w as HWND == h && l & 0xffff == HTCLIENT as isize && self.on_divider(cursor()) > 0 => unsafe {
                 SetCursor(LoadCursorW(null_mut(), IDC_SIZEWE));
                 return Some(1);
             },
-            WM_LBUTTONDOWN if self.on_divider(cursor()) => self.drag(),
-            DRAG_DIVIDER => self.drag(),
-            WM_MOUSEMOVE if self.dragging.get() => {
-                self.split.set(((point(l).x as f64) / client(h).right.max(1) as f64).clamp(0.15, 0.85));
+            WM_LBUTTONDOWN if self.on_divider(cursor()) > 0 => self.drag(self.on_divider(cursor())),
+            DRAG_DIVIDER => self.drag(1),
+            WM_MOUSEMOVE if self.dragging.get() > 0 => {
+                let (x, all) = (point(l).x, client(h).right);
+                if self.dragging.get() == 1 {
+                    self.split.set((x as f64 / (all - self.beside()).max(1) as f64).clamp(0.15, 0.85));
+                } else {
+                    // Saved with the other settings when Bifold closes
+                    self.preview.widen((all - x - px(h, 3)) * 96 / px(h, 96));
+                }
                 self.layout();
             }
-            WM_LBUTTONUP if self.dragging.get() => {
-                self.dragging.set(false);
+            WM_LBUTTONUP if self.dragging.get() > 0 => {
+                self.dragging.set(0);
                 unsafe { ReleaseCapture() };
             }
             WM_DROPFILES => self.dropped(w as HDROP),
@@ -496,15 +526,21 @@ impl App {
         }
         Some(0)
     }
-    fn on_divider(&self, mut p: POINT) -> bool {
+    /// The border under a point of the screen: 1, 2, or 0 for none.
+    fn on_divider(&self, mut p: POINT) -> u8 {
         unsafe { ScreenToClient(self.window.get(), &mut p) };
-        let r = client(self.window.get());
         let gap = px(self.window.get(), 6);
-        let x = ((r.right - gap) as f64 * self.split.get()) as i32;
-        !settings::with(|s| s.show_centre) && p.x >= x && p.x <= x + gap
+        let beside = self.beside();
+        let right = client(self.window.get()).right - beside;
+        let x = ((right - gap) as f64 * self.split.get()) as i32;
+        if beside > 0 && p.x >= right && p.x <= right + gap {
+            2
+        } else {
+            (!settings::with(|s| s.show_centre) && p.x >= x && p.x <= x + gap) as u8
+        }
     }
-    fn drag(&self) {
-        self.dragging.set(true);
+    fn drag(&self, border: u8) {
+        self.dragging.set(border);
         unsafe { SetCapture(self.window.get()) };
     }
     fn key(&self, m: &MSG) -> bool {
@@ -536,6 +572,15 @@ impl App {
                 // Text fields keep their own keys; the function keys always work.
                 _ if !(VK_F1..=VK_F12).contains(&vk) => return false,
                 _ => {}
+            }
+        } else if self.preview.text() == m.hwnd {
+            // The text there keeps its own keys too, and lets go with these.
+            if matches!(vk, VK_ESCAPE | VK_TAB) {
+                focus(self.panel().list);
+                return true;
+            }
+            if !(VK_F1..=VK_F12).contains(&vk) {
+                return false;
             }
         } else if !in_list {
             return false;
@@ -678,8 +723,12 @@ impl App {
                 settings::update(|s| s.show_hidden = !s.show_hidden);
                 self.refresh();
             }
-            ToggleToolbar | ToggleCentre => {
-                settings::update(|s| if c == ToggleToolbar { s.show_toolbar = !s.show_toolbar } else { s.show_centre = !s.show_centre });
+            ToggleToolbar | ToggleCentre | TogglePreview => {
+                settings::update(|s| match c {
+                    ToggleToolbar => s.show_toolbar = !s.show_toolbar,
+                    ToggleCentre => s.show_centre = !s.show_centre,
+                    _ => s.show_preview = !s.show_preview,
+                });
                 self.layout();
             }
             Find => tools::find(at.path),
@@ -1140,7 +1189,7 @@ impl App {
     fn settings(&self) {
         let s = settings::get();
         let f = vec![
-            text("Editor (F4):", &s.editor), text("Viewer (F3):", &s.viewer), check("Show hidden files", s.show_hidden), check("Show the toolbar", s.show_toolbar), check("Show the buttons between the panels", s.show_centre),
+            text("Editor (F4):", &s.editor), text("Viewer (F3):", &s.viewer), check("Show hidden files", s.show_hidden), check("Show the toolbar", s.show_toolbar), check("Show the buttons between the panels", s.show_centre), check("Preview Pane", s.show_preview),
             check("Ask before moving items to the Recycle Bin", s.confirm_trash), check("Verify copies by reading them again", s.verify),
             check("Keep replaced files for 30 days, 5 GB at most", s.keep_replaced),
             Field::Choice { label: i18n::tr("Language:"), items: [i18n::tr("The computer’s")].into_iter().chain(i18n::LANGUAGES.iter().map(|l| l.name)).map(String::from).collect(), at: i18n::LANGUAGES.iter().position(|l| l.code == s.language).map_or(0, |i| i + 1) },
@@ -1150,8 +1199,8 @@ impl App {
         let Some(a) = form::ask(self.window.get(), "Settings", &note, f, &["Save", "Add-ons…", "Cancel"]) else { return };
         settings::update(|s| {
             (s.editor, s.viewer) = (a.text(0).into(), a.text(1).into());
-            (s.show_hidden, s.show_toolbar, s.show_centre, s.confirm_trash, s.verify, s.keep_replaced) = (a.on(2), a.on(3), a.on(4), a.on(5), a.on(6), a.on(7));
-            s.language = a.at(8).checked_sub(1).map_or("", |i| i18n::LANGUAGES[i].code).into();
+            (s.show_hidden, s.show_toolbar, s.show_centre, s.show_preview, s.confirm_trash, s.verify, s.keep_replaced) = (a.on(2), a.on(3), a.on(4), a.on(5), a.on(6), a.on(7), a.on(8));
+            s.language = a.at(9).checked_sub(1).map_or("", |i| i18n::LANGUAGES[i].code).into();
         });
         settings::start_history();
         self.layout();

@@ -71,6 +71,19 @@ fn click_on(a: &App, id: &str) -> bool {
     settle();
     hit
 }
+/// A picture that is red on the left and blue on the right
+fn sample(p: &Path, cx: u32, cy: u32) {
+    let v: Vec<u8> = (0..cx * cy).flat_map(|i| if i % cx < cx / 2 { [220, 30, 30] } else { [30, 90, 220] }).collect();
+    gdk::MemoryTexture::new(cx as i32, cy as i32, gdk::MemoryFormat::R8g8b8, &gtk::glib::Bytes::from_owned(v), cx as usize * 3).save_to_png(p).expect("test picture");
+}
+fn shut(a: &App) {
+    a.preview.shut.emit_clicked();
+    settle();
+}
+fn wider(a: &App, by: i32) {
+    a.outer.set_position(a.outer.position() - by);
+    linger(50);
+}
 fn read(p: impl AsRef<Path>) -> String {
     fs::read_to_string(p).unwrap_or_default()
 }
@@ -674,7 +687,7 @@ pub fn run(shots: Option<PathBuf>) -> i32 {
     let a = app();
     settle();
     a.activate(0);
-    let parts: [(&str, fn(&mut Test, &Rc<App>)); 8] = [("panels", Test::panels), ("tabs", Test::tabs), ("bars", Test::bars), ("files", Test::files), ("archives", Test::archives), ("tools", Test::tools), ("servers", Test::servers), ("addons", Test::addons)];
+    let parts: [(&str, fn(&mut Test, &Rc<App>)); 9] = [("panels", Test::panels), ("tabs", Test::tabs), ("bars", Test::bars), ("files", Test::files), ("archives", Test::archives), ("tools", Test::tools), ("servers", Test::servers), ("addons", Test::addons), ("pane", Test::pane)];
     for (name, f) in parts {
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut t, &a))).is_err() {
             t.check(&format!("{name}: the program failed"), false);

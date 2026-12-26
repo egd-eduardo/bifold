@@ -17,11 +17,10 @@
 
 The reasons for this order are in [strategy](strategy.md).
 
-## In the next version
+## Done in 0.5
 
 - [x] Own commands, command palette, misleading names, continuing an interrupted copy (built)
-- [x] Mac: a preview pane beside the panels
-- [ ] The same pane on Windows and Linux
+- [x] A preview pane beside the panels
 - [x] Run their tests on Windows and Linux (virtual machines)
 
 What follows, with effort, risk and criteria, is in the [assessment](assessment.md).
@@ -34,7 +33,7 @@ What follows, with effort, risk and criteria, is in the [assessment](assessment.
 - [x] French, German, Lithuanian, Portuguese, Spanish and Ukrainian
 - [ ] Test on a real Intel/AMD computer with Windows, and one with Linux
 - [ ] Windows: servers, dark mode, dragging out
-- [ ] Linux: mounting drives, picture preview, Flatpak
+- [ ] Linux: mounting drives, Flatpak
 - [ ] Windows and Linux: screen readers, keys changed in a window
 - [ ] Replace the date library `chrono`, which is no longer maintained
 
