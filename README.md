@@ -70,6 +70,7 @@ If your top row controls brightness and sound, hold **fn** or use **⌘3 to ⌘8
 
 On Windows and Linux, use Ctrl where the table shows ⌘. Shift+Delete deletes permanently.
 
+<!-- The link #promises is the privacy policy address that Bifold gives for Google’s pages: keep the heading. -->
 ## Promises
 
 No telemetry, no background service, no administrator password. Bifold uses the network only for the servers you connect to, and to download [rclone](https://rclone.org) once when you first do. Previewing a file never runs it. No paid version.

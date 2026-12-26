@@ -240,11 +240,11 @@ final class ConnectSheet: NSObject {
 
     /// Google's pages in the order they are needed, and what to do there
     static let steps = [
-        ("https://console.cloud.google.com/projectcreate", tr("1. Create a project. Any name will do. Keep it selected in the steps that follow.")),
+        ("https://console.cloud.google.com/projectcreate", tr("1. Create a project. Any name will do. On each page that follows, check that its name is shown at the top: Google may switch to an older project.")),
         ("https://console.cloud.google.com/apis/library/drive.googleapis.com", tr("2. Switch on the Google Drive API with “Enable”.")),
         ("https://console.cloud.google.com/auth/overview", tr("3. Choose “Get started”. Enter a name and your own address, and choose “External”.")),
-        ("https://console.cloud.google.com/auth/scopes", tr("4. Add the permission https://www.googleapis.com/auth/drive and save.")),
-        ("https://console.cloud.google.com/auth/audience", tr("5. Choose “Publish app”; otherwise the sign-in ends after a week. If the button is grey, Google wants more details about the app first.")),
+        ("https://console.cloud.google.com/auth/branding", tr("4. Enter https://github.com/egd-eduardo/bifold as the home page and https://github.com/egd-eduardo/bifold#promises as the privacy policy. Add github.com under “Authorized domains” and save.")),
+        ("https://console.cloud.google.com/auth/audience", tr("5. Choose “Publish app” and confirm; otherwise the sign-in ends after a week. If the button is grey, step 4 is not complete.")),
         ("https://console.cloud.google.com/auth/clients", tr("6. Create a client of the type “Desktop app” and download its JSON file. Then load it here.")),
     ]
     /// Close the form for a moment; what was typed stays in it.
@@ -263,7 +263,7 @@ final class ConnectSheet: NSObject {
             row.distribution = .fill
             return row
         }
-        let all = stack(rows + [label(tr("When you sign in, Google warns that it has not verified the app. That is expected, because the app is your own. Bifold keeps the details encrypted. Delete the downloaded file afterwards, or keep it safe: it contains a secret."), size: 11, color: .secondaryLabelColor, wrap: true)], .vertical, spacing: 10)
+        let all = stack(rows + [label(tr("When you sign in, Google warns that it has not verified the app. That is expected, because the app is your own. Bifold keeps the details encrypted. Delete the downloaded file afterwards, or keep it safe: it contains a secret. If the first sign-in fails, wait a few minutes and try again: Google’s settings can take a while."), size: 11, color: .secondaryLabelColor, wrap: true)], .vertical, spacing: 10)
         all.arrangedSubviews.forEach { $0.widthAnchor.constraint(equalTo: all.widthAnchor).isActive = true }
         Sheet.show(on: main.window, tr("Your own client ID for Google Drive"), tr("With a client ID of your own, only you count towards Google’s limits. It is free and is set up once, on Google’s pages:"), content: all,
                    buttons: [tr("Load Google’s File…"), tr("Back")], width: 600, symbol: "key") { if $0 == 0 { self.pick() } else { self.present() } }

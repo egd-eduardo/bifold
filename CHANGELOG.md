@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.5.1 – 2026-12-26
 
-- Mac and Linux: Google Drive is easier to connect with a client ID of your own. The connection window lists the steps, opens Google’s pages and reads the file that Google gives you. It also explains why Google may refuse a sign-in without one (“rate limit exceeded”)
+- Mac and Linux: Google Drive is easier to connect with a client ID of your own. The connection window lists the six steps, opens Google’s pages, gives the addresses that Google asks for, and reads the file that Google gives you. It also explains why Google may refuse a sign-in without one (“rate limit exceeded”)
 
 ## 0.5.0 – 2026-12-26
 
