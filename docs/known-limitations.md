@@ -54,8 +54,8 @@ The Linux app was tested on Debian 13 in a virtual machine on ARM, with X11 and 
 
 ## Servers and cloud storage
 
-- **Signing in to Google Drive, OneDrive and Dropbox has not been tested.** SFTP, FTP, WebDAV and S3 were tested with servers on the same computer, not with commercial services.
-- Without a client ID of your own, Google Drive goes through one shared by all rclone users. Google limits new sign-ins through it, so it may refuse yours with “rate limit exceeded”, and has announced that it will stop working. Bifold lists the steps for getting your own and reads the file that Google gives you; these steps have not been tried from beginning to end.
+- **Signing in to OneDrive and Dropbox has not been tested.** Signing in to Google Drive worked once, on a Mac, with a client ID of its own (26 December 2026); copying, renaming and deleting there have not been tested, nor has signing in on Linux. SFTP, FTP, WebDAV and S3 were tested with servers on the same computer, not with commercial services.
+- Without a client ID of your own, Google Drive goes through one shared by all rclone users. Google limits new sign-ins through it, so it may refuse yours with “rate limit exceeded”, and has announced that it will stop working. Bifold lists the steps for getting your own and reads the file that Google gives you; they worked on 26 December 2026, but they are long. Google let the app be published only after a homepage and a privacy policy address were entered under “Branding”, with both domains listed. The sign-in also worked without step 4, adding the permission.
 - Files on a server cannot be edited, searched, compared or packed in place. Copy them to your computer first.
 - Deleting on a server is permanent.
 - Links on SFTP servers are never copied, moved or deleted; they are reported instead.

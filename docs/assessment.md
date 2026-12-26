@@ -44,7 +44,8 @@ Also seen: FerrumFS, Guth, Gall, Bosum, ZManager, VeloFiler and RCommander. All 
 | Find, duplicates, compare, synchronise, batch rename, checksums | Tested | Tested | Tested |
 | Seven languages | Tested, not reviewed by native speakers | Same | Same |
 | SFTP, FTP, WebDAV, S3 | Tested against local servers | **Missing** | Tested against local servers |
-| Google Drive, OneDrive, Dropbox | **Never signed in** | **Missing** | **Never signed in** |
+| Google Drive | Signed in once, with an own client ID | **Missing** | **Never signed in** |
+| OneDrive, Dropbox | **Never signed in** | **Missing** | **Never signed in** |
 | Dark mode | Tested | **Missing** | Works |
 | Picture of what fills the disk | Tested | List only | List only |
 | Preview of pictures and documents | Quick Look and a preview pane, tested | Pictures and text in a preview pane, tested | Pictures and text in a preview pane, tested |

@@ -100,7 +100,7 @@ Select the files and press **Ctrl+M**, also on a Mac. Type a pattern, such as `T
 
 On Mac and Linux, a server can be one of your panels. Press **⌘K** or **Ctrl+Shift+K**, choose the service and fill in the details. Then copy to and from it with the same keys. Bifold connects with the free program rclone, and offers to download it the first time. Deleting on a server is permanent.
 
-Bifold for Windows does not have this yet. Google Drive, OneDrive and Dropbox are on the list too, but [signing in to them has not been tested](known-limitations.md#servers-and-cloud-storage).
+Bifold for Windows does not have this yet. Google Drive, OneDrive and Dropbox are on the list too, but [they have hardly been tested](known-limitations.md#servers-and-cloud-storage).
 
 For Google Drive, a client ID of your own avoids Google’s “rate limit exceeded”. Choose **Get a Client ID…** in the connection window, follow the steps, and load the file that Google gives you.
 
