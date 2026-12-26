@@ -1,6 +1,7 @@
 // Drives the real windows with real key events, inside temporary folders only.
 // Run with scripts/test-ui.sh. Pass a folder to also save pictures there.
 import AppKit
+import Quartz
 @testable import BifoldUI
 
 let fm = FileManager.default
@@ -188,6 +189,7 @@ let gone = Past.all().first
         setUp()
         if ProcessInfo.processInfo.environment["BIFOLD_TEST_TRASH"] != nil { return trash() }
         if ProcessInfo.processInfo.environment["BIFOLD_ADDONS"] != nil { return addonChecks() }
+        if ProcessInfo.processInfo.environment["BIFOLD_PREVIEW"] != nil { return previewChecks() }
         if let r = ProcessInfo.processInfo.environment["BIFOLD_RCLONE"] { return servers(r) }
         if ProcessInfo.processInfo.environment["BIFOLD_TIMING"] != nil {
             var k = kinfo_proc(), n = MemoryLayout<kinfo_proc>.stride, mib = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
@@ -403,6 +405,7 @@ let gone = Past.all().first
         undoChecks()
         workspaceChecks()
         addonChecks()
+        previewChecks()
         windows(p, q)
         languageChecks(); settingsChecks()
         // Session
@@ -479,6 +482,23 @@ let gone = Past.all().first
         q.closeTab(q.activeTab); go(p, l); go(q, r); p.focus()
     }
     /// Commands of the person's own, the palette, misleading names and continuing a copy.
+    /// Quick Look stays open and follows real clicks in both panels.
+    func previewChecks() {
+        let p = main.left!, q = main.right!
+        go(p, l); go(q, r); NSApp.activate(ignoringOtherApps: true); main.window.makeKeyAndOrderFront(nil); _ = wait(3) { NSApp.isActive && self.main.window.isKeyWindow }; p.focus(); cursor("Notes.txt"); main.run(.quickLook)
+        let look = QLPreviewPanel.shared()!
+        func shows(_ side: Panel, _ n: String) -> Bool { look.isVisible && (look.currentPreviewItem?.previewItemURL)??.path == side.tab.location.path + "/" + n }
+        check("Quick Look opens", wait(5) { shows(p, "Notes.txt") })
+        func click(_ side: Panel, _ n: String) {
+            let t = side.table, i = side.listing!.find(n)!, c = t.rect(ofRow: i), at = t.convert(NSPoint(x: c.minX + 60, y: c.midY), to: nil), w = main.window
+            func e(_ k: NSEvent.EventType) -> NSEvent { NSEvent.mouseEvent(with: k, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)! }
+            w.makeKeyAndOrderFront(nil); NSApp.postEvent(e(.leftMouseUp), atStart: false); w.sendEvent(e(.leftMouseDown)); pump(0.6)
+        }
+        for n in ["photo.jpg", "data.json", "Notes.txt"] { click(p, n); check("Quick Look follows a click on \(n)", wait(3) { shows(p, n) }, "\(look.isVisible) \(String(describing: look.currentPreviewItem?.previewItemURL))") }
+        click(q, "only-right.txt"); check("Quick Look follows into the other panel", wait(3) { shows(q, "only-right.txt") }, "\(look.isVisible) \(String(describing: look.currentPreviewItem?.previewItemURL))")
+        p.focus(); check("Quick Look follows the keyboard to the other panel", wait(3) { shows(p, "Notes.txt") })
+        main.run(.quickLook); check("Quick Look closes", wait(3) { !look.isVisible })
+    }
     func addonChecks() {
         let p = main.left!, q = main.right!
         go(p, l); go(q, r); p.focus()

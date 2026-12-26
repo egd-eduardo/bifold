@@ -31,7 +31,7 @@ The Linux app was tested on Debian 13 in a virtual machine on ARM, with X11 and 
 
 ## Files
 
-- Drag and drop and Quick Look have no automated tests.
+- Drag and drop has no automated tests.
 - Names that are not valid UTF-8 are shown with replacement characters.
 - Undo does not cover permanent deletion, servers, changes inside an archive, or attributes.
 - A replaced file comes back only if it was kept: for 30 days, up to 5 GB in all, and not on network drives. On other drives, kept files are in a hidden folder `.bifold-kept`.

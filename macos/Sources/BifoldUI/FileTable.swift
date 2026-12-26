@@ -56,6 +56,7 @@ final class FileTable: NSTableView, QLPreviewPanelDataSource, QLPreviewPanelDele
     override var acceptsFirstResponder: Bool { true }
     override func becomeFirstResponder() -> Bool {
         owner?.tableGotFocus()
+        DispatchQueue.main.async { self.updatePreview() }
         return super.becomeFirstResponder()
     }
     func moveCursor(to row: Int) {
@@ -195,7 +196,10 @@ final class FileTable: NSTableView, QLPreviewPanelDataSource, QLPreviewPanelDele
     override func endPreviewPanelControl(_ p: QLPreviewPanel!) { p.dataSource = nil }
     func updatePreview() {
         previews = owner?.targetURLs() ?? []
-        if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible, QLPreviewPanel.shared().dataSource === self { QLPreviewPanel.shared().reloadData() }
+        guard QLPreviewPanel.sharedPreviewPanelExists(), let q = QLPreviewPanel.shared(), q.isVisible else { return }
+        // The system does not notice by itself that the other panel has the keyboard now.
+        if q.dataSource !== self, window?.firstResponder === self { q.updateController() }
+        if q.dataSource === self { q.reloadData() }
     }
     nonisolated func numberOfPreviewItems(in _: QLPreviewPanel!) -> Int { MainActor.assumeIsolated { previews.count } }
     nonisolated func previewPanel(_: QLPreviewPanel!, previewItemAt i: Int) -> QLPreviewItem! { MainActor.assumeIsolated { previews[i] as NSURL } }
