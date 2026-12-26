@@ -302,6 +302,22 @@ impl Test {
         let p = &a.panels[0];
         a.centre.click(Command::MarkAll);
         self.check("centre button: select all", p.targets().len() > 4);
+        // A real click, which Windows gives to whatever lies under the pointer
+        for (c, all) in [(Command::UnmarkAll, false), (Command::MarkAll, true), (Command::UnmarkAll, false), (Command::Invert, true)] {
+            let at = a.centre.middle(crate::command::CENTRE.iter().position(|n| Command::named(n) == Some(c)).unwrap());
+            let under = unsafe {
+                SetCursorPos(at.x, at.y);
+                WindowFromPoint(at)
+            };
+            // Never click into another program.
+            if under == a.centre.window.get() {
+                for f in [MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP] {
+                    unsafe { mouse_event(f, 0, 0, 0, 0) };
+                }
+                settle();
+            }
+            self.check(&format!("a mouse click on {:?}", c.title()), under == a.centre.window.get() && (p.targets().len() > 4) == all);
+        }
         a.centre.click(Command::UnmarkAll);
         self.check("every button explains itself", a.toolbar.commands().iter().chain(&a.centre.commands()).all(|c| a.toolbar.tip(*c).contains("\r\n")));
         self.check("the toolbar is complete", a.toolbar.commands().len() == crate::command::TOOLBAR.iter().filter(|c| **c != "|").count());

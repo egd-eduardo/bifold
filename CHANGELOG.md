@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.1 – not released yet
+## 0.4.1 – 2026-12-26
 
 - Mac: the buttons between the panels work with the mouse. The divider behind them took the clicks, so Select All and the others did nothing
 - Mac: “Open in Other Panel” opens the current folder when the cursor is on a file, as on Windows and Linux; it did nothing before
