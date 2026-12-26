@@ -25,9 +25,9 @@ Or [build it yourself](docs/building.md).
 
 ## Learn it in 5 minutes
 
-[![Watch the tutorial](docs/images/tutorial/video.jpg)](https://youtu.be/AgUvlx-deho)
+[![Watch the tutorial](docs/images/tutorial/video.jpg)](https://youtu.be/S0E-MdFAGB4)
 
-[Watch the video on YouTube](https://youtu.be/AgUvlx-deho) or [read the illustrated tutorial](docs/tutorial.md), for Mac, Windows and Linux.
+[Watch the video on YouTube](https://youtu.be/S0E-MdFAGB4) or [read the illustrated tutorial](docs/tutorial.md), for Mac, Windows and Linux.
 
 ## What it does
 

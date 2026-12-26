@@ -1,8 +1,8 @@
 # Tutorial: Bifold in a few minutes
 
-[![Watch the tutorial](images/tutorial/video.jpg)](https://youtu.be/AgUvlx-deho)
+[![Watch the tutorial](images/tutorial/video.jpg)](https://youtu.be/S0E-MdFAGB4)
 
-**[Watch the video on YouTube](https://youtu.be/AgUvlx-deho)** (5 minutes, with captions), [download it](https://github.com/egd-eduardo/bifold/raw/main/docs/video/bifold-tutorial.mp4) (10 MB), or follow the same steps below. Mac, Windows and Linux work the same way; where a key differs, both are given. The narration is a synthetic voice.
+**[Watch the video on YouTube](https://youtu.be/S0E-MdFAGB4)** (5 minutes, with captions), [download it](https://github.com/egd-eduardo/bifold/raw/main/docs/video/bifold-tutorial.mp4) (10 MB), or follow the same steps below. Mac, Windows and Linux work the same way; where a key differs, both are given. The narration is a synthetic voice.
 
 [Install](#install) · [The window](#the-window) · [Move around](#move-around) · [Copy and move](#copy-and-move) · [Undo](#undo) · [View and edit](#view-and-edit) · [Tabs](#tabs) · [Workspaces](#workspaces) · [Archives](#archives) · [Find](#find-files) · [Synchronise](#compare-and-synchronise) · [Rename](#rename-many-files) · [Servers](#servers) · [Disk space](#what-fills-the-disk) · [Buttons](#arrange-the-buttons) · [Languages](#languages) · [All keys](#keys)
 
