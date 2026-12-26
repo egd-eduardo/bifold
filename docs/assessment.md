@@ -57,7 +57,7 @@ Also seen: FerrumFS, Guth, Gall, Bosum, ZManager, VeloFiler and RCommander. All 
 | Misleading names, content check (**new**) | Tested | Tested | Tested |
 | Continue an interrupted copy (**new**) | Tested | Tested | Tested |
 
-Results on 26 December 2026: macOS 294 checks, Windows 107 on ARM and 107 for x64 under emulation, Linux 115 on X11 and 115 on Wayland, and 109 for Intel/AMD under emulation without the server checks, all passed. The interruption is staged by the tests; nobody has pulled the plug in the middle of a copy.
+Results on 26 December 2026: macOS 294 checks, Windows 133 on ARM and 133 for x64 under emulation, Linux 143 on X11 and 143 on Wayland, and 137 for Intel/AMD under emulation without the server checks, all passed. The interruption is staged by the tests; nobody has pulled the plug in the middle of a copy.
 
 **Planned, not built:** saved rules, directory tree, indexed search, similar pictures, editing and searching on servers.
 

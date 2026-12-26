@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 – 2026-12-26
 
 - **Your own commands** (Tools › Add-ons): a button, key or menu line that runs a program on the selected files. Bifold shows what will run, and a program that fails or hangs cannot stop Bifold. Names of files are passed as arguments, never as part of a script
 - **Command palette** (⇧⌘P, Ctrl+Shift+P): type a few letters to run any command, workspace, favourite or command of your own
