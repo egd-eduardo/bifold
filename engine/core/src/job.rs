@@ -90,6 +90,8 @@ pub struct JobCtl {
     pub(crate) journal: Mutex<Option<crate::history::Journal>>,
     /// The history has this work already.
     pub(crate) recorded: AtomicBool,
+    /// Work that ended well for Bifold, but not for the program that it ran.
+    pub(crate) failed: Mutex<Option<String>>,
 }
 
 impl JobCtl {
@@ -104,6 +106,7 @@ impl JobCtl {
             unrecorded: false,
             journal: Mutex::new(None),
             recorded: AtomicBool::new(false),
+            failed: Mutex::new(None),
         }
     }
     /// A controller nobody listens to; every question is answered with "skip".

@@ -58,6 +58,11 @@ fn type_in(s: &str) {
     settle();
 }
 fn press_in(s: &str) {
+    // Not a key that commands can have
+    if s == "escape" {
+        post(unsafe { GetFocus() }, WM_KEYDOWN, VK_ESCAPE as usize, 1);
+        return settle();
+    }
     key(s);
 }
 fn bare(h: &std::cell::Cell<HWND>) -> HWND {

@@ -526,7 +526,7 @@ let gone = Past.all().first
         try? fm.removeItem(atPath: l + "/ran.txt"); p.reload()
 
         // Failure, switching off and on, import, removal
-        write(script, "#!/bin/sh\necho went wrong >&2\nexit 4\n"); main.run(a); check("a failure is shown", wait(5) { says("4") } && all(NSTextView.self, Sheet.current?.window.contentView).contains { $0.string == "went wrong" }); press(); idle()
+        write(script, "#!/bin/sh\necho went wrong >&2\nexit 4\n"); main.run(a); check("a failure is shown", wait(5) { says("4") } && all(NSTextView.self, Sheet.current?.window.contentView).contains { $0.string == "went wrong" }); press(); idle(); check("and in the history", Past.all().first?.problems.count == 1)
         write(script, "#!/bin/sh\nsleep 30\n"); main.run(a); check("long work shows that it runs", wait(3) { !OperationManager.shared.strip.isHidden }); check("quitting need not wait for it", OperationManager.shared.active.allSatisfy(\.outlives))
         let t0 = Date(); OperationManager.shared.active.first?.job?.cancel(); idle(); check("and can be stopped", Date().timeIntervalSince(t0) < 5 && Sheet.current == nil)
         let f = base + "/addons.json"; try? Store.shared.write(to: f); try? Store.shared.load(from: f); check("imported commands are switched off", settings.addons.first?.on == false && main.toolbar.button(a.id)?.isEnabled == false)

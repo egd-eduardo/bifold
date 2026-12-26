@@ -48,7 +48,7 @@ The Linux app was tested on Debian 13 in a virtual machine on ARM, with X11 and 
 - Bifold cannot undo what another program does, and does not limit it: it runs with your rights.
 - They work on files on this computer, not on servers or inside archives.
 - On Windows and Linux, keys are typed as text, such as `ctrl+shift+1`.
-- **Own commands, the palette, misleading names and continuing were tested on macOS. On Windows and Linux they have not been run yet.**
+- On Windows and Linux they were tested in virtual machines only, like the rest.
 
 ## Servers and cloud storage
 

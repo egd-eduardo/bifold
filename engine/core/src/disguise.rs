@@ -187,6 +187,12 @@ fn content(path: &Path) -> std::io::Result<(Option<&'static str>, bool, bool)> {
     let known = is(TEXT) || KNOWN.iter().any(|o| is(o.3));
     Ok((Some(k.2), known && !is(k.3), false))
 }
+/// What the name alone tells. A virus scanner may refuse the content, and
+/// that is when the name matters most.
+fn unread(path: &Path) -> Option<Finding> {
+    let reasons = reasons(&path.file_name()?.to_string_lossy());
+    (!reasons.is_empty()).then(|| Finding { path: path.to_string_lossy().into_owned(), content: t!("Not read"), reasons, danger: true })
+}
 fn one(path: &Path) -> std::io::Result<Finding> {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let mut reasons = reasons(&name);
@@ -221,6 +227,7 @@ pub fn inspect(ctl: &JobCtl, paths: &[PathBuf]) -> Result<Checked> {
             // Looking inside would download it.
             if platform::is_elsewhere(&m) {
                 c.unread += 1;
+                c.findings.extend(unread(&p));
                 continue;
             }
             match one(&p) {
@@ -230,7 +237,10 @@ pub fn inspect(ctl: &JobCtl, paths: &[PathBuf]) -> Result<Checked> {
                         c.findings.push(f);
                     }
                 }
-                Err(_) => c.unread += 1,
+                Err(_) => {
+                    c.unread += 1;
+                    c.findings.extend(unread(&p));
+                }
             }
             ctl.tick(1, 0);
         }

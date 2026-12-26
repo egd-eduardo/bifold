@@ -19,8 +19,8 @@ The reasons for this order are in [strategy](strategy.md).
 
 ## In the next version
 
-- [x] Own commands, command palette, misleading names, continuing an interrupted copy (built; tested on macOS)
-- [ ] Run their tests on Windows and Linux
+- [x] Own commands, command palette, misleading names, continuing an interrupted copy (built)
+- [x] Run their tests on Windows and Linux (virtual machines)
 
 What follows, with effort, risk and criteria, is in the [assessment](assessment.md).
 

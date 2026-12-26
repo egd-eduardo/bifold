@@ -33,7 +33,7 @@ Also seen: FerrumFS, Guth, Gall, Bosum, ZManager, VeloFiler and RCommander. All 
 
 ## 2. Verified feature inventory
 
-“Tested” means that an automated test ran and passed on that system. Windows and Linux ran on ARM in virtual machines, and the Intel/AMD versions only under emulation. The new features marked **new** were tested on the Mac; **on Windows and Linux they compile and have tests, but have not run there yet**.
+“Tested” means that an automated test ran and passed on that system. Windows and Linux ran on ARM in virtual machines, and the Intel/AMD versions only under emulation. The features marked **new** were tested in the same way on all three systems.
 
 | Feature | macOS | Windows | Linux |
 | --- | --- | --- | --- |
@@ -52,10 +52,12 @@ Also seen: FerrumFS, Guth, Gall, Bosum, ZManager, VeloFiler and RCommander. All 
 | Drives: mount and eject | By hand | By the system | **Missing** |
 | Own programs by file type | Tested | **Missing** | **Missing** |
 | Keys changed in a window | Tested | Settings file only | Settings file only |
-| Own commands (**new**) | Tested | Not run yet | Not run yet |
-| Command palette (**new**) | Tested | Not run yet | Not run yet |
-| Misleading names, content check (**new**) | Tested | Not run yet | Not run yet |
-| Continue an interrupted copy (**new**) | Tested | Not run yet | Not run yet |
+| Own commands (**new**) | Tested | Tested | Tested |
+| Command palette (**new**) | Tested | Tested | Tested |
+| Misleading names, content check (**new**) | Tested | Tested | Tested |
+| Continue an interrupted copy (**new**) | Tested | Tested | Tested |
+
+Results on 26 December 2026: macOS 263 checks, Windows 107 on ARM and 107 for x64 under emulation, Linux 115 on X11 and 115 on Wayland, and 109 for Intel/AMD under emulation without the server checks, all passed. The interruption is staged by the tests; nobody has pulled the plug in the middle of a copy.
 
 **Planned, not built:** saved rules, directory tree, indexed search, similar pictures, editing and searching on servers.
 

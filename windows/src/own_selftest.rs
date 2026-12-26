@@ -83,7 +83,7 @@ impl Test {
         next(|f| f.press(0));
         a.run_own(&o);
         settle();
-        self.check("a failure is shown", SCRIPT.with_borrow(|s| s.as_ref().is_some_and(|s| s.is_empty())));
+        self.check("a failure is shown", SCRIPT.with_borrow(|s| s.as_ref().is_some_and(|s| s.is_empty())) && history::list().first().is_some_and(|e| e.title == "List" && e.problems.len() == 1));
         settings::update(|s| s.addons[0].output = false);
         let o = settings::with(|s| s.addons[0].clone());
         script(&own, if cfg!(windows) { "ping -n 2 127.0.0.1 >nul" } else { "sleep 0.7" });
@@ -136,7 +136,7 @@ impl Test {
 
         // Names and types
         let (odd, evil) = (l.join("odd"), if cfg!(windows) { "invoice\u{202e}fdp.bat" } else { "invoice\u{202e}fdp.sh" });
-        write(odd.join(evil), "echo x");
+        script(&odd.join(evil), if cfg!(windows) { "mkdir \"%~dp0opened\"" } else { "mkdir \"${0%/*}/opened\"" });
         write(odd.join("photo.jpg.exe"), "x");
         write(odd.join("wrong.jpg"), "%PDF-1.4");
         write(odd.join("fine.txt"), "x");
@@ -155,6 +155,8 @@ impl Test {
         });
         key("return");
         self.check("opening it asks", asked.get());
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        self.check("and Cancel opens nothing", !odd.join("opened").exists());
         p.move_cursor(0);
         a.run(Command::Inspect);
         settle();

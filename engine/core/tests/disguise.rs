@@ -77,3 +77,15 @@ fn folders_are_searched_for_what_does_not_fit() {
     assert_eq!((c.files, c.unread), (4, 1));
     assert_eq!(names, ["evil.pdf.exe", "wrong.jpg", "chosen.txt"]);
 }
+#[cfg(unix)]
+#[test]
+fn a_misleading_name_counts_even_if_the_file_cannot_be_read() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = tmp();
+    for n in ["d/bill.pdf.exe", "d/fine.txt"] {
+        std::fs::set_permissions(put(t.path(), n, "x"), std::fs::Permissions::from_mode(0)).unwrap();
+    }
+    let c = disguise::inspect(&JobCtl::silent(), &[t.path().join("d")]).unwrap();
+    assert_eq!((c.files, c.unread, c.findings.len()), (0, 2, 1));
+    assert!(c.findings[0].danger && c.findings[0].path.ends_with("bill.pdf.exe"));
+}

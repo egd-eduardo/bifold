@@ -456,9 +456,10 @@ pub fn finish(ctl: &JobCtl, title: &str, failed: Option<&Error>, report: Option<
     if ctl.recorded.load(Ordering::Relaxed) || failed.is_some_and(|e| matches!(e.kind, Kind::PasswordRequired | Kind::WrongPassword)) {
         return;
     }
-    let end = failed.map_or(End::Done, |e| if e.is_cancelled() { End::Cancelled } else { End::Failed });
+    let inside = ctl.failed.lock().unwrap().take();
+    let end = failed.map_or(if inside.is_some() { End::Failed } else { End::Done }, |e| if e.is_cancelled() { End::Cancelled } else { End::Failed });
     let errors = report.map_or(&[][..], |r| &r.errors);
-    let problems = failed.filter(|e| !e.is_cancelled()).into_iter().chain(errors).take(100).map(|e| e.to_string()).collect();
+    let problems = failed.filter(|e| !e.is_cancelled()).into_iter().chain(errors).take(100).map(|e| e.to_string()).chain(inside).collect();
     note(title, end, report.map_or(0, |r| r.skipped) + errors.len() as u64, problems);
 }
 /// Remember work that cannot be undone, in the words of the front end.

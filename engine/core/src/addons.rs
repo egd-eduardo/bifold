@@ -287,6 +287,7 @@ pub fn run(ctl: &JobCtl, a: &Addon, s: &Scene) -> Result<Outcome> {
                 Some(c) => t!("It ended with the error code {}", c),
                 None => t!("It was stopped by the system"),
             });
+            *ctl.failed.lock().unwrap() = o.failed.clone();
             break;
         }
         ctl.tick(1, 0);

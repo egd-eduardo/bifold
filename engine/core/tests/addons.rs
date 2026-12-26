@@ -92,7 +92,7 @@ mod unix {
         bad("/bin/sh", "-c \"cat %1\"");
         bad("/bin/bash", "-lc \"cat '%F'\"");
         bad("sh", "-c %1");
-        bad("/bin/zsh", "-x -c \"echo %P\"");
+        bad("/bin/bash", "-x -c \"echo %P\"");
         bad("/usr/bin/perl", "-ne \"print %N\"");
         bad("/bin/sh", "-c%1");
         addons::check(&addon("/bin/sh", "-c \"cat \\$1\" sh %1")).unwrap();
@@ -164,10 +164,13 @@ mod windows {
     fn batch_files_get_names_unharmed() {
         let t = tmp();
         let p = put(t.path(), "show.bat", "@echo off\r\necho [%~1]\r\n");
-        let f = put(t.path(), "a & echo owned> owned.txt", "");
-        let s = Scene { files: vec![f], folder: t.path().into(), other: PathBuf::new() };
-        let _ = addons::run(&JobCtl::silent(), &addon(p.to_str().unwrap(), "%1"), &s);
-        assert!(!t.path().join("owned.txt").exists());
+        // Everything that cmd.exe could read as more than a name
+        for n in ["a & mkdir owned", "&mkdir owned", "^&mkdir owned&", "%CD%&mkdir owned", "a) & mkdir owned", "!x! ; mkdir owned"] {
+            let f = put(t.path(), n, "");
+            let s = Scene { files: vec![f], folder: t.path().into(), other: PathBuf::new() };
+            let o = addons::run(&JobCtl::silent(), &addon(p.to_str().unwrap(), "%1"), &s);
+            assert!(!t.path().join("owned").exists(), "{n}: {o:?}");
+        }
     }
     #[test]
     fn names_stay_out_of_scripts() {
