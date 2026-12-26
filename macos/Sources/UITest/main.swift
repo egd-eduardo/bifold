@@ -514,6 +514,8 @@ let gone = Past.all().first
         write(l + "/pane/page.txt", "changed on disk\n"); check("a change on disk shows", wait(6) { v.text.string == "changed on disk\n" })
         try! fm.removeItem(atPath: l + "/pane/page.txt"); check("a deleted file leaves it", wait(6) { v.name.stringValue != "page.txt" && !v.text.string.contains("changed") })
         p.table.moveCursor(to: 0); check("nothing chosen, nothing shown", wait(2) { v.name.stringValue.isEmpty && v.note.stringValue == tr("Select a file to see it here.") })
+        main.window.layoutIfNeeded(); let shut = all(IconButton.self, v).first { $0.accessibilityIdentifier() == "close-preview" }
+        check("its close button stays at the right", shut.map { v.convert($0.bounds, from: $0).maxX > v.bounds.width - 20 } == true, "\(shut.map { v.convert($0.bounds, from: $0) } ?? .zero) of \(v.bounds.width)")
         main.window.setFrame(.init(x: 60, y: 60, width: 800, height: 500), display: true); pump(0.2)
         check("it fits a small window", p.view.frame.width >= 250 && q.view.frame.width >= 250 && v.frame.width >= 200 && v.frame.maxX <= 801, "\(p.view.frame.width) \(q.view.frame.width) \(v.frame)")
         main.window.setFrame(.init(x: 60, y: 60, width: 1240, height: 760), display: true); pump(0.2)

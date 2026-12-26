@@ -20,6 +20,9 @@ final class PreviewPane: NSView {
         let shut = IconButton(NSImage(systemSymbolName: "xmark", accessibilityDescription: nil), tr("Close"), close)
         let titles = stack([name, info], .vertical, spacing: 2)
         let head = stack([titles, shut])
+        head.distribution = .fill
+        shut.setContentHuggingPriority(.required, for: .horizontal)
+        shut.setAccessibilityIdentifier("close-preview")
         titles.setContentHuggingPriority(.init(1), for: .horizontal)
         let all = stack([head, host], .vertical, spacing: 8)
         for v in [head, host] as [NSView] { v.widthAnchor.constraint(equalTo: all.widthAnchor).isActive = true }
