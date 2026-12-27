@@ -4,18 +4,20 @@
 
 ![Two panels side by side](docs/images/panels-light.png)
 
-Bifold puts two folders next to each other and lets you do everything from the keyboard: F5 copies to the other side, F6 moves, F3 looks inside. If you know orthodox file managers, your fingers already know Bifold. If you don't, it still behaves like a Mac app.
+Bifold puts two folders next to each other and lets you do everything from the keyboard: F5 copies to the other side, F6 moves, F3 looks inside. If you know orthodox file managers, your fingers already know Bifold. If you don't, it still behaves like any other app on your system.
 
-**Version 0.4** for macOS 13 or later on Apple silicon, and for Windows 10 (1809) or later and Linux with GTK 4.12 or newer, both on Intel/AMD and ARM. The Windows and Linux apps are new and do not have everything the Mac app has. See [known limitations](docs/known-limitations.md).
+**[Download the latest version](https://github.com/egd-eduardo/bifold/releases/latest)** for macOS 13 or later on Apple silicon, and for Windows 10 (1809) or later and Linux with GTK 4.12 or newer, both on Intel/AMD and ARM. The Windows and Linux apps do not have everything the Mac app has. See [known limitations](docs/known-limitations.md).
 
 ## Install
 
-1. Download the `.dmg` from [Releases](https://github.com/egd-eduardo/bifold/releases) and drag Bifold to Applications.
+1. Download the `.dmg` from [Releases](https://github.com/egd-eduardo/bifold/releases/latest) and drag Bifold to Applications.
 2. This build is not notarised by Apple, so macOS blocks it the first time. Open it once, then choose **System Settings › Privacy & Security › Open Anyway**.
 
 On Windows, download the `setup.exe` for your processor (`x64` for Intel and AMD, `arm64` for ARM), or the portable ZIP, which keeps its settings in its own folder. Neither needs an administrator. The files are not signed, so SmartScreen warns the first time: choose **More info › Run anyway**.
 
 On Linux, you need Ubuntu 24.04, Debian 13, Fedora 39 or anything newer. Download the `.deb` for your processor (`amd64` for Intel and AMD, `arm64` for ARM) and install it with `sudo apt install ./Bifold-*.deb`. On other systems, unpack the `.tar.gz` and run `./install.sh`, which installs for you alone and needs no administrator.
+
+From version 0.7.0 on, Bifold updates itself: choose **Check for Updates…** in the Bifold menu on a Mac, or in Help on Windows and Linux. Older versions need a newer one installed by hand once.
 
 Or [build it yourself](docs/building.md).
 
@@ -47,6 +49,7 @@ Or [build it yourself](docs/building.md).
 - **See what fills the disk**, as a picture and a list
 - **Compare and synchronise** folders, with every change shown before anything happens
 - **Batch rename** with live preview, checksums, duplicate finder, split and join
+- **Updates from within Bifold**, with the author’s signature checked first
 - **Ten languages**: Chinese (simplified), English, French, German, Hindi, Japanese, Lithuanian, Portuguese, Spanish and Ukrainian
 - **Your own programs** for viewing and editing by file type, your own shortcuts; light and dark on macOS and Linux
 

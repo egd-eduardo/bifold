@@ -1,6 +1,6 @@
 # Releasing
 
-1. Update `version` in `Cargo.toml` and `CHANGELOG.md`.
+1. Update `version` in `Cargo.toml` and `CHANGELOG.md`. Read README.md and the roadmap once: do they still describe this version?
 2. Run all tests in [building.md](building.md) and `python3 scripts/notices.py`.
 3. `scripts/package-macos.sh`, then `scripts/package-windows.sh` for the Windows programs and ZIPs.
 4. On Windows, compile `scripts/windows-installer.iss` for each processor, install, and run `Bifold.exe --self-test pictures`.

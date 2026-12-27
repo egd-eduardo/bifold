@@ -10,7 +10,7 @@ Read in December 2026 on product pages, manuals and repositories; none of the ri
 
 | | Systems | Price | Undo | Replaced files come back | Command palette | Servers | Own commands or plugins |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| **Bifold, this branch** | macOS, Windows, Linux | Free, Apache 2.0 | Yes, after a restart too | Yes | Yes | macOS, Linux | Own commands |
+| **Bifold** | macOS, Windows, Linux | Free, Apache 2.0 | Yes, after a restart too | Yes | Yes | On all three systems | Own commands |
 | [rustyfiles](https://github.com/gelenmedya/rustyfiles) | Windows; macOS and Linux in beta | Free, MIT | Undo and redo; lasting not stated | – | Yes | FTP, SFTP, clouds through an add-on | Add-ons |
 | [Ferail](https://github.com/jonx/Ferail) | macOS; Windows and Linux are early ports | Free, Apache or MIT | In the running app; its documents say only when nothing was replaced | No | Yes | – | – |
 | [Total Commander](https://www.ghisler.com/) 11.58 | Windows | €42 | Only in the rename tool | – | – | FTP | Many plugins |
@@ -129,8 +129,9 @@ Left out on purpose: an AI assistant, plugins of Total Commander, previews made 
 | --- | --- |
 | **0.5** (done) | Opportunities 1 to 4 and the preview pane, on all three systems |
 | **0.6** (done) | Windows servers |
-| **0.7** | Real Intel/AMD tests, automatic tests, Windows dark mode and dragging out, Linux drives, accessibility |
-| **0.8** | Saved rules |
+| **0.7** (done) | Updates from within Bifold, Chinese, Hindi and Japanese |
+| **Next** | Real Intel/AMD tests, automatic tests, Windows dark mode and dragging out, Linux drives, accessibility |
+| After that | Saved rules |
 | Later | Similar pictures, tree, indexed search, signing |
 
 ## 8. Acceptance criteria

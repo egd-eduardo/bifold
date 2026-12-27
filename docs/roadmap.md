@@ -17,23 +17,31 @@
 
 The reasons for this order are in [strategy](strategy.md).
 
+## Done in 0.4
+
+- [x] Undo and a history that last, also for replaced files
+- [x] Workspaces: both panels with their tabs under a name
+- [x] French, German, Lithuanian, Portuguese, Spanish and Ukrainian
+- [x] Test undo and workspaces on real Windows and Linux (ARM; Intel/AMD emulated)
+
 ## Done in 0.5
 
 - [x] Own commands, command palette, misleading names, continuing an interrupted copy (built)
 - [x] A preview pane beside the panels
 - [x] Run their tests on Windows and Linux (virtual machines)
 
+## Done in 0.6 and 0.7
+
+- [x] Windows: servers and cloud storage
+- [x] Updates from within Bifold
+- [x] Chinese, Hindi and Japanese
+
 What follows, with effort, risk and criteria, is in the [assessment](assessment.md).
 
 ## Next
 
-- [x] Undo and a history that last, also for replaced files
-- [x] Test undo and workspaces on real Windows and Linux (ARM; Intel/AMD emulated)
 - [ ] Automatic builds and tests on GitHub
-- [x] French, German, Lithuanian, Portuguese, Spanish and Ukrainian; then Chinese, Hindi and Japanese
-- [x] Updates from within Bifold
 - [ ] Test on a real Intel/AMD computer with Windows, and one with Linux
-- [x] Windows: servers and cloud storage
 - [ ] Windows: dark mode, dragging out
 - [ ] Linux: mounting drives, Flatpak
 - [ ] Windows and Linux: screen readers, keys changed in a window
@@ -41,9 +49,7 @@ What follows, with effort, risk and criteria, is in the [assessment](assessment.
 
 ## After that
 
-- [x] Workspaces: both panels with their tabs under a name
 - [ ] Saved rules, always with a preview and always undoable
-- [x] Continue an interrupted copy from the history
 
 ## Later
 
