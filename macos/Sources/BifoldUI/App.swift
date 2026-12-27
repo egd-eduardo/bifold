@@ -5,6 +5,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public private(set) var main: MainWindow!
     public func applicationDidFinishLaunching(_: Notification) {
         Engine.start()
+        let firstTime = !FileManager.default.fileExists(atPath: Store.file)
         Store.shared.startHistory()
         // Explanations appear sooner than the system's one and a half seconds.
         UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 250])
@@ -12,6 +13,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         main.show()
         NSApp.activate(ignoringOtherApps: true)
         Past.offerToContinue(main)
+        Updates.start(main, firstTime: firstTime)
     }
     public func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
         let n = OperationManager.shared.active.count { !$0.outlives }
@@ -79,7 +81,7 @@ enum AppMenu {
             return i
         }
         _ = add("Bifold", [
-            std(tr("About Bifold"), #selector(AppDelegate.about(_:))), .separator(), app(.settings), .separator(), services, .separator(),
+            std(tr("About Bifold"), #selector(AppDelegate.about(_:))), app(.update), .separator(), app(.settings), .separator(), services, .separator(),
             std(tr("Hide Bifold"), #selector(NSApplication.hide(_:)), "h"), std(tr("Hide Others"), #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
             std(tr("Show All"), #selector(NSApplication.unhideAllApplications(_:))), .separator(), app(.quit),
         ])

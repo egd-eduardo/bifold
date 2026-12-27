@@ -163,7 +163,7 @@ pub fn connect() {
     jobs::run("", Show::quietly(app().window.get()), |_| prepare(), |r| match r {
         Ok(()) => choose(),
         Err(e) if e.kind == Kind::Unsupported && !BUILD.0.is_empty() => {
-            let about = t!("Bifold connects with rclone {}, a free, open source program. It is downloaded once from rclone.org (about 30 MB) and checked before use. Bifold downloads nothing else.", VERSION);
+            let about = t!("Bifold connects with rclone {}, a free, open source program. It is downloaded once from rclone.org (about 30 MB) and checked before use.", VERSION);
             if form::ask(app().window.get(), "Set up connections to servers?", &about, vec![], &["Download", "Cancel"]).is_some() {
                 jobs::run("Download rclone", Show::over(app().window.get()), install, |r| match r {
                     Ok(()) => connect(),

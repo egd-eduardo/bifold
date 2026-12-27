@@ -417,7 +417,7 @@ let gone = Past.all().first
         paneChecks()
         previewChecks()
         windows(p, q)
-        languageChecks(); settingsChecks()
+        languageChecks(); settingsChecks(); updateChecks()
         // Session
         main.saveSession(); let saved = read(base + "/settings.json") ?? ""; check("session is saved", saved.contains("bifold-ui"))
     }
@@ -659,11 +659,38 @@ let gone = Past.all().first
         let same = zip(here, english).filter { $0 == $1 && !system.contains($0) }.map(\.0)
         check("menus in “\(code)”", here.count == english.count && (code == "en" || same.count < 3), "\(same)")
         Language.use(["xx", "pt-BR"]); check("a regional language is found", Language.current == "pt" && tr("{} of {}", 1, 2) == "1 de 2")
-        Language.use(["ja"]); check("an unknown language gives English", Language.current == "en" && tr("Cancel") == "Cancel")
+        Language.use(["xx"]); check("an unknown language gives English", Language.current == "en" && tr("Cancel") == "Cancel")
         check("values can change places", { Language.use(["es"]); return tr("All {} in “{}” can be read and match their checksums.", "3", "a").hasPrefix("3 en “a”") }())
         Language.use(["uk"]); check("three forms of a plural", [1, 3, 5, 12, 22].map { count($0, "file") } == ["1 файл", "3 файли", "5 файлів", "12 файлів", "22 файли"], "\([1, 3, 5].map { count($0, "file") })")
+        Language.use(["zh-Hans-PT"]); check("Chinese has one form", [1, 3].map { count($0, "file") } == ["1 个文件", "3 个文件"])
+        Language.use(["zh-Hant-TW", "ja-JP"]); check("traditional Chinese goes to the next language", Language.current == "ja")
+        Language.use(["hi"]); check("Hindi counts nought as one", [0, 1, 3].map { count($0, "file") } == ["0 फ़ाइल", "1 फ़ाइल", "3 फ़ाइलें"])
         Language.use(["lt"]); check("and in Lithuanian", [1, 3, 10, 21].map { count($0, "item") } == ["1 elementas", "3 elementai", "10 elementų", "21 elementas"])
         Language.use([code]); AppMenu.install(main)
+    }
+    /// With a release folder of its own, and a file that only looks like a disk image.
+    func updateChecks() {
+        let site = base + "/site", app = base + "/Bifold.app/Contents/MacOS/Bifold", list = try! String(contentsOfFile: #filePath.replacingOccurrences(of: "macos/Sources/UITest/main.swift", with: "engine/core/tests/update/update.txt"), encoding: .utf8)
+        let key = "RWSotgOau2PN0aUqZa09Zd0IQe50hyikMP9ZcCIJs0z0KTB1y3oEe7LV", title = { Sheet.current?.window.accessibilityLabel() }
+        write(site + "/latest/download/update.txt", list); write(site + "/download/v9.8.7/Bifold-9.8.7-macos-arm64.dmg", "a stand-in for macos-arm64.dmg\n"); write(app, "the one in use")
+        var opened: [URL] = [], left = false
+        (Updates.exe, Updates.version, Updates.open, Updates.quit) = (app, "0.6.0", { opened.append($0) }, { left = true })
+        Updates.from = ["base": "file://" + site, "key": key]
+        Updates.start(main, firstTime: true); pump(0.2); check("somebody new is not asked about versions", Sheet.current == nil && settings.updates.isEmpty)
+        Updates.start(main, firstTime: false); sheet("looking for versions is asked"); shot("update-ask", Sheet.current!.window); press(1); check("no means no", settings.updates == "never" && settings.nextLook == 0)
+        Updates.start(main, firstTime: false); idle(); check("and is not asked again", Sheet.current == nil && settings.nextLook == 0)
+        Store.shared.update { $0.updates = "daily" }
+        Updates.start(main, firstTime: false); check("a new version is told at the start", wait { title() == tr("Bifold {} is available", "9.8.7") }); shot("update", Sheet.current!.window)
+        press(2); check("not now means not for days", settings.nextLook > Date().timeIntervalSince1970 + 3 * 86400); Updates.start(main, firstTime: false); idle(); check("and nobody is bothered before", Sheet.current == nil)
+        Updates.version = "9.8.7"; main.run(.update); check("the newest version says so", wait { title() == tr("Bifold {} is the newest version", "9.8.7") }); shot("update-none", Sheet.current!.window); press(); idle()
+        Updates.version = "0.6.0"; Updates.from = ["base": "file://" + site + "/nothing", "key": key]
+        main.run(.update); check("without a connection the one who asks is told", wait { title() == tr("Bifold could not look for a new version") }); shot("update-offline", Sheet.current!.window); press()
+        Store.shared.update { $0.nextLook = 0 }; Updates.start(main, firstTime: false); idle(); check("and nobody else", Sheet.current == nil && settings.nextLook == 0)
+        Updates.from = ["base": "file://" + site, "key": key]
+        main.run(.update); wait { Sheet.current != nil }; press(1); check("what is new is on GitHub", opened.map(\.host) == ["github.com"] && title() == tr("Bifold {} is available", "9.8.7"))
+        press(0); check("what cannot be opened changes nothing", wait(20) { title() == tr("Bifold was not updated") } && read(app) == "the one in use" && !left); shot("update-failed", Sheet.current!.window); press(); idle()
+        check("nothing is left beside the app", ((try? fm.contentsOfDirectory(atPath: base)) ?? []).allSatisfy { !$0.hasPrefix(".Bifold-update") }); check("updates stay out of the history", !Past.all().contains { $0.title.contains("Bifold") })
+        Updates.exe = base + "/elsewhere"; main.run(.update); wait { Sheet.current != nil }; press(0); check("a copy that cannot replace itself leads to GitHub", opened.count == 2 && Sheet.current == nil); shot("update-page", main.window)
     }
     func settingsChecks() {
         for t in ["General", "Appearance", "Files", "Programs", "Shortcuts", "Add-ons"] { SettingsWindow.show(tab: t); pump(0.2); shot("settings-\(t.lowercased())", newest()) }

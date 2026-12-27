@@ -74,6 +74,10 @@ struct Settings: Codable, Equatable {
     var keepReplaced = true
     /// How far these settings have followed the program.
     var revision = 0
+    /// Whether to look for new versions: "daily" or "never"; empty until somebody was asked.
+    var updates = ""
+    /// Not before this time, in seconds since 1970
+    var nextLook = 0.0
     var openArchives = true
     var archiveFormat = "zip"
     var archiveLevel = 6

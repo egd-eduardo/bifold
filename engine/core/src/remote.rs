@@ -159,8 +159,11 @@ fn encrypted_settings(s: &Setup) -> Result<PathBuf> {
             .args(["config", "encryption", "set", "--password-command", print.as_ref(), "--config"])
             .arg(&file)
             .env("BIFOLD_SECRET", &s.secret)
+            // No pipe: another program that starts at this moment could inherit it and keep us waiting.
             .stdin(Stdio::null())
-            .output()?;
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()?;
         if !locked() {
             return Err(Error::new(Kind::Unsafe, "The sign-in details could not be protected, so connections are switched off").at(&file));
         }

@@ -30,7 +30,8 @@ What follows, with effort, risk and criteria, is in the [assessment](assessment.
 - [x] Undo and a history that last, also for replaced files
 - [x] Test undo and workspaces on real Windows and Linux (ARM; Intel/AMD emulated)
 - [ ] Automatic builds and tests on GitHub
-- [x] French, German, Lithuanian, Portuguese, Spanish and Ukrainian
+- [x] French, German, Lithuanian, Portuguese, Spanish and Ukrainian; then Chinese, Hindi and Japanese
+- [x] Updates from within Bifold
 - [ ] Test on a real Intel/AMD computer with Windows, and one with Linux
 - [x] Windows: servers and cloud storage
 - [ ] Windows: dark mode, dragging out

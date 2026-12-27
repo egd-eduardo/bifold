@@ -43,7 +43,7 @@ cat > "$APP/Contents/Info.plist" <<P
 <key>CFBundleVersion</key><string>$VERSION</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
-<key>CFBundleLocalizations</key><array><string>en</string>$LANGUAGES<string>pt-PT</string></array>
+<key>CFBundleLocalizations</key><array><string>en</string>$LANGUAGES<string>pt-PT</string><string>zh-Hans</string></array>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
 <key>NSHighResolutionCapable</key><true/>

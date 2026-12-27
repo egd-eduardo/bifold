@@ -34,6 +34,8 @@ mod settings;
 #[cfg(windows)]
 mod tools;
 #[cfg(windows)]
+mod updates;
+#[cfg(windows)]
 mod viewer;
 #[cfg(windows)]
 mod win;
@@ -41,7 +43,15 @@ mod win;
 #[cfg(windows)]
 fn main() {
     let mut args = std::env::args_os().skip(1);
-    let first = args.next().map(|a| if std::path::Path::new(&a).exists() { std::path::absolute(&a).map_or(a, Into::into) } else { a });
+    let mut first = args.next();
+    // Started by the version that this one has replaced
+    if first.as_deref() == Some("--after".as_ref()) {
+        if let Some(p) = args.next().and_then(|p| p.to_str()?.parse().ok()) {
+            bifold_core::update::wait_for(p);
+        }
+        first = args.next();
+    }
+    let first = first.map(|a| if std::path::Path::new(&a).exists() { std::path::absolute(&a).map_or(a, Into::into) } else { a });
     let pictures = args.next().and_then(|p| std::path::absolute(p).ok());
     // Windows looks for programs and libraries in the current folder, which may be anyone's.
     let _ = std::env::set_current_dir(app::system_dir());
@@ -50,12 +60,14 @@ fn main() {
     if first.as_deref() == Some("--self-test".as_ref()) {
         std::process::exit(selftest::run(pictures));
     }
+    let first_time = !settings::file().exists();
     settings::load();
     app::start();
     if let Some(p) = first {
         app::app().panel().typed(&p.to_string_lossy());
     }
     app::app().offer_to_continue();
+    updates::start(first_time);
     while win::step() {}
     bifold_core::remote::stop();
 }

@@ -9,6 +9,9 @@ mod format;
 #[path = "../../windows/src/addons.rs"]
 mod addons;
 #[cfg(target_os = "linux")]
+#[path = "../../windows/src/updates.rs"]
+mod updates;
+#[cfg(target_os = "linux")]
 #[path = "../../windows/src/peek.rs"]
 mod peek;
 
@@ -35,12 +38,16 @@ fn main() {
     if first.as_deref() == Some("--self-test".as_ref()) {
         std::process::exit(selftest::run(pictures));
     }
+    let first_time = !settings::file().exists();
     settings::load();
     app::start();
     if let Some(p) = first {
         app::app().panel().typed(&p.to_string_lossy());
     }
-    gtk::glib::idle_add_local_once(|| app::app().offer_to_continue());
+    gtk::glib::idle_add_local_once(move || {
+        app::app().offer_to_continue();
+        updates::start(first_time);
+    });
     while !app::app().closed.get() {
         gtk::glib::MainContext::default().iteration(true);
     }

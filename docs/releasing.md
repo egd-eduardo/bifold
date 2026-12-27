@@ -6,7 +6,14 @@
 4. On Windows, compile `scripts/windows-installer.iss` for each processor, install, and run `Bifold.exe --self-test pictures`.
 5. On Linux, run `scripts/package-linux.sh` for `arm64` and `amd64`, install each, and run `bifold --self-test pictures`.
 6. Open the app from the disk image and try a copy, an archive and a delete.
-7. Tag `vX.Y.Z`, push, and attach all files and their `.sha256` to a GitHub release.
+7. With all files and their `.sha256` in one folder, run `swift scripts/sign-release.swift sign FOLDER X.Y.Z`. macOS asks for consent to use the key. This writes `update.txt`; without it, or if it belongs to other files, installed copies do not find or do not accept the release.
+8. Tag `vX.Y.Z`, push, and attach all files, their `.sha256` and `update.txt` to a GitHub release.
+
+## The key for updates
+
+It is in the login keychain of the maintainer’s Mac, as “Bifold release signing key”. `swift scripts/sign-release.swift backup FILE` copies it to a file: keep that offline and private, since whoever has it can sign an update. `restore FILE` puts it on another Mac. The public half is in `engine/core/src/update.rs`.
+
+To try a whole update, make a key with `BIFOLD_SIGNING_KEY=FILE`, build a lower version with `BIFOLD_TEST_UPDATES="file:///folder|PUBLIC-KEY"`, and lay the folder out as `latest/download/update.txt` and `download/vX.Y.Z/…`.
 
 ## Signing and notarisation
 

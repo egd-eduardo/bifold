@@ -72,6 +72,9 @@ final class SettingsWindow: ToolWindow, NSTableViewDelegate {
             Store.shared.update { $0.language = v }
             Sheet.show(on: window, tr("The language changes when you open Bifold again"), tr("Work that is running can finish first."), buttons: ["OK"]) { _ in }
         }
+        let look = Bound(checkbox: tr("Look for new versions once a day"))
+        look.state = settings.updates == "daily" ? .on : .off
+        look.changed = { on in Store.shared.update { $0.updates = on ? "daily" : "never" } }
         let backup = ActionButton(tr("Export…")) { [weak self] in self?.export() }
         let restore = ActionButton(tr("Import…")) { [weak self] in self?.importFile() }
         let reset = ActionButton(tr("Restore Defaults…")) { [weak self] in
@@ -86,7 +89,7 @@ final class SettingsWindow: ToolWindow, NSTableViewDelegate {
             (tr("Left panel starts in:"), text(\.startLeft, tr("Where you left off"))), (tr("Right panel starts in:"), text(\.startRight, tr("Where you left off"))),
             (tr("Space key:"), toggle(tr("Opens Quick Look instead of selecting"), \.spaceOpensQuickLook)), (tr("Return key:"), toggle(tr("Opens archives like folders"), \.openArchives)),
             (tr("Search stops after:"), number([(1000, tr("1,000 results")), (10_000, tr("10,000 results")), (100_000, tr("100,000 results")), (0, tr("No limit"))], \.searchLimit)),
-            (tr("Language:"), language), (tr("Settings file:"), stack([backup, restore, reset])),
+            (tr("Language:"), language), (tr("Updates:"), look), (tr("Settings file:"), stack([backup, restore, reset])),
         ])
     }
     private func appearance() -> NSView {

@@ -19,7 +19,7 @@ public enum Language {
         // The parts that the system draws, such as the panels for opening and saving, follow for as long as Bifold runs.
         let d = UserDefaults.standard, domain = UserDefaults.argumentDomain
         var given = d.volatileDomain(forName: domain)
-        given["AppleLanguages"] = [own == "pt" ? "pt-PT" : own] // To Apple, “pt” alone is Brazil's.
+        given["AppleLanguages"] = [["pt": "pt-PT", "zh": "zh-Hans"][own] ?? own] // To Apple, “pt” alone is Brazil's.
         d.removeVolatileDomain(forName: domain)
         d.setVolatileDomain(given, forName: domain)
     }
@@ -37,7 +37,7 @@ public enum Language {
     static func form(_ n: Int) -> Int {
         let ones = n % 10, tens = n % 100
         switch current {
-        case "fr": return n > 1 ? 1 : 0
+        case "fr", "hi": return n > 1 ? 1 : 0
         case "lt": return ones == 1 && tens != 11 ? 0 : ones == 0 || 11..<20 ~= tens ? 2 : 1
         case "uk": return ones == 1 && tens != 11 ? 0 : 2..<5 ~= ones && !(12..<15 ~= tens) ? 1 : 2
         default: return n == 1 ? 0 : 1

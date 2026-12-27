@@ -345,4 +345,68 @@ impl Test {
         a.refresh();
         settle();
     }
+    /// With a release folder of its own, and files that only look like programs.
+    pub fn updates(&mut self, _: &Rc<App>) {
+        use crate::updates::{self, Me};
+        let base = self.l.parent().expect("the test folder").join("site");
+        let list = include_str!("../../engine/core/tests/update/update.txt");
+        write(&base.join("latest/download/update.txt"), list);
+        for (os, end) in [("windows", "arm64-portable.zip"), ("windows", "x64-portable.zip"), ("linux", "arm64.tar.gz"), ("linux", "amd64.tar.gz")] {
+            write(&base.join(format!("download/v9.8.7/Bifold-9.8.7-{os}-{end}")), &format!("a stand-in for {os}-{end}\n"));
+        }
+        // On Linux only a program in this place replaces itself; what is there stays, as the stand-in cannot be unpacked.
+        let exe = if cfg!(windows) { base.join("Bifold.exe") } else { crate::app::home().join(".local/bin/bifold") };
+        if cfg!(windows) {
+            write(&exe, "the one in use");
+            write(&base.join("portable.txt"), "");
+        }
+        let place = base.display().to_string().trim_start_matches(r"\\?\").replace('\\', "/").replace(' ', "%20");
+        let from = |b: String| bifold_core::update::Source { base: b, key: "RWSotgOau2PN0aUqZa09Zd0IQe50hyikMP9ZcCIJs0z0KTB1y3oEe7LV".into() };
+        let here = from(format!("file:///{}", place.trim_start_matches('/')));
+        let as_version = |v: &str| updates::pretend(Me { exe: exe.clone(), version: v.into(), from: here.clone() });
+        let none_left = || SCRIPT.with_borrow(|s| s.as_ref().is_some_and(|s| s.is_empty()));
+        let soon = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()) + 3 * 24 * 60 * 60;
+        let state = || settings::with(|s| (s.updates.clone(), s.next_look));
+
+        as_version("0.6.0");
+        updates::start(true);
+        settle();
+        self.check("somebody new is not asked about versions", state().0.is_empty());
+        self.next_shot("update-ask", |f| f.press(1));
+        updates::start(false);
+        settle();
+        self.check("no means no", state() == ("never".into(), 0));
+        updates::start(false);
+        settle();
+        self.check("and is not asked again", none_left() && state().1 == 0);
+        next(|f| f.press(0));
+        updates::ask();
+        self.next_shot("update", |f| f.press(2));
+        updates::start(false);
+        settle();
+        self.check("a new version is told at the start, and not again for days", none_left() && state().0 == "daily" && state().1 > soon());
+        updates::start(false);
+        settle();
+        as_version("9.8.7");
+        self.next_shot("update-none", |f| f.press(0));
+        updates::look(true);
+        settle();
+        self.check("the newest version says so", none_left() && state().1 < soon());
+        as_version("0.6.0");
+        updates::pretend(Me { exe: exe.clone(), version: "0.6.0".into(), from: from(here.base.clone() + "/nothing") });
+        self.next_shot("update-offline", |f| f.press(0));
+        updates::look(true);
+        settle();
+        settings::update(|s| s.next_look = 0);
+        updates::start(false);
+        settle();
+        self.check("without a connection only the one who asks is told", none_left() && state().1 == 0);
+        as_version("0.6.0");
+        next(|f| f.press(1));
+        next(|f| f.press(0));
+        self.next_shot("update-failed", |f| f.press(0));
+        updates::look(true);
+        settle();
+        self.check("a new version that cannot be unpacked changes nothing", none_left() && (!cfg!(windows) || fs::read_to_string(&exe).is_ok_and(|s| s == "the one in use")));
+    }
 }

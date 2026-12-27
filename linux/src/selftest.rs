@@ -716,7 +716,7 @@ pub fn run(shots: Option<PathBuf>) -> i32 {
     let a = app();
     settle();
     a.activate(0);
-    let parts: [(&str, fn(&mut Test, &Rc<App>)); 9] = [("panels", Test::panels), ("tabs", Test::tabs), ("bars", Test::bars), ("files", Test::files), ("archives", Test::archives), ("tools", Test::tools), ("servers", Test::servers), ("addons", Test::addons), ("pane", Test::pane)];
+    let parts: [(&str, fn(&mut Test, &Rc<App>)); 10] = [("panels", Test::panels), ("tabs", Test::tabs), ("bars", Test::bars), ("files", Test::files), ("archives", Test::archives), ("tools", Test::tools), ("servers", Test::servers), ("addons", Test::addons), ("pane", Test::pane), ("updates", Test::updates)];
     for (name, f) in parts {
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut t, &a))).is_err() {
             t.check(&format!("{name}: the program failed"), false);

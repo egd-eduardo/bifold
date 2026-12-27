@@ -126,7 +126,7 @@ const KNOWN: &[Known] = &[
     Known(257, b"ustar", "TAR archive", &["tar"]),
     Known(0, b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "Older Office document", &["doc", "xls", "ppt", "dot", "xlt", "pps", "pot", "msg", "msi", "msp", "db", "vsd", "pub", "mpp"]),
     Known(0, b"{\\rtf", "RTF document", &["rtf", "doc"]),
-    Known(0, b"SQLite format 3\0", "SQLite database", &["sqlite", "sqlite3", "db", "db3"]),
+    Known(0, b"SQLite format 3\0", "Database (SQLite)", &["sqlite", "sqlite3", "db", "db3"]),
 ];
 /// Endings of a ZIP file by another name. Others may exist, so a ZIP is only
 /// reported when the ending belongs to something else.

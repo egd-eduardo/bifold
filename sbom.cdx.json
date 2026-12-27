@@ -6,7 +6,7 @@
   "component": {
    "type": "application",
    "name": "Bifold",
-   "version": "0.6.0",
+   "version": "0.7.0",
    "licenses": [
     {
      "license": {
@@ -880,6 +880,17 @@
    "name": "memoffset",
    "version": "0.9.1",
    "purl": "pkg:cargo/memoffset@0.9.1",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "minisign-verify",
+   "version": "0.3.2",
+   "purl": "pkg:cargo/minisign-verify@0.3.2",
    "licenses": [
     {
      "expression": "MIT"

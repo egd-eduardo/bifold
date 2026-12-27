@@ -291,6 +291,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         if i.action == #selector(addonClicked) { return window.isKeyWindow && Sheet.current == nil }
         guard let c = (i.representedObject as? String).flatMap(Command.init) else { return true }
         if c == .settings || c == .quit || c == .shortcuts || c == .operations || c == .addons { return true }
+        if c == .update { return Sheet.current == nil }
         if c == .undo || c == .redo {
             i.title = c.title
             // Typing is taken back by the text itself, in every window.
@@ -331,6 +332,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         case .quit: NSApp.terminate(nil)
         case .shortcuts: SettingsWindow.show(tab: "Shortcuts")
         case .addons: SettingsWindow.show(tab: "Add-ons")
+        case .update: Updates.look(self, asked: true)
         case .palette: Palette.show(self)
         case .inspect:
             if loc.isArchive { return tell(tr("Extract the files first"), tr("This works on files on disk, not inside an archive.")) }

@@ -3,7 +3,7 @@
 ## Platforms
 
 - The macOS build is for Apple silicon and is not notarised. It has been run on macOS 27 only; macOS 13 is the oldest version it is built for.
-- The languages are English, French, German, Lithuanian, Portuguese, Spanish and Ukrainian. Portuguese follows the use in Portugal. The translations were made with AI and no native speaker has reviewed them yet; corrections are welcome.
+- The languages are Chinese (simplified), English, French, German, Hindi, Japanese, Lithuanian, Portuguese, Spanish and Ukrainian. If your computer is set to traditional Chinese, Bifold uses your next language. On Linux, Chinese, Japanese and Hindi need a font for their script, which a system in that language has; Hindi was not seen with one there. Portuguese follows the use in Portugal. The translations were made with AI and no native speaker has reviewed them yet; corrections are welcome.
 - A change of language applies the next time Bifold opens. Names of keys such as Ctrl and Del stay English, and so do messages that come from rclone. Parts drawn by the system appear in its own language if it does not offer yours; macOS has no Lithuanian.
 
 ## Windows
@@ -32,7 +32,16 @@ The Linux app was tested on Debian 13 in a virtual machine on ARM, with X11 and 
 - Dragging files to and from other programs has not been tested; between the panels it has.
 - Servers need a password store such as GNOME Keyring, KWallet or KeePassXC. Tested with GNOME Keyring only.
 - RAR, CAB, ISO and the like need `bsdtar` (package `libarchive-tools`).
-- There is no update notice, and no package in the software stores.
+- There is no package in the software stores.
+- A version installed as a `.deb` cannot replace itself. Bifold downloads and checks the new one; your system’s software manager or `apt` installs it.
+
+## Updates
+
+- Versions before 0.7.0 cannot update themselves: install 0.7.0 or later by hand once.
+- A copy that you compiled yourself, or one in a folder that you may not write to, only tells you about new versions.
+- On a Mac, each version has a new ad-hoc signature, so macOS may ask again for access to folders and to the keychain after an update.
+- Tested with real updates between test versions, on macOS and in virtual machines with Windows 11 and Debian 13, all on ARM. An update of a Mac app that still has the mark of a web download has not been tested, nor have the Intel/AMD versions.
+- The download needs `curl`, which macOS and Windows include. Ubuntu may not have it.
 
 ## Files
 

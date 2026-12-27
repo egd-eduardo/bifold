@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0 – 2026-12-27
+
+- **Updates from within Bifold** (Check for Updates… in the Bifold menu on a Mac, in Help on Windows and Linux): Bifold downloads the new version, checks the author’s signature, installs it and opens again with your tabs. On Linux, a version installed as a `.deb` is handed to your system, which installs it
+- Bifold asks once whether it may look for new versions daily. It changes nothing without asking, and the answer can be changed in Settings
+- From 0.6.0 or older, install this version by hand once
+- **Simplified Chinese, Japanese and Hindi**, which makes ten languages. They were translated with AI and not yet read by native speakers
+- Fixed: connecting to servers could wait for ever if another program started at the same moment
+- Fixed: the menu entry Add-ons… and some names of file types were in English in every language
+
 ## 0.6.0 – 2026-12-26
 
 - **Windows: servers and cloud storage** (Go › Connect to Server…, Ctrl+Shift+K, the toolbar, or the ▾ menu above a panel): SFTP, FTP, WebDAV and Nextcloud, S3 storage, Google Drive, OneDrive and Dropbox, as on the Mac and Linux. Sign-in details are stored encrypted, with the key in the Credential Manager of Windows. rclone is downloaded once, when you first connect

@@ -39,6 +39,12 @@ Bifold talks to it over a socket that is a file in a private folder, on Windows 
 
 Windows cannot store every name that a server can have. Such characters are moved to the private range of Unicode at U+F000, as WSL and Cygwin do, and back on the way up. Leaving the files out or changing their names for good would lose something.
 
+## Updates signed by the author
+
+A checksum beside a download proves nothing once somebody can change both, so the list of files is signed with a key that GitHub never sees. The format is minisign’s, checked with its own small library (MIT, no dependencies). Sparkle and WinSparkle are proven, but each covers one system, and none covers Linux; one piece of the engine serves all three. The system’s own `curl` does the download, which brings its certificates and proxies and no TLS library of ours.
+
+Bifold asks once before it ever looks by itself, because even that tells GitHub an internet address. Installing always waits for a click. Bifold never asks for an administrator password, so a `.deb` goes to the system. If the key is lost, everybody has to install one version by hand.
+
 ## English text as the key for translations
 
 A message in the code stays readable, and a missing translation shows English instead of a code. The usual tools (gettext, Fluent) would each have needed a second system for the Mac app; one list in the engine serves all three. The price is that a corrected English text needs its key changed in every file, which a test points out.

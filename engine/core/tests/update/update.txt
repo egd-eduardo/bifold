@@ -1,0 +1,46 @@
+untrusted comment: signature of the text below
+RWSotgOau2PN0fVvw96SG20o/kr15rsT+VFx6V4Zb/MF1QkIIJSuKpFFuz4FkZzdCfl05N2uXmgdSYxH90E47BK9gPlpvS7qywo=
+trusted comment: Bifold 9.8.7
+jmGghlrPKSuV/QkaMnavqySPk4+9ZcctQH7RHcYxrHT8DnuxjP5RXIldUiiRkNXwx24WvWDvgYF4Qv/LWOipBA==
+{
+  "files" : {
+    "linux-amd64.deb" : {
+      "sha256" : "c920cd74331022a342a68bcbab9011ab79b0da925079f040d9cf18f895d4eb60",
+      "size" : 31
+    },
+    "linux-amd64.tar.gz" : {
+      "sha256" : "691d946811ea0d047cef16b30ecf5255ab45194617b348c94099eb43c3d8dbd8",
+      "size" : 34
+    },
+    "linux-arm64.deb" : {
+      "sha256" : "b79348fde6009fbcff819ae06ac5304bcf692b4bbc2eab49226a6f68081749f0",
+      "size" : 31
+    },
+    "linux-arm64.tar.gz" : {
+      "sha256" : "fa98ce42cef56545bad3bc9ff7a8c954d4c1f7369658cf82c31ac00bfc517315",
+      "size" : 34
+    },
+    "macos-arm64.dmg" : {
+      "sha256" : "baf84ac53b85d156b0070e722c2e078c2fc0f415828bc46c7be7fabd7fa6566f",
+      "size" : 31
+    },
+    "windows-arm64-portable.zip" : {
+      "sha256" : "8e7b08bd69ee8187b1871972ba4f88e3e9c4f3f4b284e42d9db201439a370a16",
+      "size" : 42
+    },
+    "windows-arm64-setup.exe" : {
+      "sha256" : "78773c0696a49e1934b2859844cd7de320ed3ad13f5069f3c057d2d669370dfe",
+      "size" : 39
+    },
+    "windows-x64-portable.zip" : {
+      "sha256" : "ef69490a5fbd8c0e35d5f96ab84eccbe9678f8c440dc474f496229ac5265d40f",
+      "size" : 40
+    },
+    "windows-x64-setup.exe" : {
+      "sha256" : "849840137cca3b0cbe688da61413147eff22ef2130368eb92ea88fa72cf4690c",
+      "size" : 37
+    }
+  },
+  "product" : "bifold",
+  "version" : "9.8.7"
+}

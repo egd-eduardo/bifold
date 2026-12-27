@@ -25,9 +25,12 @@ pub const LANGUAGES: &[Language] = languages! {
     "de" "Deutsch";
     "es" "Español";
     "fr" "Français";
+    "hi" "हिन्दी";
+    "ja" "日本語";
     "lt" "Lietuvių";
     "pt" "Português";
     "uk" "Українська";
+    "zh" "简体中文";
 };
 
 type Catalog = HashMap<String, String>;
@@ -36,11 +39,17 @@ static NOW: AtomicUsize = AtomicUsize::new(0);
 
 /// Use the first of these that exists. Takes "pt-PT", "pt_PT.UTF-8" and "pt".
 pub fn choose<S: AsRef<str>>(wanted: impl IntoIterator<Item = S>) {
-    let find = |w: &str| {
-        let w = w.split(['-', '_', '.', '@']).next().unwrap_or("").to_lowercase();
-        LANGUAGES.iter().position(|l| l.code == w)
-    };
     NOW.store(wanted.into_iter().find_map(|w| find(w.as_ref())).unwrap_or(0), Ordering::Relaxed);
+}
+fn find(wanted: &str) -> Option<usize> {
+    let w = wanted.to_lowercase();
+    let mut parts = w.split(['-', '_', '.', '@']);
+    let code = parts.next().unwrap_or("");
+    // Bifold has the simplified script; who reads the traditional one gets their next language.
+    if code == "zh" && !w.contains("hans") && parts.any(|p| ["hant", "tw", "hk", "mo"].contains(&p)) {
+        return None;
+    }
+    LANGUAGES.iter().position(|l| l.code == code)
 }
 pub fn current() -> &'static Language {
     &LANGUAGES[NOW.load(Ordering::Relaxed)]
@@ -78,7 +87,7 @@ fn insert(pattern: &str, values: &[&dyn Display]) -> String {
 fn form(code: &str, n: u64) -> usize {
     let (ones, tens) = (n % 10, n % 100);
     match code {
-        "fr" => usize::from(n > 1),
+        "fr" | "hi" => usize::from(n > 1),
         "lt" if ones == 1 && tens != 11 => 0,
         "lt" => if ones == 0 || (11..20).contains(&tens) { 2 } else { 1 },
         "uk" if ones == 1 && tens != 11 => 0,
@@ -104,13 +113,20 @@ macro_rules! t {
 
 #[cfg(test)]
 mod tests {
-    use super::form;
+    use super::{find, form};
 
+    #[test]
+    fn the_script_of_chinese_counts() {
+        for (wanted, found) in [("zh-Hans-CN", true), ("zh_CN.UTF-8", true), ("zh", true), ("zh-Hans-HK", true), ("zh-Hant-TW", false), ("zh_TW.UTF-8", false), ("zh-HK", false)] {
+            assert_eq!(find(wanted).is_some(), found, "{wanted}");
+        }
+    }
     #[test]
     fn numbers_take_the_right_form() {
         let all = |code, n: &[u64]| n.iter().map(|n| form(code, *n)).collect::<Vec<_>>();
         assert_eq!(all("en", &[0, 1, 2, 21]), [1, 0, 1, 1]);
         assert_eq!(all("fr", &[0, 1, 2, 21]), [0, 0, 1, 1]);
+        assert_eq!(all("hi", &[0, 1, 2]), [0, 0, 1]);
         assert_eq!(all("lt", &[0, 1, 2, 9, 10, 11, 12, 20, 21, 22, 111, 112]), [2, 0, 1, 1, 2, 2, 2, 2, 0, 1, 2, 2]);
         assert_eq!(all("uk", &[0, 1, 2, 4, 5, 11, 12, 14, 21, 22, 25, 111, 112]), [2, 0, 1, 1, 2, 2, 2, 2, 0, 1, 2, 2, 2]);
     }

@@ -127,11 +127,29 @@ impl Handler for Form {
         Some(0)
     }
 }
+thread_local!(static OPEN: Cell<usize> = const { Cell::new(0) });
+struct Open;
+impl Open {
+    fn new() -> Open {
+        OPEN.set(OPEN.get() + 1);
+        Open
+    }
+}
+impl Drop for Open {
+    fn drop(&mut self) {
+        OPEN.set(OPEN.get() - 1);
+    }
+}
+/// Somebody is being asked something.
+pub fn asking() -> bool {
+    OPEN.get() > 0
+}
 
 /// Text is given in English and shown in the person's language.
 /// Ask, and wait for the answer. `None` when the person cancels. A button
 /// called "Cancel" or "Close" answers Escape; the first answers Return.
 pub fn ask(owner: HWND, title: &str, message: &str, fields: Vec<Field>, buttons: &[&str]) -> Option<Answer> {
+    let _open = Open::new();
     let title = tr(title);
     let message = &tr(message).replace('\n', "\r\n");
     let ids: Vec<_> = buttons.iter().enumerate().map(|(i, b)| (tr(b).to_string(), if *b == "Cancel" || i > 0 && *b == "Close" { IDCANCEL as usize } else if i == 0 { IDOK as usize } else { 100 + i })).collect();

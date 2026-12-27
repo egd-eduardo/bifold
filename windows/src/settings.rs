@@ -70,6 +70,10 @@ pub struct Settings {
     pub confirm_trash: bool,
     /// For undoing what replaced them.
     pub keep_replaced: bool,
+    /// Whether to look for new versions: "daily" or "never"; empty until somebody was asked.
+    pub updates: String,
+    /// Not before this time, in seconds since 1970
+    pub next_look: u64,
     /// How far these settings have followed the program.
     pub revision: u32,
     pub columns: [i32; 3],
@@ -81,7 +85,7 @@ impl Default for Settings {
             left: PanelState::default(), right: PanelState::default(), split: 0.5, window: None, maximised: false,
             show_hidden: false, show_toolbar: true, show_centre: true, show_preview: false, preview_width: 320, toolbar: own(command::TOOLBAR), centre: own(command::CENTRE), lock_bars: true,
             favourites: vec![], workspaces: vec![], workspace: String::new(), before_workspace: None, servers: vec![], addons: vec![], shortcuts: HashMap::new(), language: String::new(), editor: "notepad.exe".into(), viewer: String::new(),
-            verify: false, confirm_trash: true, keep_replaced: true, revision: 0, columns: [260, 90, 130],
+            verify: false, confirm_trash: true, keep_replaced: true, updates: String::new(), next_look: 0, revision: 0, columns: [260, 90, 130],
         }
     }
 }

@@ -10,7 +10,7 @@ use crate::settings::Workspace;
 use crate::panel::{PASSWORDS, Panel, child, display, folder, name_of};
 use crate::preview::{self, Pane};
 use crate::ui::{self, class, popup};
-use crate::{palette, servers, settings, tools, viewer};
+use crate::{palette, servers, settings, tools, updates, viewer};
 use bifold_core::{disguise, history, i18n, t};
 use bifold_core::addons::{Addon, Scene};
 use bifold_core::archive::{self, Edit, Extract, Format};
@@ -225,6 +225,12 @@ fn begin(program: &Path, args: &[&std::ffi::OsStr], dir: &Path) -> bool {
             true
         }
         Err(_) => false,
+    }
+}
+/// Open a page in the person's browser.
+pub fn browse(url: &str) {
+    if !form::testing() {
+        let _ = gio::AppInfo::launch_default_for_uri(url, None::<&gio::AppLaunchContext>);
     }
 }
 /// Open a document in its usual program. Programs and scripts are never run:
@@ -732,11 +738,9 @@ impl App {
             },
             Settings => self.settings(),
             Shortcuts => tools::shortcuts(),
-            Website if form::testing() => {}
-            Website => {
-                let _ = gio::AppInfo::launch_default_for_uri("https://github.com/egd-eduardo/bifold", None::<&gio::AppLaunchContext>);
-            }
-            About => tell(h, &format!("Bifold {}", env!("CARGO_PKG_VERSION")), "A two-panel file manager.\n\nCreated by Eduardo Dias. Many parts were made using AI.\n\nOpen source under the Apache License 2.0. The licences of the libraries it uses are in THIRD-PARTY-NOTICES.md, which comes with it.\n\nBifold collects nothing, and uses the network only for servers that you connect to."),
+            Update => updates::look(true),
+            Website => browse("https://github.com/egd-eduardo/bifold"),
+            About => tell(h, &format!("Bifold {}", env!("CARGO_PKG_VERSION")), "A two-panel file manager.\n\nCreated by Eduardo Dias. Many parts were made using AI.\n\nOpen source under the Apache License 2.0. The licences of the libraries it uses are in THIRD-PARTY-NOTICES.md, which comes with it.\n\nBifold collects nothing, and uses the network only for servers that you connect to, and to look for new versions if you want that."),
             Quit => self.close(),
             #[allow(unreachable_patterns)]
             _ => {}
@@ -1274,6 +1278,7 @@ impl App {
             check("Ask before moving items to the Trash", s.confirm_trash), check("Verify copies by reading them again", s.verify),
             check("Keep replaced files for 30 days, 5 GB at most", s.keep_replaced),
             Field::Choice { label: i18n::tr("Language:"), items: [i18n::tr("The computer’s")].into_iter().chain(i18n::LANGUAGES.iter().map(|l| l.name)).map(String::from).collect(), at: i18n::LANGUAGES.iter().position(|l| l.code == s.language).map_or(0, |i| i + 1) },
+            check("Look for new versions once a day", s.updates == "daily"),
         ];
         let note = t!("Leave the editor empty for the usual one, and the viewer empty to use Bifold’s own. Keys can be changed in the file\n{}", settings::file().display());
         let was = s.language;
@@ -1282,6 +1287,10 @@ impl App {
             (s.editor, s.viewer) = (a.text(0).into(), a.text(1).into());
             (s.show_hidden, s.show_toolbar, s.show_centre, s.show_preview, s.confirm_trash, s.verify, s.keep_replaced) = (a.on(2), a.on(3), a.on(4), a.on(5), a.on(6), a.on(7), a.on(8));
             s.language = a.at(9).checked_sub(1).map_or("", |i| i18n::LANGUAGES[i].code).into();
+            // Not ticked is an answer only when it was ticked before.
+            if a.on(10) != (s.updates == "daily") {
+                s.updates = if a.on(10) { "daily" } else { "never" }.into();
+            }
         });
         settings::start_history();
         self.layout();

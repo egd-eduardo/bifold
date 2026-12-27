@@ -11,7 +11,7 @@ use bifold_core::{
     history, i18n,
     job::{Answer, Event, JobCtl},
     listing::{Listing, Location, SortKey},
-    ops, platform, remote, search, store, tools, view,
+    ops, platform, remote, search, store, tools, update, view,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -100,6 +100,10 @@ enum Call {
     Rank { typed: String, items: Vec<String> },
     /// What is misleading about a name, and the name without its tricks.
     Disguise { name: String },
+    /// After an update: remove what is left of it.
+    Started { exe: PathBuf, dir: PathBuf },
+    /// Open this app again as soon as it has closed.
+    Reopen { exe: PathBuf },
     Languages,
     /// The first of these that exists; answers with everything it says.
     UseLanguage { wanted: Vec<String> },
@@ -127,6 +131,8 @@ fn call(c: Call) -> Result<Value> {
         ImportSettings { path } => store::import(&path),
         ConfigureRemotes { program, dir, secret } => out(remote::configure(program, dir, secret)?),
         ConfigureHistory { dir, keep } => out(history::configure(&dir, keep)?),
+        Started { exe, dir } => out(update::started(&exe, &dir)),
+        Reopen { exe } => out(update::reopen(&exe)?),
         History => out(history::list()),
         NextUndo { redo } => out(history::next(redo)),
         PreviewUndo { id } => out(history::preview(id)?),
@@ -178,6 +184,10 @@ enum Work {
     Continue { id: u64, #[serde(default)] options: ops::Options },
     RunAddon { addon: addons::Addon, scene: addons::Scene },
     Inspect { paths: Vec<PathBuf> },
+    /// Null when this is the newest. `now` and `from` are for tests.
+    FindUpdate { exe: PathBuf, now: Option<String>, from: Option<update::Source> },
+    FetchUpdate { update: update::Update, dir: PathBuf, from: Option<update::Source> },
+    InstallUpdate { update: update::Update, file: PathBuf, exe: PathBuf },
     // The same as the calls of these names, for places that take their time.
     Rename { path: PathBuf, name: String },
     MakeDir { parent: PathBuf, name: String },
@@ -212,6 +222,9 @@ fn work(w: Work, c: &JobCtl) -> Result<Value> {
         Continue { id, options } => out(history::resume(c, id, &options)?),
         RunAddon { addon, scene } => out(addons::run(c, &addon, &scene)?),
         Inspect { paths } => out(disguise::inspect(c, &paths)?),
+        FindUpdate { exe, now, from } => out(update::check(c, &from.unwrap_or_default(), now.as_deref().unwrap_or(update::VERSION), &exe)?),
+        FetchUpdate { update, dir, from } => out(update::fetch(c, &from.unwrap_or_default(), &update, &dir)?),
+        InstallUpdate { update, file, exe } => out(update::install(c, &update, &file, &exe)?),
         Usage { path } => out(bifold_core::usage::usage(c, &path)?),
         Duplicates { roots, min_size, hidden } => out(tools::duplicates(c, &roots, min_size, hidden)?),
         Rename { path, name } => out(ops::rename(&path, &name)?),

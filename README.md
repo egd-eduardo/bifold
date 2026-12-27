@@ -47,7 +47,7 @@ Or [build it yourself](docs/building.md).
 - **See what fills the disk**, as a picture and a list
 - **Compare and synchronise** folders, with every change shown before anything happens
 - **Batch rename** with live preview, checksums, duplicate finder, split and join
-- **Seven languages**: English, French, German, Lithuanian, Portuguese, Spanish and Ukrainian
+- **Ten languages**: Chinese (simplified), English, French, German, Hindi, Japanese, Lithuanian, Portuguese, Spanish and Ukrainian
 - **Your own programs** for viewing and editing by file type, your own shortcuts; light and dark on macOS and Linux
 
 ![Compare and synchronise](docs/images/synchronise-dark.png)
@@ -73,7 +73,7 @@ On Windows and Linux, use Ctrl where the table shows ⌘. Shift+Delete deletes p
 <!-- The link #promises is the privacy policy address that Bifold gives for Google’s pages: keep the heading. -->
 ## Promises
 
-No telemetry, no background service, no administrator password. Bifold uses the network only for the servers you connect to, and to download [rclone](https://rclone.org) once when you first do. Previewing a file never runs it. No paid version.
+No telemetry, no background service, no administrator password. Bifold uses the network only for the servers you connect to, to download [rclone](https://rclone.org) once when you first do, and to look on GitHub for a new version, daily only if you agree. It sends nothing about you or your files. Previewing a file never runs it. No paid version.
 
 ## Documentation
 

@@ -42,7 +42,7 @@ Also seen: FerrumFS, Guth, Gall, Bosum, ZManager, VeloFiler and RCommander. All 
 | Undo, redo, lasting history | Tested | Tested | Tested |
 | Archives: ZIP, 7z, TAR; reading others | Tested | Tested | Tested |
 | Find, duplicates, compare, synchronise, batch rename, checksums | Tested | Tested | Tested |
-| Seven languages | Tested, not reviewed by native speakers | Same | Same |
+| Ten languages | Tested, not reviewed by native speakers | Same | Same |
 | SFTP, FTP, WebDAV, S3 | Tested against local servers | Tested against local servers | Tested against local servers |
 | Google Drive | Signed in once, with an own client ID | **Never signed in** | **Never signed in** |
 | OneDrive, Dropbox | **Never signed in** | **Never signed in** | **Never signed in** |
@@ -59,6 +59,8 @@ Also seen: FerrumFS, Guth, Gall, Bosum, ZManager, VeloFiler and RCommander. All 
 | Continue an interrupted copy (**new**) | Tested | Tested | Tested |
 
 Results for 0.6.0 on 26 December 2026: Windows 166 checks on ARM and 166 for x64 under emulation, Linux 146 on X11 and 146 on Wayland, and 140 for Intel/AMD under emulation without the server checks, all passed. macOS 291 of 294: the other three, about Quick Look, need Bifold in front of all other programs, which was not possible that day. They passed with 0.5.1, and the code of the Mac app has not changed since. The interruption is staged by the tests; nobody has pulled the plug in the middle of a copy.
+
+Results for 0.7.0 on 27 December 2026: Windows 173 checks on ARM and 173 for x64 under emulation, Linux 153 on X11, 153 on Wayland and 147 for Intel/AMD under emulation, all passed. macOS all 312 checks and 55 with test servers. The checks were repeated in Chinese, Japanese and Hindi; on Windows and Linux, 14 that look for English words fail there. Whole updates between test versions were made on macOS, Windows and Linux, on ARM.
 
 **Planned, not built:** saved rules, directory tree, indexed search, similar pictures, editing and searching on servers.
 

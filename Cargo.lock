@@ -46,7 +46,7 @@ checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
 name = "bifold"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "bifold-core",
  "chrono",
@@ -59,7 +59,7 @@ dependencies = [
 
 [[package]]
 name = "bifold-core"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "bzip2",
  "chrono",
@@ -71,6 +71,7 @@ dependencies = [
  "libc",
  "lzma-rust2",
  "md-5",
+ "minisign-verify",
  "regex",
  "serde",
  "serde_json",
@@ -85,7 +86,7 @@ dependencies = [
 
 [[package]]
 name = "bifold-ffi"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "bifold-core",
  "serde",
@@ -94,7 +95,7 @@ dependencies = [
 
 [[package]]
 name = "bifold-linux"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "bifold-core",
  "chrono",
@@ -922,6 +923,12 @@ checksum = "488016bfae457b036d996092f6cb448677611ce4449e970ceaf42695203f218a"
 dependencies = [
  "autocfg",
 ]
+
+[[package]]
+name = "minisign-verify"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "beec7eed7f5c4e28fcd0d431e33deda1cc005573e05cf652d00039e7a8877075"
 
 [[package]]
 name = "miniz_oxide"

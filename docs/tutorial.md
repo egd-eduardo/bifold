@@ -134,9 +134,13 @@ If a copy or move stopped in the middle, open **Operation History**, select it a
 
 A red name with a warning sign hides something, such as a program that looks like a document. Rest the pointer on it to read why. **Tools › Check Names and Types** looks through whole folders, and compares names with what the files really contain.
 
+## New versions
+
+Bifold asks once whether it may look for new versions daily. You can also choose **Check for Updates…** yourself: in the **Bifold** menu on a Mac, in **Help** on Windows and Linux. Press **Update**, and Bifold downloads the new version, checks that it comes from the author, and opens again with your tabs. If you installed the `.deb` on Linux, your system does the last step.
+
 ## Languages
 
-Bifold speaks English, French, German, Lithuanian, Portuguese, Spanish and Ukrainian. It follows the language of your computer; choose another in **Settings**, and it applies the next time Bifold opens. The translations were made with AI, so please [report](https://github.com/egd-eduardo/bifold/issues) anything that sounds wrong.
+Bifold speaks Chinese (simplified), English, French, German, Hindi, Japanese, Lithuanian, Portuguese, Spanish and Ukrainian. It follows the language of your computer; choose another in **Settings**, and it applies the next time Bifold opens. The translations were made with AI, so please [report](https://github.com/egd-eduardo/bifold/issues) anything that sounds wrong.
 
 ![Bifold in German, French and Ukrainian](images/tutorial/languages.jpg)
 

@@ -11,7 +11,7 @@ use crate::panel::{CHANGED, PASSWORDS, Panel, child, display, folder, name_of};
 use crate::preview::{self, Pane};
 use crate::win::{self, *};
 use crate::settings::Workspace;
-use crate::{palette, servers, settings, tools, viewer};
+use crate::{palette, servers, settings, tools, updates, viewer};
 use bifold_core::addons::{Addon, Scene};
 use bifold_core::archive::{self, Edit, Extract, Format};
 use bifold_core::criteria::Criteria;
@@ -53,7 +53,7 @@ pub fn drives() -> Vec<(String, String)> {
                 3 if GetVolumeInformationW(p.as_ptr(), b.as_mut_ptr(), 64, null_mut(), null_mut(), null_mut(), null_mut(), 0) != 0 => from_w(&b),
                 2 => t!("Removable"),
                 4 => t!("Network"),
-                5 => "CD or DVD".into(),
+                5 => t!("CD or DVD"),
                 _ => String::new(),
             }
         };
@@ -180,6 +180,10 @@ pub fn system_dir() -> PathBuf {
 }
 pub fn system_program(name: &str) -> String {
     system_dir().join(name).display().to_string()
+}
+/// Open a page in the person's browser.
+pub fn browse(url: &str) {
+    shell("open", url, "", &home());
 }
 /// True when the program or document opened.
 pub fn shell(verb: &str, file: &str, args: &str, dir: &Path) -> bool {
@@ -750,8 +754,9 @@ impl App {
             },
             Settings => self.settings(),
             Shortcuts => tools::shortcuts(),
-            Website => { shell("open", "https://github.com/egd-eduardo/bifold", "", &home()); },
-            About => tell(h, &format!("Bifold {}", env!("CARGO_PKG_VERSION")), "A two-panel file manager.\n\nCreated by Eduardo Dias. Many parts were made using AI.\n\nOpen source under the Apache License 2.0. The licences of the libraries it uses are in THIRD-PARTY-NOTICES.md, beside the program.\n\nBifold collects nothing, and uses the network only for servers that you connect to."),
+            Update => updates::look(true),
+            Website => browse("https://github.com/egd-eduardo/bifold"),
+            About => tell(h, &format!("Bifold {}", env!("CARGO_PKG_VERSION")), "A two-panel file manager.\n\nCreated by Eduardo Dias. Many parts were made using AI.\n\nOpen source under the Apache License 2.0. The licences of the libraries it uses are in THIRD-PARTY-NOTICES.md, beside the program.\n\nBifold collects nothing, and uses the network only for servers that you connect to, and to look for new versions if you want that."),
             Quit => post(h, WM_CLOSE, 0, 0),
             #[allow(unreachable_patterns)]
             _ => {}
@@ -1259,6 +1264,7 @@ impl App {
             check("Ask before moving items to the Recycle Bin", s.confirm_trash), check("Verify copies by reading them again", s.verify),
             check("Keep replaced files for 30 days, 5 GB at most", s.keep_replaced),
             Field::Choice { label: i18n::tr("Language:"), items: [i18n::tr("The computer’s")].into_iter().chain(i18n::LANGUAGES.iter().map(|l| l.name)).map(String::from).collect(), at: i18n::LANGUAGES.iter().position(|l| l.code == s.language).map_or(0, |i| i + 1) },
+            check("Look for new versions once a day", s.updates == "daily"),
         ];
         let note = t!("Leave the viewer empty to use Bifold’s own. Keys can be changed in the file\n{}", settings::file().display());
         let was = s.language;
@@ -1267,6 +1273,10 @@ impl App {
             (s.editor, s.viewer) = (a.text(0).into(), a.text(1).into());
             (s.show_hidden, s.show_toolbar, s.show_centre, s.show_preview, s.confirm_trash, s.verify, s.keep_replaced) = (a.on(2), a.on(3), a.on(4), a.on(5), a.on(6), a.on(7), a.on(8));
             s.language = a.at(9).checked_sub(1).map_or("", |i| i18n::LANGUAGES[i].code).into();
+            // Not ticked is an answer only when it was ticked before.
+            if a.on(10) != (s.updates == "daily") {
+                s.updates = if a.on(10) { "daily" } else { "never" }.into();
+            }
         });
         settings::start_history();
         self.layout();

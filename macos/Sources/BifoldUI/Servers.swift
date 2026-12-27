@@ -168,7 +168,7 @@ final class ConnectSheet: NSObject {
         }
     }
     private static func offerSetup(_ m: MainWindow, _ then: @escaping () -> Void) {
-        Sheet.show(on: m.window, tr("Set up connections to servers?"), tr("Bifold connects with rclone {}, a free, open source program. It is downloaded once from rclone.org (33 MB) and checked before use. Bifold downloads nothing else.", Servers.version),
+        Sheet.show(on: m.window, tr("Set up connections to servers?"), tr("Bifold connects with rclone {}, a free, open source program. It is downloaded once from rclone.org (33 MB) and checked before use.", Servers.version),
                    buttons: [tr("Download"), tr("Cancel")], symbol: "network") { b in
             guard b == 0 else { return }
             let bar = NSProgressIndicator()
