@@ -34,11 +34,10 @@ static READY: Mutex<bool> = Mutex::new(false);
 /// Where the program and the encrypted sign-in details live. They stay on this
 /// computer, as the key to them does. Tests use another place.
 fn place() -> PathBuf {
-    let file = settings::file();
-    let own = std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("Bifold"));
-    match std::env::var_os("LOCALAPPDATA").filter(|_| own.is_some() && file.parent() == own.as_deref()) {
+    let (base, own) = (settings::base(), std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("Bifold")));
+    match std::env::var_os("LOCALAPPDATA").filter(|_| Some(&base) == own.as_ref()) {
         Some(d) => PathBuf::from(d).join("Bifold").join("servers"),
-        None => file.with_file_name("servers"),
+        None => base.join("servers"),
     }
 }
 pub fn own() -> PathBuf {

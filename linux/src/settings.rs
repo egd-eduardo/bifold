@@ -1,14 +1,16 @@
-//! What the app remembers. Lives in ~/.config/bifold, or beside the program
-//! when a file called portable.txt is there.
+//! What the app remembers. Lives in ~/.config/bifold, beside the program
+//! when a file called portable.txt is there, or where the person wants it.
 
 use crate::command;
 use bifold_core::addons::Addon;
 use bifold_core::listing::{Location, SortKey};
-use bifold_core::{i18n, store};
+use bifold_core::look::Look;
+use bifold_core::place::Homes;
+use bifold_core::{Result, i18n, store};
 use serde::{Deserialize, Serialize};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -36,6 +38,8 @@ impl Workspace {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// Tells a file with settings from any other.
+    pub bifold: u32,
     pub left: PanelState,
     pub right: PanelState,
     pub split: f64,
@@ -59,6 +63,8 @@ pub struct Settings {
     pub before_workspace: Option<Workspace>,
     pub servers: Vec<String>,
     /// Programs for F4 and F3; empty for the usual one.
+    /// Font and colours of the lists
+    pub look: Look,
     /// The person's own commands.
     pub addons: Vec<Addon>,
     pub shortcuts: HashMap<String, Vec<String>>,
@@ -82,6 +88,7 @@ impl Default for Settings {
     fn default() -> Self {
         let own = |l: &[&str]| l.iter().map(|s| s.to_string()).collect();
         Settings {
+            bifold: 1, look: Look::default(),
             left: PanelState::default(), right: PanelState::default(), split: 0.5, window: None, maximised: false,
             show_hidden: false, show_toolbar: true, show_centre: true, show_preview: false, preview_width: 320, toolbar: own(command::TOOLBAR), centre: own(command::CENTRE), lock_bars: true,
             favourites: vec![], workspaces: vec![], workspace: String::new(), before_workspace: None, servers: vec![], addons: vec![], shortcuts: HashMap::new(), language: String::new(), editor: String::new(), viewer: String::new(),
@@ -91,26 +98,61 @@ impl Default for Settings {
 }
 thread_local! { static NOW: RefCell<Settings> = RefCell::default(); }
 
-/// What was done is remembered beside the settings.
+thread_local! {
+    /// Decided once: a stick that is taken out must not lead to other settings.
+    static FILE: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+    /// Another file has taken over, and this program is about to close.
+    static CLOSED: Cell<bool> = const { Cell::new(false) };
+    static PRETEND: RefCell<Option<Homes>> = const { RefCell::new(None) };
+}
+
+/// What was done is remembered on this computer, or beside a portable program.
 pub fn start_history() {
-    let dir = file().with_file_name("history");
-    if let Err(e) = bifold_core::history::configure(&dir, with(|s| s.keep_replaced)) {
+    if let Err(e) = bifold_core::history::configure(&base().join("history"), with(|s| s.keep_replaced)) {
         eprintln!("history: {e}");
     }
 }
-pub fn file() -> PathBuf {
-    if let Some(p) = std::env::var_os("BIFOLD_SETTINGS") {
-        return p.into();
-    }
-    let beside = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.to_path_buf()));
-    match beside {
-        Some(d) if d.join("portable.txt").exists() => d.join("settings.json"),
-        _ => gtk::glib::user_config_dir().join("bifold").join("settings.json"),
+pub fn homes() -> Homes {
+    PRETEND.with_borrow(Clone::clone).unwrap_or_else(|| Homes {
+        program: std::env::current_exe().ok().and_then(|p| Some(p.parent()?.to_path_buf())).unwrap_or_default(),
+        user: gtk::glib::user_config_dir().join("bifold"),
+    })
+}
+fn given() -> Option<PathBuf> {
+    std::env::var_os("BIFOLD_SETTINGS").map(PathBuf::from).filter(|_| PRETEND.with_borrow(Option::is_none))
+}
+/// The chosen folder when it is not there
+pub fn missing() -> Option<PathBuf> {
+    if given().is_some() { None } else { homes().missing() }
+}
+/// Where everything goes that stays here when the settings are kept elsewhere.
+pub fn base() -> PathBuf {
+    match given() {
+        Some(p) => p.parent().map(Into::into).unwrap_or_default(),
+        None => homes().base().into(),
     }
 }
+pub fn file() -> PathBuf {
+    FILE.with_borrow(Clone::clone).unwrap_or_else(|| given().unwrap_or_else(|| homes().file()))
+}
+/// Keep them in this file from now on.
+pub fn move_to(p: PathBuf) {
+    FILE.set(Some(p));
+}
+/// Nothing more is saved, since the file now holds other settings.
+pub fn close() {
+    CLOSED.set(true);
+}
+/// For tests: a program and a person of their own
+pub fn pretend(h: Option<Homes>) {
+    PRETEND.set(h);
+    FILE.set(None);
+    CLOSED.set(false);
+}
 pub fn load() {
+    move_to(file());
     // A damaged value falls back to the standard; the store keeps the old file.
-    NOW.set(serde_json::from_value(store::load(&file())).unwrap_or_default());
+    NOW.set(store::merge(&store::load(&file())));
     NOW.with_borrow_mut(|s| {
         // The button for undoing came later than some people's toolbar.
         if s.revision < 1 && !s.toolbar.iter().any(|b| b == "undo") && let Some(i) = s.toolbar.iter().position(|b| b == "operations") {
@@ -135,14 +177,18 @@ pub fn get() -> Settings {
 pub fn with<T>(f: impl FnOnce(&Settings) -> T) -> T {
     NOW.with_borrow(f)
 }
+/// Change something that is saved a little later, with everything else.
+pub fn change(f: impl FnOnce(&mut Settings)) {
+    NOW.with_borrow_mut(f);
+}
 pub fn update(f: impl FnOnce(&mut Settings)) {
     NOW.with_borrow_mut(f);
-    let v = serde_json::to_value(get()).unwrap_or_default();
-    let p = file();
-    if let Some(d) = p.parent() {
-        let _ = std::fs::create_dir_all(d);
+    if !CLOSED.get() {
+        let _ = write_to(&file());
     }
-    let _ = store::save(&p, &v);
+}
+pub fn write_to(p: &Path) -> Result<()> {
+    store::save(p, &serde_json::to_value(get()).unwrap_or_default())
 }
 fn system_languages() -> Vec<String> {
     gtk::glib::language_names().iter().map(|s| s.to_string()).collect()

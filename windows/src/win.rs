@@ -200,6 +200,46 @@ pub const fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
 }
 
 thread_local! { static FONTS: RefCell<HashMap<(u32, u8), isize>> = RefCell::default(); }
+thread_local! { static OWN: RefCell<(String, Option<u32>)> = const { RefCell::new((String::new(), None)) }; }
+/// The person's choice for lists and for text: a family and points.
+pub fn choose_font(family: &str, points: Option<u32>) {
+    OWN.set((family.into(), points));
+    // Windows that are still open may use the old ones, so those stay.
+    FONTS.with_borrow_mut(|f| f.retain(|k, _| k.1 == 0 || k.1 == 2));
+}
+pub fn list_font(h: HWND) -> HFONT {
+    a_font(h, 3)
+}
+/// Names of all fonts that can write, without the ones turned for vertical text
+pub fn families(h: HWND) -> Vec<String> {
+    unsafe extern "system" fn each(f: *const LOGFONTW, _: *const TEXTMETRICW, _: u32, to: LPARAM) -> i32 {
+        // SAFETY: Windows gives a font, and `to` is the list below.
+        unsafe { (*(to as *mut Vec<String>)).push(from_w(&(*f).lfFaceName)) };
+        1
+    }
+    let mut v: Vec<String> = vec![];
+    unsafe {
+        let dc = GetDC(h);
+        let mut l: LOGFONTW = std::mem::zeroed();
+        l.lfCharSet = DEFAULT_CHARSET;
+        EnumFontFamiliesExW(dc, &l, Some(each), &raw mut v as isize, 0);
+        ReleaseDC(h, dc);
+    }
+    v.retain(|n| !n.starts_with('@'));
+    v.sort_by_key(|n| n.to_lowercase());
+    v.dedup();
+    v
+}
+/// Text and background for a control that asks for them
+pub fn paper(dc: HDC, ink: [u8; 3], back: [u8; 3]) -> isize {
+    let back = rgb(back[0], back[1], back[2]);
+    unsafe {
+        SetTextColor(dc, rgb(ink[0], ink[1], ink[2]));
+        SetBkColor(dc, back);
+        SetDCBrushColor(dc, back);
+        GetStockObject(DC_BRUSH) as isize
+    }
+}
 /// The system's own text font, or one with letters of equal width.
 pub fn font(h: HWND, fixed: bool) -> HFONT {
     a_font(h, fixed as u8)
@@ -219,12 +259,19 @@ fn a_font(h: HWND, kind: u8) -> HFONT {
             if kind == 2 {
                 l.lfWeight = FW_SEMIBOLD as i32;
             }
-            if kind == 1 {
+            let (family, points) = OWN.with_borrow(Clone::clone);
+            let family = match kind { 1 => "Consolas", 3 => &family, _ => "" };
+            if !family.is_empty() {
                 l.lfFaceName = [0; 32];
-                for (a, b) in l.lfFaceName.iter_mut().zip("Consolas".encode_utf16()) {
+                for (a, b) in l.lfFaceName.iter_mut().take(31).zip(family.encode_utf16()) {
                     *a = b;
                 }
+            }
+            if kind == 1 {
                 l.lfHeight = -(13 * dpi as i32 / 96);
+            }
+            if let Some(n) = points.filter(|_| kind == 1 || kind == 3) {
+                l.lfHeight = -((n * dpi + 36) as i32 / 72);
             }
             CreateFontIndirectW(&l) as isize
         }) as HFONT

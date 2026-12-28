@@ -35,6 +35,7 @@ struct Settings: Codable, Equatable {
     var theme = "system"
     var density = "regular"
     var fontSize = 13.0
+    var look = Look()
     var showHidden = false
     var showFunctionBar = true
     var showToolbar = true

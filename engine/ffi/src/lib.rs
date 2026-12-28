@@ -8,7 +8,7 @@ use bifold_core::{
     addons, archive, compare,
     criteria::Criteria, disguise,
     error::{Error, Kind, Result},
-    help, history, i18n,
+    help, history, i18n, look,
     job::{Answer, Event, JobCtl},
     listing::{Listing, Location, SortKey},
     ops, platform, remote, search, store, tools, update, view,
@@ -105,6 +105,11 @@ enum Call {
     /// Open this app again as soon as it has closed.
     Reopen { exe: PathBuf },
     Languages,
+    /// The colours of the lists that follow from a look; null for the system’s.
+    Look { look: look::Look },
+    /// What a changed scheme or colour makes of it
+    AnswerLook { look: look::Look, scheme: String, colours: look::Colours },
+    Schemes,
     Help,
     FindHelp { typed: String },
     /// The first of these that exists; answers with everything it says.
@@ -152,13 +157,16 @@ fn call(c: Call) -> Result<Value> {
         Rank { typed, items } => out(addons::rank(&typed, &items)),
         Disguise { name } => Ok(json!({ "reasons": disguise::reasons(&name), "shown": disguise::shown(&name) })),
         Languages => Ok(i18n::LANGUAGES.iter().map(|l| json!({ "code": l.code, "name": l.name })).collect()),
+        Look { look } => Ok(json!({ "shown": look.shown(), "offered": look.offered(), "hard_to_read": look.hard_to_read() })),
+        AnswerLook { look, scheme, colours } => out(look.answered(&scheme, colours)),
+        Schemes => Ok(look::SCHEMES.iter().map(|s| json!({ "name": s.name, "title": s.title })).collect()),
         Help => Ok(json!({ "topics": help::topics(), "overview": help::overview() })),
         FindHelp { typed } => out(help::find(&typed, &help::topics())),
         UseLanguage { wanted } => {
             i18n::choose(wanted);
             Ok(json!({ "code": i18n::current().code, "texts": i18n::catalog() }))
         }
-        Version => out(env!("CARGO_PKG_VERSION")),
+        Version => out(update::VERSION),
     }
 }
 

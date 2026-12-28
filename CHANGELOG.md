@@ -1,7 +1,11 @@
 # Changelog
 
-## Not yet released
+## 0.7.0.1 – 2026-12-28
 
+- **Fonts and colours** (View › Fonts and Colours…): the font, its size and the colours of the lists, the preview pane and the viewer. Five ready-made schemes, among them dark blue and orange, or your own colours. Bifold warns when text would be hard to read
+- **Windows and Linux: choose where the settings are kept** (Settings › Settings File…): in your user folder, beside the program, or in any other folder. On a USB stick they travel with the program, also when the drive letter changes. Settings can now be exported and imported there too, as on the Mac
+- Windows and Linux: one damaged entry in the settings file no longer resets all the others
+- **Version numbers have four parts** from now on. 0.7.0 does not understand them, so install this version by hand once; later ones update themselves again
 - **Help on F1**: how to do everything, step by step, in ten languages and with a search field. Every topic lists its commands with your own keys. All keys are now on ⌘/ on a Mac and on Shift+F1 on Windows and Linux
 - Fixed: the word “newer” was in English in every language when a file already exists
 - An architecture review document for companies that want to assess Bifold

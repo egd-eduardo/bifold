@@ -2,10 +2,12 @@
 
 use crate::ui::{self, class, column, label, paragraph, row};
 use bifold_core::i18n::tr;
+use bifold_core::look;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 /// The window that a question belongs to.
@@ -22,6 +24,10 @@ pub enum Field {
     Report(String),
     Check { label: String, on: bool },
     Choice { label: &'static str, items: Vec<String>, at: usize },
+    /// Written "#rrggbb", chosen in the system's own palette
+    Colour { label: &'static str, value: String },
+    /// With a button to look for it
+    Folder { label: &'static str, value: String },
 }
 pub fn text(label: &'static str, value: impl Into<String>) -> Field {
     Field::Text { label: tr(label), value: value.into(), secret: false }
@@ -54,6 +60,17 @@ enum Input {
     Report,
     Check(gtk::CheckButton),
     Choice(gtk::DropDown),
+    Colour(gtk::ColorDialogButton),
+}
+/// Told the number of a choice that has changed
+pub type Follow = Box<dyn Fn(&Form, usize)>;
+fn written(b: &gtk::ColorDialogButton) -> String {
+    let c = b.rgba();
+    look::write([c.red(), c.green(), c.blue()].map(|v| (v * 255.0).round() as u8))
+}
+fn colour(s: &str) -> gdk::RGBA {
+    let c = look::parse(s).unwrap_or([255; 3]).map(|v| v as f32 / 255.0);
+    gdk::RGBA::new(c[0], c[1], c[2], 1.0)
 }
 pub struct Form {
     pub window: gtk::Window,
@@ -78,6 +95,7 @@ impl Form {
             Input::Report => {}
             Input::Check(c) => c.set_active(v == "1"),
             Input::Choice(d) => d.set_selected(v.parse().unwrap_or(0)),
+            Input::Colour(b) => b.set_rgba(&colour(v)),
         }
     }
     /// For the self-test
@@ -93,6 +111,7 @@ impl Form {
             Input::Report => String::new(),
             Input::Check(c) => (c.is_active() as u8).to_string(),
             Input::Choice(d) => d.selected().to_string(),
+            Input::Colour(b) => written(b),
         }).collect()
     }
 }
@@ -118,6 +137,9 @@ pub fn asking() -> bool {
 /// Ask, and wait for the answer. `None` when the person cancels. A button
 /// called "Cancel" or "Close" answers Escape; the first answers Return.
 pub fn ask(owner: &gtk::Window, title: &str, message: &str, fields: Vec<Field>, buttons: &[&str]) -> Option<Answer> {
+    ask_and_follow(owner, title, message, fields, buttons, None)
+}
+pub fn ask_and_follow(owner: &gtk::Window, title: &str, message: &str, fields: Vec<Field>, buttons: &[&str], follow: Option<Follow>) -> Option<Answer> {
     let _open = Open::new();
     let (title, message) = (tr(title), tr(message));
     let window = gtk::Window::builder().title("Bifold").modal(true).transient_for(owner).resizable(false).destroy_with_parent(true).build();
@@ -153,6 +175,32 @@ pub fn ask(owner: &gtk::Window, title: &str, message: &str, fields: Vec<Field>, 
                 e.set_text(&value);
                 named(label, e.upcast_ref());
                 Input::Text(e)
+            }
+            Field::Colour { label, value } => {
+                let b = gtk::ColorDialogButton::new(Some(gtk::ColorDialog::builder().modal(true).with_alpha(false).build()));
+                b.set_rgba(&colour(&value));
+                named(label, b.upcast_ref());
+                b.set_hexpand(false);
+                b.set_halign(gtk::Align::Start);
+                Input::Colour(b)
+            }
+            Field::Folder { label, value } => {
+                let e = gtk::Entry::builder().activates_default(true).width_chars(30).hexpand(true).text(value).build();
+                let find = gtk::Button::with_label(tr("Choose…"));
+                let (w, to) = (window.downgrade(), e.clone());
+                find.connect_clicked(move |_| {
+                    let to = to.clone();
+                    gtk::FileDialog::builder().modal(true).build().select_folder(w.upgrade().as_ref(), gtk::gio::Cancellable::NONE, move |f| {
+                        if let Some(p) = f.ok().and_then(|f| f.path()) {
+                            to.set_text(&p.display().to_string());
+                        }
+                    });
+                });
+                let both = row(6);
+                both.append(&e);
+                both.append(&find);
+                named(label, both.upcast_ref());
+                Input::Text(e.upcast())
             }
             Field::Program { label, value } => {
                 let e = gtk::Entry::builder().activates_default(true).width_chars(30).hexpand(true).text(value).build();
@@ -223,6 +271,11 @@ pub fn ask(owner: &gtk::Window, title: &str, message: &str, fields: Vec<Field>, 
             }
             Field::Choice { label, items, at } => {
                 let d = gtk::DropDown::from_strings(&items.iter().map(String::as_str).collect::<Vec<_>>());
+                if items.len() > 40 {
+                    d.set_expression(Some(gtk::PropertyExpression::new(gtk::StringObject::static_type(), gtk::Expression::NONE, "string")));
+                    d.set_search_match_mode(gtk::StringFilterMatchMode::Substring);
+                    d.set_enable_search(true);
+                }
                 d.set_selected(at as u32);
                 named(label, d.upcast_ref());
                 Input::Choice(d)
@@ -267,7 +320,16 @@ pub fn ask(owner: &gtk::Window, title: &str, message: &str, fields: Vec<Field>, 
         d.replace(Some(None));
         glib::Propagation::Stop
     });
-    let form = Form { window: window.clone(), inputs, buttons: made, done };
+    let form = Rc::new(Form { window: window.clone(), inputs, buttons: made, done });
+    if let Some(f) = follow {
+        let f = Rc::new(f);
+        for (i, input) in form.inputs.iter().enumerate() {
+            if let Input::Choice(d) = input {
+                let (f, form) = (f.clone(), Rc::downgrade(&form));
+                d.connect_selected_notify(move |_| if let Some(form) = form.upgrade() { f(&form, i) });
+            }
+        }
+    }
     window.present();
     match form.inputs.first() {
         Some(Input::Text(e)) => {
@@ -277,6 +339,7 @@ pub fn ask(owner: &gtk::Window, title: &str, message: &str, fields: Vec<Field>, 
         Some(Input::Check(c)) => _ = c.grab_focus(),
         Some(Input::Report) => _ = window.default_widget().map(|w| w.grab_focus()),
         Some(Input::Choice(c)) => _ = c.grab_focus(),
+        Some(Input::Colour(c)) => _ = c.grab_focus(),
         None => _ = window.default_widget().map(|w| w.grab_focus()),
     }
     if testing() {
@@ -294,6 +357,18 @@ pub fn ask(owner: &gtk::Window, title: &str, message: &str, fields: Vec<Field>, 
     window.destroy();
     owner.present();
     button.map(|button| Answer { button, values })
+}
+/// The system's own window for a new file
+pub fn choose_new_file(owner: &gtk::Window, name: &str, then: impl FnOnce(PathBuf) + 'static) {
+    gtk::FileDialog::builder().modal(true).initial_name(name).build().save(Some(owner), gtk::gio::Cancellable::NONE, move |f| if let Some(p) = f.ok().and_then(|f| f.path()) { then(p) });
+}
+pub fn choose_json(owner: &gtk::Window, then: impl FnOnce(PathBuf) + 'static) {
+    let kind = gtk::FileFilter::new();
+    kind.add_suffix("json");
+    // Asking goes on after this window has gone.
+    gtk::FileDialog::builder().modal(true).default_filter(&kind).build().open(Some(owner), gtk::gio::Cancellable::NONE, move |f| if let Some(p) = f.ok().and_then(|f| f.path()) {
+        glib::idle_add_local_once(move || then(p));
+    });
 }
 pub fn tell(owner: &gtk::Window, title: &str, message: &str) {
     ask(owner, title, message, vec![], &["OK"]);

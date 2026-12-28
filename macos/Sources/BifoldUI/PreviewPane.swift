@@ -35,14 +35,15 @@ final class PreviewPane: NSView {
         info.lineBreakMode = .byTruncatingTail
         text.isEditable = false
         text.isRichText = false
-        text.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         text.textContainerInset = .init(width: 4, height: 6)
         text.setAccessibilityLabel(tr("File content"))
+        dress()
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(tr("Preview Pane"))
         say(tr("Select a file to see it here."))
     }
+    func dress() { Look.dress(text, 11) }
     required init?(coder: NSCoder) { nil }
 
     /// What is under the cursor now. Walking quickly through a list reads

@@ -132,6 +132,7 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
         }
         settingColumns = false
         fitColumns()
+        table.backgroundColor = Look.now.shown?.back ?? .controlBackgroundColor
         table.rowHeight = max(settings.rowHeight, settings.fontSize + 7)
         showSort()
         applyFilter()
@@ -371,7 +372,8 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
         default: r.isParent ? "" : permissions(r.mode)
         }
         v.set(s, icon: id == "name" ? Icons.icon(for: r, in: location) : nil, link: id == "name" && r.isLink, dim: r.isHidden || r.isParent, secondary: id != "name", size: settings.fontSize,
-              warning: id == "name" && r.isDisguised ? tr("Misleading name") + "\n" + Disguise.of(r.name).reasons.joined(separator: "\n") : nil)
+              warning: id == "name" && r.isDisguised ? tr("Misleading name") + "\n" + Disguise.of(r.name).reasons.joined(separator: "\n") : nil,
+              marked: r.selected, cursor: row == table.selectedRow, active: isActive)
         if id == "name" { v.setAccessibilityLabel((r.selected ? tr("Selected: {}", s) : s) + (r.isDisguised ? ", " + tr("Misleading name") : "")) }
         return v
     }

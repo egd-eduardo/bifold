@@ -62,6 +62,8 @@ Results for 0.6.0 on 26 December 2026: Windows 166 checks on ARM and 166 for x64
 
 Results for 0.7.0 on 27 December 2026: Windows 173 checks on ARM and 173 for x64 under emulation, Linux 153 on X11, 153 on Wayland and 147 for Intel/AMD under emulation, all passed. macOS all 312 checks and 55 with test servers. The checks were repeated in Chinese, Japanese and Hindi; on Windows and Linux, 14 that look for English words fail there. Whole updates between test versions were made on macOS, Windows and Linux, on ARM.
 
+Results for 0.7.0.1 on 28 December 2026: Windows 170 checks on ARM and 170 for x64 under emulation, Linux 177 on X11, 177 on Wayland and 177 for Intel/AMD under emulation, all passed. macOS 323 of 326: the other three, about Quick Look, need Bifold in front of all other programs, which was not possible that day. All 55 checks with test servers on the Mac passed.
+
 **Planned, not built:** saved rules, directory tree, indexed search, similar pictures, editing and searching on servers.
 
 **Documents that claimed too much or too little.** The performance page still showed figures of 0.1.0. The history was called “History” on two systems and “Operation History” on the third. Both are corrected.

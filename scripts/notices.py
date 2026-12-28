@@ -40,7 +40,7 @@ for text, users in texts.items():
     out += ["### " + ", ".join(dict.fromkeys(users)), "", "````text", text, "````", ""]
 out += ["### MinGW-w64 runtime (Windows version only)", "", "````text", (root / "scripts/mingw-w64-runtime.txt").read_text(errors="replace").strip(), "````", ""]
 (root / "THIRD-PARTY-NOTICES.md").write_text("\n".join(out))
-version = next(p["version"] for p in packages.values() if p["name"] == "bifold-ffi")
+version = (root / "VERSION").read_text().strip()
 json.dump({"bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
            "metadata": {"component": {"type": "application", "name": "Bifold", "version": version, "licenses": [{"license": {"id": "Apache-2.0"}}]}},
            "components": [{"type": "library", "name": p["name"], "version": p["version"], "purl": f'pkg:cargo/{p["name"]}@{p["version"]}', "licenses": [{"expression": p["license"].replace("/", " OR ")}]} for p in deps]},

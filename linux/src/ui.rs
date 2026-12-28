@@ -1,5 +1,6 @@
 //! Small helpers around GTK.
 
+use bifold_core::look::{self, Look};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::cell::RefCell;
@@ -56,7 +57,43 @@ pub fn start() {
     if let Some(d) = gdk::Display::default() {
         gtk::style_context_add_provider_for_display(&d, &p, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
     }
+    if let Some(d) = gdk::Display::default() {
+        OWN.with(|p| gtk::style_context_add_provider_for_display(&d, p, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1));
+    }
     gtk::Window::set_default_icon_name(ID);
+}
+thread_local! { static OWN: gtk::CssProvider = gtk::CssProvider::new(); }
+/// The person's font and colours for lists and for text. Without any, nothing
+/// is added and the desktop's theme decides.
+pub fn dress(l: &Look) {
+    let mut css = String::new();
+    let family = if l.font.is_empty() { String::new() } else { format!("font-family: \"{}\"; ", l.font.replace(['"', '\\', '\n'], "")) };
+    let size = l.points().map(|n| format!("font-size: {n}pt; ")).unwrap_or_default();
+    css += &format!(".bifold-list, .bifold-list label {{ {family}{size} }}\n.bifold-text {{ {size} }}\n");
+    if let Some(c) = l.shown() {
+        let w = look::write;
+        let (text, back, idle) = (w(c.text), w(c.back), ".bifold-panel:not(.bifold-active) .bifold-list row:selected");
+        // A class named twice counts more than the rules above for dark desktops.
+        css += &format!("
+.bifold-list, .bifold-list listview, .bifold-text, .bifold-text text {{ background: {back}; color: {text}; }}
+.bifold-list row {{ background: {back}; color: {text}; outline: none; }}
+.bifold-list row:nth-child(even) {{ background: {band}; }}
+.bifold-list row .bifold-cell.bifold-cell {{ background: none; }}
+.bifold-list row .bifold-cell.bifold-cell label {{ color: {text}; }}
+.bifold-list row .bifold-locked.bifold-cell label {{ color: {locked}; }}
+.bifold-list row .bifold-faint.bifold-cell {{ opacity: 1; }}
+.bifold-list row .bifold-faint.bifold-cell label {{ color: {faint}; }}
+.bifold-list row .bifold-odd.bifold-cell label {{ color: {odd}; }}
+.bifold-list row .bifold-marked.bifold-cell label {{ color: {marked}; }}
+.bifold-list row:selected {{ background: {cursor}; }}
+.bifold-list row:selected .bifold-cell.bifold-cell.bifold-cell label {{ color: {on_cursor}; }}
+.bifold-list row:selected .bifold-marked.bifold-cell.bifold-cell label {{ color: {marked_on_cursor}; }}
+{idle} {{ background: {under}; }}
+{idle} .bifold-cell.bifold-cell.bifold-cell label {{ color: {on_idle}; }}
+{idle} .bifold-marked.bifold-cell.bifold-cell label {{ color: {marked_on_idle}; }}
+", band = w(c.band), locked = w(c.locked), faint = w(c.faint), odd = w(c.odd), marked = w(c.marked), cursor = w(c.cursor), on_cursor = w(c.on_cursor), marked_on_cursor = w(c.marked_on_cursor), under = w(c.idle), on_idle = w(c.on_idle), marked_on_idle = w(c.marked_on_idle));
+    }
+    OWN.with(|p| p.load_from_string(&css));
 }
 /// True when the desktop's text is light on dark.
 pub fn dark(w: &impl IsA<gtk::Widget>) -> bool {

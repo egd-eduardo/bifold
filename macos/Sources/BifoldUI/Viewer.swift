@@ -36,7 +36,8 @@ final class Viewer: ToolWindow, NSToolbarDelegate {
         text.isRichText = false
         text.usesFindBar = true
         text.isIncrementalSearchingEnabled = true
-        text.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        dress()
+        NotificationCenter.default.addObserver(self, selector: #selector(dress), name: Store.changed, object: nil)
         text.textContainerInset = .init(width: 8, height: 8)
         text.setAccessibilityLabel(tr("File content"))
         scroll.borderType = .bezelBorder
@@ -54,6 +55,7 @@ final class Viewer: ToolWindow, NSToolbarDelegate {
         guard let t = try? URL(fileURLWithPath: p).resourceValues(forKeys: [.contentTypeKey]).contentType else { return false }
         return [.image, .pdf, .audiovisualContent, .presentation, .spreadsheet, .font, .rtf, .threeDContent].contains { t.conforms(to: $0) } || ["docx", "doc", "pages", "numbers", "key", "epub"].contains((p as NSString).pathExtension.lowercased())
     }
+    @objc private func dress() { Look.dress(text, 12) }
     @objc private func changed() {
         host.subviews.forEach { $0.removeFromSuperview() }
         encoding.isEnabled = mode.selectedSegment == 0
@@ -94,7 +96,7 @@ final class Viewer: ToolWindow, NSToolbarDelegate {
                 if !encoding.value.isEmpty { a["encoding"] = encoding.value }
             }
             guard let p = try Engine.call(hex ? "hex" : "text", a) as? JSON else { return }
-            text.textStorage?.append(NSAttributedString(string: p["text"] as? String ?? "", attributes: [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular), .foregroundColor: NSColor.textColor]))
+            text.textStorage?.append(NSAttributedString(string: p["text"] as? String ?? "", attributes: [.font: text.font ?? .monospacedSystemFont(ofSize: 12, weight: .regular), .foregroundColor: Look.now.shown?.text ?? .textColor]))
             next = (p["next"] as? NSNumber)?.int64Value ?? 0
             size = (p["size"] as? NSNumber)?.int64Value ?? 0
             info.stringValue = (hex ? "" : "\(p["encoding"] as? String ?? "") · ") + bytes(size) + (next < size ? " · " + tr("{}% loaded", next * 100 / max(size, 1)) : "")

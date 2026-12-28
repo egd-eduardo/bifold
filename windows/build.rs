@@ -62,9 +62,9 @@ fn main() {
     resource(&mut out, 14, 1, &group);
     resource(&mut out, 24, 1, include_bytes!("assets/manifest.xml"));
 
-    let version = env::var("CARGO_PKG_VERSION").unwrap();
-    let n: Vec<u32> = version.split(['.', '-']).take(3).map(|p| p.parse().unwrap_or(0)).collect();
-    let (high, low) = (n[0] << 16 | n[1], n[2] << 16);
+    let version = include_str!("../VERSION").trim().to_string();
+    let n: Vec<u32> = version.split('.').map(|p| p.parse().unwrap_or(0)).collect();
+    let (high, low) = (n[0] << 16 | n[1], n[2] << 16 | n[3]);
     let fixed: Vec<u8> = [0xFEEF04BD, 0x10000, high, low, high, low, 0x3f, 0, 0x40004, 1, 0, 0, 0].into_iter().flat_map(u32::to_le_bytes).collect();
     let strings: Vec<_> = [
         ("CompanyName", "Eduardo Dias"), ("FileDescription", "Bifold"), ("FileVersion", &version), ("InternalName", "bifold"),

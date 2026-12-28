@@ -13,11 +13,11 @@ Bifold puts two folders next to each other and lets you do everything from the k
 1. Download the `.dmg` from [Releases](https://github.com/egd-eduardo/bifold/releases/latest) and drag Bifold to Applications.
 2. This build is not notarised by Apple, so macOS blocks it the first time. Open it once, then choose **System Settings › Privacy & Security › Open Anyway**.
 
-On Windows, download the `setup.exe` for your processor (`x64` for Intel and AMD, `arm64` for ARM), or the portable ZIP, which keeps its settings in its own folder. Neither needs an administrator. The files are not signed, so SmartScreen warns the first time: choose **More info › Run anyway**.
+On Windows, download the `setup.exe` for your processor (`x64` for Intel and AMD, `arm64` for ARM), or the portable ZIP, which keeps its settings in its own folder and can run from a USB stick. Neither needs an administrator. The files are not signed, so SmartScreen warns the first time: choose **More info › Run anyway**.
 
 On Linux, you need Ubuntu 24.04, Debian 13, Fedora 39 or anything newer. Download the `.deb` for your processor (`amd64` for Intel and AMD, `arm64` for ARM) and install it with `sudo apt install ./Bifold-*.deb`. On other systems, unpack the `.tar.gz` and run `./install.sh`, which installs for you alone and needs no administrator.
 
-From version 0.7.0 on, Bifold updates itself: choose **Check for Updates…** in the Bifold menu on a Mac, or in Help on Windows and Linux. Older versions need a newer one installed by hand once.
+From version 0.7.0.1 on, Bifold updates itself: choose **Check for Updates…** in the Bifold menu on a Mac, or in Help on Windows and Linux. From 0.7.0 or older, install a newer version by hand once; your settings stay.
 
 Or [build it yourself](docs/building.md).
 
@@ -44,7 +44,7 @@ Or [build it yourself](docs/building.md).
 | 简体中文 | [快速了解](https://youtu.be/l63LtyEed1Q) | [全部功能，分步讲解](https://youtu.be/U8_57_ec38I) |
 <!-- /videos -->
 
-Or read [the illustrated tutorial](docs/tutorial.md), for Mac, Windows and Linux. The next version opens a step-by-step help with **F1**; the 0.7.0 downloads do not have it yet. The voices in the videos are computer-generated.
+Or read [the illustrated tutorial](docs/tutorial.md), for Mac, Windows and Linux. **F1** opens a step-by-step help from version 0.7.0.1 on. The voices in the videos are computer-generated.
 
 For companies: [architecture review document](docs/architecture-review.md).
 

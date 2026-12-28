@@ -58,6 +58,28 @@ fn finds_only_newer_versions() {
         assert!(update::check(&JobCtl::silent(), &s.source(), now, &installed(&d)).unwrap().is_none(), "{now}");
     }
 }
+/// Versions have had four parts since 0.7.0.1.
+#[test]
+fn versions_with_four_parts() {
+    let (s, d) = (tmp(), tmp());
+    let (first, there) = (s.path().join("latest/download"), s.path().join("download/v9.8.7.1"));
+    fs::create_dir_all(&first).unwrap();
+    fs::create_dir_all(&there).unwrap();
+    fs::write(first.join("update.txt"), include_str!("update/four.txt")).unwrap();
+    let p = s.path().display().to_string().replace('\\', "/");
+    let from = Source { base: format!("file://{}{p}", if p.starts_with('/') { "" } else { "/" }), key: "RWT3iOS5QY1XxVTFW+J/wX9dOb7iRnqRSc2oMmsS/tefy2gnWFhcV6W2".into() };
+    let look = |now: &str| update::check(&JobCtl::silent(), &from, now, &installed(&d)).unwrap();
+    for now in ["9.8.7.1", "9.8.7.2", "9.8.7.10", "9.8.8.0", "9.8.8"] {
+        assert!(look(now).is_none(), "{now}");
+    }
+    for now in ["0.7.0.1", "9.8.7", "9.8.7.0", "9.8.6.9"] {
+        assert_eq!(look(now).expect(now).version, "9.8.7.1");
+    }
+    let u = look("0.7.0.1").unwrap();
+    fs::write(there.join(name(&u)), format!("a stand-in for {}\n", name(&u).strip_prefix("Bifold-9.8.7.1-").unwrap())).unwrap();
+    let got = update::fetch(&JobCtl::silent(), &from, &u, d.path()).unwrap();
+    assert!(fs::read_to_string(&got).unwrap().starts_with("a stand-in for "));
+}
 #[test]
 fn a_copy_from_elsewhere_is_told_but_not_replaced() {
     let (s, d) = (Site::new(LIST), tmp());

@@ -7,7 +7,7 @@ set -e
 cd "$(dirname "$0")/.."
 : "${LLVM_MINGW:?Set LLVM_MINGW to the folder of llvm-mingw}"
 PATH="$PATH:$LLVM_MINGW/bin"
-VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+VERSION=$(cat VERSION)
 # The C runtime goes into the program, and folder names of this Mac stay out.
 CARGO_ENCODED_RUSTFLAGS=$(printf '%s\037%s\037%s' -Ctarget-feature=+crt-static "--remap-path-prefix=$PWD=bifold" "--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo")
 export PATH CARGO_ENCODED_RUSTFLAGS AR_aarch64_pc_windows_gnullvm=llvm-ar AR_x86_64_pc_windows_gnullvm=llvm-ar

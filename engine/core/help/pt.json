@@ -180,10 +180,12 @@
   "steps": [
    "F9 abre as definições. Em Geral, escolha onde começam os painéis, a língua, e se o Bifold procura novas versões.",
    "Em Aspeto, escolha o tema, o tamanho das linhas e do texto, e que barras estão visíveis.",
+   "“Letra e cores”, no menu Ver, muda o tipo de letra, o seu tamanho e as cores das listas. Escolha um esquema pronto, como azul-escuro e laranja, ou crie o seu.",
    "Em Ficheiros, decida o que acontece quando um ficheiro já existe, se cada cópia é verificada, e se os ficheiros substituídos são guardados para desfazer.",
    "Em Programas, escolha o seu editor, e outros programas para certos tipos de ficheiros.",
    "Em Atalhos, faça duplo clique num comando para mudar as suas teclas.",
-   "E os seus próprios comandos estão em Extensões."
+   "E os seus próprios comandos estão em Extensões.",
+   "“Ficheiro de definições” exporta e importa as suas definições. No Windows e no Linux, também decide onde ficam: na sua pasta de utilizador, junto do programa ou noutra pasta qualquer. Junto de um programa numa pen USB, viajam com ele."
   ]
  },
  {

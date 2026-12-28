@@ -8,7 +8,7 @@ if (-not $Target) {
     $Target = if ($arm) { 'aarch64-pc-windows-msvc' } else { 'x86_64-pc-windows-msvc' }
 }
 if (-not $Name) { $Name = if ($Target -like 'aarch64*') { 'arm64' } else { 'x64' } }
-$version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
+$version = (Get-Content VERSION -Raw).Trim()
 
 # The C runtime goes into the program, so nothing else has to be installed.
 # The builder's folder names stay out of it.

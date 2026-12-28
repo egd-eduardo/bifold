@@ -180,10 +180,12 @@
   "steps": [
    "F9 opens the settings. Under General, choose where the panels start, the language, and whether Bifold looks for new versions.",
    "Under Appearance, choose the theme, the size of the rows and the text, and which bars are visible.",
+   "“Fonts and Colours” in the View menu changes the font, its size and the colours of the lists. Take a ready-made scheme, such as dark blue and orange, or mix your own.",
    "Under Files, decide what happens when a file exists, whether every copy is verified, and how replaced files are kept for undoing.",
    "Under Programs, choose your editor, and other programs for certain types of files.",
    "Under Shortcuts, double-click a command to change its keys.",
-   "And your own commands are under Add-ons."
+   "And your own commands are under Add-ons.",
+   "“Settings File…” exports and imports your settings. On Windows and Linux it also decides where they are kept: in your user folder, beside the program, or in any other folder. Beside a program on a USB stick, they travel with it."
   ]
  },
  {

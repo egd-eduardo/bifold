@@ -124,6 +124,9 @@ fn opened(s: &PanelState) -> (Vec<Tab>, usize) {
     let active = s.active.min(tabs.len() - 1);
     (tabs, active)
 }
+fn ink(c: bifold_core::look::Rgb) -> COLORREF {
+    rgb(c[0], c[1], c[2])
+}
 impl Panel {
     pub fn new(h: HWND, side: usize, s: &PanelState) -> Panel {
         let tab_bar = create("SysTabControl32", "", WS_CLIPSIBLINGS | TCS_FOCUSNEVER | TCS_TOOLTIPS, 0, h, 0);
@@ -154,6 +157,16 @@ impl Panel {
             side, tab_bar, plus, places, path, list, filter, status, space, tabs: RefCell::new(tabs), active, listing: RefCell::default(), loading: Cell::new(false),
             round: Cell::new(0), sort: Cell::new((s.sort, s.descending)), anchor: Cell::new(0), watch: RefCell::default(),
         }
+    }
+    /// Put on the person's font and colours.
+    pub fn dress(&self) {
+        send(self.list, WM_SETFONT, list_font(self.list) as usize, 1);
+        let system = |i| unsafe { GetSysColor(i) };
+        let (text, back) = settings::with(|s| s.look.shown()).map_or_else(|| (system(COLOR_WINDOWTEXT), system(COLOR_WINDOW)), |c| (ink(c.text), ink(c.back)));
+        send(self.list, LVM_SETBKCOLOR, 0, back as isize);
+        send(self.list, LVM_SETTEXTBKCOLOR, 0, back as isize);
+        send(self.list, LVM_SETTEXTCOLOR, 0, text as isize);
+        redraw(self.list);
     }
     pub fn state(&self) -> PanelState {
         let t = self.tabs.borrow();
@@ -671,7 +684,23 @@ impl Panel {
                     match d.nmcd.dwDrawStage {
                         CDDS_PREPAINT => return CDRF_NOTIFYITEMDRAW as isize,
                         CDDS_ITEMPREPAINT => {
+                            let look = settings::with(|s| s.look.shown());
                             if let Some((e, on)) = self.listing.borrow().as_ref().and_then(|l| l.row(d.nmcd.dwItemSpec)) {
+                                if let Some(c) = look {
+                                    // The state that Windows tells here is wrong for lists that always show their cursor.
+                                    let here = send(self.list, LVM_GETITEMSTATE, d.nmcd.dwItemSpec, LVIS_SELECTED as isize) != 0;
+                                    let active = app().is_active(self.side);
+                                    let (text, marked, back) = match (here, active) {
+                                        (true, true) => (c.on_cursor, c.marked_on_cursor, c.cursor),
+                                        (true, false) => (c.on_idle, c.marked_on_idle, c.idle),
+                                        _ => (c.text, c.marked, if d.nmcd.dwItemSpec % 2 == 1 { c.band } else { c.back }),
+                                    };
+                                    let text = if on { marked } else if here { text } else if e.is(DISGUISED) { c.odd } else if e.is(ENCRYPTED) { c.locked } else if e.is(HIDDEN) { c.faint } else { text };
+                                    (d.clrText, d.clrTextBk) = (ink(text), ink(back));
+                                    // Otherwise Windows draws its own bar over it.
+                                    d.nmcd.uItemState &= !(CDIS_SELECTED | CDIS_HOT | CDIS_FOCUS);
+                                    return CDRF_NEWFONT as isize;
+                                }
                                 if on {
                                     (d.clrText, d.clrTextBk) = (rgb(176, 32, 32), rgb(255, 236, 214));
                                 } else if e.is(DISGUISED) {

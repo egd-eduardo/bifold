@@ -180,10 +180,12 @@
   "steps": [
    "F9 öffnet die Einstellungen. Unter Allgemein wählen Sie, wo die Bereiche beginnen, die Sprache, und ob Bifold nach neuen Versionen sucht.",
    "Unter Darstellung wählen Sie das Erscheinungsbild, die Größe von Zeilen und Text, und welche Leisten sichtbar sind.",
+   "„Schrift und Farben“ im Menü „Ansehen“ ändert die Schrift, ihre Größe und die Farben der Listen. Nehmen Sie ein fertiges Farbschema, etwa Dunkelblau und Orange, oder mischen Sie Ihr eigenes.",
    "Unter Dateien bestimmen Sie, was geschieht, wenn eine Datei schon vorhanden ist, ob jede Kopie geprüft wird, und ob ersetzte Dateien zum Widerrufen aufbewahrt werden.",
    "Unter Programme wählen Sie Ihren Editor, und andere Programme für bestimmte Dateitypen.",
    "Unter Tastenkürzel doppelklicken Sie auf einen Befehl, um seine Tasten zu ändern.",
-   "Und Ihre eigenen Befehle finden Sie unter Erweiterungen."
+   "Und Ihre eigenen Befehle finden Sie unter Erweiterungen.",
+   "„Einstellungsdatei“ exportiert und importiert Ihre Einstellungen. Unter Windows und Linux legen Sie dort auch fest, wo sie liegen: in Ihrem Benutzerordner, neben dem Programm oder in einem anderen Ordner. Neben einem Programm auf einem USB-Stick reisen sie mit."
   ]
  },
  {

@@ -2,14 +2,14 @@
 """The architecture review: draw its diagrams, and make one file of it to hand in.
 
     scripts/review.py            draws docs/images/review/*.svg and checks the version
-    scripts/review.py --pdf      also writes dist/Bifold-X.Y.Z-architecture-review.pdf
+    scripts/review.py --pdf      also writes dist/Bifold-W.X.Y.Z-architecture-review.pdf
                                  (needs pandoc and Google Chrome)
 """
 import html, pathlib, re, shutil, subprocess, sys, tempfile
 
 root = pathlib.Path(__file__).resolve().parent.parent
 out = root / "docs/images/review"
-version = re.search(r'^version = "([\d.]+)"', (root / "Cargo.toml").read_text(), re.M)[1]
+version = (root / "VERSION").read_text().strip()
 BLUE, INK, SOFT, LINE = "#2f5fd0", "#1b2333", "#5a667d", "#8794ad"
 FILL = dict(ours="#e6eeff", system="#eef1f5", net="#fff1dd", store="#e7f6ec", plain="#ffffff")
 EDGE = dict(ours="#5b83dd", system="#a9b3c4", net="#e0a04a", store="#5fae7c", plain="#a9b3c4")

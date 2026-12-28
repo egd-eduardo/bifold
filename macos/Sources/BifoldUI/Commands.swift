@@ -66,7 +66,7 @@ enum Command: String, CaseIterable {
     case pack, unpack, testArchive, openAsArchive, checksums, verifyChecksums, split, join
     case newTab, closeTab, lockTab, nextTab, previousTab, switchPanel, swapPanels, samePath, openInOther
     case back, forward, up, home, goTo, places, connect, addFavourite, workspaces, refresh
-    case palette, inspect, addons
+    case palette, inspect, addons, fonts
     case mark, markAll, unmarkAll, invert, selectGroup, unselectGroup, filter, folderSizes
     case toggleHidden, toggleToolbar, toggleCentre, togglePreview, find, compareFolders, compareFiles, duplicates, usage, operations, help, shortcuts, update, undo, redo
 
@@ -122,6 +122,7 @@ enum Command: String, CaseIterable {
         case .palette: "Command Palette…"
         case .inspect: "Check Names and Types"
         case .addons: "Add-ons…"
+        case .fonts: "Fonts and Colours…"
         case .refresh: "Refresh"
         case .mark: "Select or Deselect Item"
         case .markAll: "Select All"
@@ -265,6 +266,7 @@ enum Command: String, CaseIterable {
         case .palette: "command"
         case .inspect: "eyeglasses"
         case .addons: "puzzlepiece.extension"
+        case .fonts: "textformat"
         case .markAll: "checkmark.circle"
         case .unmarkAll: "circle.dashed"
         case .invert: "circle.lefthalf.filled"
@@ -332,6 +334,7 @@ enum Command: String, CaseIterable {
         case .workspaces: "Open or save both panels with all their tabs"
         case .palette: "Find any command by typing a few letters of its name"
         case .inspect: "Find misleading names, and content that is not what the name says"
+        case .fonts: "Choose the font, size and colours of the lists"
         case .addons: "Add your own commands, which run a program on the selected files"
         case .markAll: "Select everything in this panel"
         case .unmarkAll: "Select nothing"
@@ -351,7 +354,7 @@ enum Command: String, CaseIterable {
                   nil, .trash, .deletePermanently, nil, .properties, .reveal, .copyPath, .terminal, nil, .closeTab]),
         ("Select", [.mark, .markAll, .unmarkAll, .invert, nil, .selectGroup, .unselectGroup, nil, .filter, .folderSizes]),
         ("Go", [.back, .forward, .up, .home, .goTo, nil, .places, .connect, .addFavourite, .workspaces, nil, .switchPanel, .swapPanels, .samePath, .openInOther, nil, .nextTab, .previousTab, .lockTab]),
-        ("View", [.toggleToolbar, .toggleCentre, .togglePreview, .toggleHidden, .refresh]),
+        ("View", [.toggleToolbar, .toggleCentre, .togglePreview, .toggleHidden, .refresh, nil, .fonts]),
         ("Tools", [.palette, nil, .find, .duplicates, .usage, nil, .compareFolders, .compareFiles, nil, .pack, .unpack, .testArchive, nil, .checksums, .verifyChecksums, .inspect, nil, .split, .join, nil, .addons]),
     ]
 

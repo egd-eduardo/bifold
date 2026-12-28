@@ -91,6 +91,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
                 placePreview()
             }
         }
+        preview.dress()
         updateToolbar()
         bottom.arrangedSubviews.forEach { $0.removeFromSuperview() }
         if settings.showFunctionBar {
@@ -290,7 +291,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
     public func validateMenuItem(_ i: NSMenuItem) -> Bool {
         if i.action == #selector(addonClicked) { return window.isKeyWindow && Sheet.current == nil }
         guard let c = (i.representedObject as? String).flatMap(Command.init) else { return true }
-        if c == .settings || c == .quit || c == .help || c == .shortcuts || c == .operations || c == .addons { return true }
+        if c == .settings || c == .quit || c == .help || c == .shortcuts || c == .operations || c == .fonts || c == .addons { return true }
         if c == .update { return Sheet.current == nil }
         if c == .undo || c == .redo {
             i.title = c.title
@@ -332,6 +333,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         case .quit: NSApp.terminate(nil)
         case .help: HelpWindow.show()
         case .shortcuts: SettingsWindow.show(tab: "Shortcuts")
+        case .fonts: SettingsWindow.show(tab: "Appearance")
         case .addons: SettingsWindow.show(tab: "Add-ons")
         case .update: Updates.look(self, asked: true)
         case .palette: Palette.show(self)

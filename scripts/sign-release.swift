@@ -1,7 +1,7 @@
 // Sign what installed copies of Bifold look at to find a new version.
 //
 //   swift scripts/sign-release.swift create            make the key, once; prints its public half
-//   swift scripts/sign-release.swift sign dist 1.2.3   write dist/update.txt for the files of 1.2.3
+//   swift scripts/sign-release.swift sign dist 1.2.3.4 write dist/update.txt for the files of 1.2.3.4
 //   swift scripts/sign-release.swift backup FILE       copy the private key to a file; keep it offline
 //   swift scripts/sign-release.swift restore FILE      put it back, on a new Mac
 //
@@ -53,7 +53,7 @@ func id(_ k: Curve25519.Signing.PrivateKey) -> Data { Data(SHA256.hash(data: k.p
 func publicKey(_ k: Curve25519.Signing.PrivateKey) -> String { (Data("Ed".utf8) + id(k) + k.publicKey.rawRepresentation).base64EncodedString() }
 
 func sign(_ folder: String, _ version: String) throws {
-    guard version.range(of: "^[0-9]+[.][0-9]+[.][0-9]+$", options: .regularExpression) != nil else { stop("A version looks like 1.2.3") }
+    guard version.range(of: "^[0-9]+([.][0-9]+){3}$", options: .regularExpression) != nil else { stop("A version looks like 1.2.3.4") }
     let names = ["macos-arm64.dmg", "windows-arm64-setup.exe", "windows-x64-setup.exe", "windows-arm64-portable.zip", "windows-x64-portable.zip", "linux-arm64.deb", "linux-amd64.deb", "linux-arm64.tar.gz", "linux-amd64.tar.gz"]
     var files: [String: Any] = [:]
     for n in names {

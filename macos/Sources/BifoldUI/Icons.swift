@@ -431,6 +431,11 @@ private enum Pen {
             b.line(to: .init(x: 12, y: 2))
             b.close()
             fill(b, .green)
+        case .fonts:
+            fill(rect(1, 1.4, 16, 15.2, 2.4), .blue)
+            line([(4.4, 4.6), (8, 13.4), (11.6, 4.6)], .white, 1.8)
+            line([(5.8, 7.6), (10.2, 7.6)], .white, 1.6)
+            fill(oval(10.6, 1.2, 6.2, 6.2), .orange, edge: 0.7)
         case .markAll: boxes([true, true, true])
         case .unmarkAll: boxes([false, false, false])
         case .invert: boxes([true, false, true])

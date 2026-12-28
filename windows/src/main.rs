@@ -8,6 +8,8 @@ mod app;
 #[cfg(windows)]
 mod bar;
 #[cfg(windows)]
+mod choices;
+#[cfg(windows)]
 mod command;
 #[cfg(windows)]
 mod form;
@@ -69,6 +71,7 @@ fn main() {
         app::app().panel().typed(&p.to_string_lossy());
     }
     app::app().offer_to_continue();
+    choices::look_for_the_folder();
     updates::start(first_time);
     while win::step() {}
     bifold_core::remote::stop();

@@ -10,7 +10,7 @@ use crate::settings::Workspace;
 use crate::panel::{PASSWORDS, Panel, child, display, folder, name_of};
 use crate::preview::{self, Pane};
 use crate::ui::{self, class, popup};
-use crate::{palette, servers, settings, tools, updates, viewer};
+use crate::{choices, palette, servers, settings, tools, updates, viewer};
 use bifold_core::{disguise, history, i18n, t};
 use bifold_core::addons::{Addon, Scene};
 use bifold_core::archive::{self, Edit, Extract, Format};
@@ -130,6 +130,7 @@ pub fn start() {
     all.append(&keys);
     window.set_child(Some(&all));
     let a = Rc::new(App { window: window.clone(), panels, side: Cell::new(0), toolbar, centre, split, outer, preview, actions, own, placed: Cell::new(false), shown: Cell::new(false), closed: Cell::new(false), temp: RefCell::default() });
+    a.dress();
     APP.with(|x| x.set(a.clone()).ok());
 
     let k = gtk::EventControllerKey::new();
@@ -287,6 +288,16 @@ impl App {
     }
     pub fn other(&self) -> &Panel {
         &self.panels[1 - self.side.get()]
+    }
+    /// Show the font and colours that the settings say now.
+    pub fn dress(&self) {
+        settings::with(|s| ui::dress(&s.look));
+    }
+    pub fn families(&self) -> Vec<String> {
+        let mut v: Vec<String> = self.window.pango_context().list_families().iter().map(|f| f.name().to_string()).collect();
+        v.sort_by_key(|n| n.to_lowercase());
+        v.dedup();
+        v
     }
     pub fn activate(&self, side: usize) {
         self.side.set(side);
@@ -736,12 +747,13 @@ impl App {
                 Some(e) => self.undo(&self.window, &e, || {}),
                 None => tell(&self.window, if c == Undo { "There is nothing to undo" } else { "There is nothing to redo" }, ""),
             },
+            Fonts => choices::fonts(),
             Settings => self.settings(),
             Help => crate::help::show(),
             Shortcuts => tools::shortcuts(),
             Update => updates::look(true),
             Website => browse("https://github.com/egd-eduardo/bifold"),
-            About => tell(h, &format!("Bifold {}", env!("CARGO_PKG_VERSION")), "A two-panel file manager.\n\nCreated by Eduardo Dias. Many parts were made using AI.\n\nOpen source under the Apache License 2.0. The licences of the libraries it uses are in THIRD-PARTY-NOTICES.md, which comes with it.\n\nBifold collects nothing, and uses the network only for servers that you connect to, and to look for new versions if you want that."),
+            About => tell(h, &format!("Bifold {}", bifold_core::update::VERSION), "A two-panel file manager.\n\nCreated by Eduardo Dias. Many parts were made using AI.\n\nOpen source under the Apache License 2.0. The licences of the libraries it uses are in THIRD-PARTY-NOTICES.md, which comes with it.\n\nBifold collects nothing, and uses the network only for servers that you connect to, and to look for new versions if you want that."),
             Quit => self.close(),
             #[allow(unreachable_patterns)]
             _ => {}
@@ -1283,7 +1295,7 @@ impl App {
         ];
         let note = t!("Leave the editor empty for the usual one, and the viewer empty to use Bifold’s own. Keys can be changed in the file\n{}", settings::file().display());
         let was = s.language;
-        let Some(a) = form::ask(&self.window, "Settings", &note, f, &["Save", "Add-ons…", "Cancel"]) else { return };
+        let Some(a) = form::ask(&self.window, "Settings", &note, f, &["Save", "Fonts and Colours…", "Settings File…", "Add-ons…", "Cancel"]) else { return };
         settings::update(|s| {
             (s.editor, s.viewer) = (a.text(0).into(), a.text(1).into());
             (s.show_hidden, s.show_toolbar, s.show_centre, s.show_preview, s.confirm_trash, s.verify, s.keep_replaced) = (a.on(2), a.on(3), a.on(4), a.on(5), a.on(6), a.on(7), a.on(8));
@@ -1299,8 +1311,11 @@ impl App {
         if settings::with(|s| s.language != was) {
             tell(&self.window, "The language changes when you open Bifold again", "Work that is running can finish first.");
         }
-        if a.button == 1 {
-            tools::addons();
+        match a.button {
+            1 => choices::fonts(),
+            2 => choices::place(),
+            3 => tools::addons(),
+            _ => {}
         }
     }
 

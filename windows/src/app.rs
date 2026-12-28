@@ -11,7 +11,7 @@ use crate::panel::{CHANGED, PASSWORDS, Panel, child, display, folder, name_of};
 use crate::preview::{self, Pane};
 use crate::win::{self, *};
 use crate::settings::Workspace;
-use crate::{palette, servers, settings, tools, updates, viewer};
+use crate::{choices, palette, servers, settings, tools, updates, viewer};
 use bifold_core::addons::{Addon, Scene};
 use bifold_core::archive::{self, Edit, Extract, Format};
 use bifold_core::criteria::Criteria;
@@ -135,6 +135,7 @@ pub fn start() {
         }
     }
     a.ready.set(true);
+    a.dress();
     a.layout();
     unsafe { ShowWindow(h, if s.maximised { SW_SHOWMAXIMIZED } else { SW_SHOW }) };
     for p in &a.panels {
@@ -199,6 +200,18 @@ pub fn shell(verb: &str, file: &str, args: &str, dir: &Path) -> bool {
 }
 
 impl App {
+    /// Show the font and colours that the settings say now.
+    pub fn dress(&self) {
+        settings::with(|s| choose_font(&s.look.font, s.look.points()));
+        self.panels.iter().for_each(Panel::dress);
+        self.preview.dress();
+    }
+    pub fn families(&self) -> Vec<String> {
+        families(self.window.get())
+    }
+    pub fn is_active(&self, side: usize) -> bool {
+        self.side.get() == side
+    }
     pub fn panel(&self) -> &Panel {
         &self.panels[self.side.get()]
     }
@@ -429,6 +442,7 @@ impl App {
             WM_DPICHANGED => {
                 let r = unsafe { *(l as *const RECT) };
                 refont(h);
+                self.dress();
                 place(h, r.left, r.top, r.right - r.left, r.bottom - r.top);
                 self.layout();
             }
@@ -752,12 +766,13 @@ impl App {
                 Some(e) => self.undo(h, &e, || {}),
                 None => tell(h, if c == Undo { "There is nothing to undo" } else { "There is nothing to redo" }, ""),
             },
+            Fonts => choices::fonts(),
             Settings => self.settings(),
             Help => crate::help::show(),
             Shortcuts => tools::shortcuts(),
             Update => updates::look(true),
             Website => browse("https://github.com/egd-eduardo/bifold"),
-            About => tell(h, &format!("Bifold {}", env!("CARGO_PKG_VERSION")), "A two-panel file manager.\n\nCreated by Eduardo Dias. Many parts were made using AI.\n\nOpen source under the Apache License 2.0. The licences of the libraries it uses are in THIRD-PARTY-NOTICES.md, beside the program.\n\nBifold collects nothing, and uses the network only for servers that you connect to, and to look for new versions if you want that."),
+            About => tell(h, &format!("Bifold {}", bifold_core::update::VERSION), "A two-panel file manager.\n\nCreated by Eduardo Dias. Many parts were made using AI.\n\nOpen source under the Apache License 2.0. The licences of the libraries it uses are in THIRD-PARTY-NOTICES.md, beside the program.\n\nBifold collects nothing, and uses the network only for servers that you connect to, and to look for new versions if you want that."),
             Quit => post(h, WM_CLOSE, 0, 0),
             #[allow(unreachable_patterns)]
             _ => {}
@@ -1269,7 +1284,7 @@ impl App {
         ];
         let note = t!("Leave the viewer empty to use Bifold’s own. Keys can be changed in the file\n{}", settings::file().display());
         let was = s.language;
-        let Some(a) = form::ask(self.window.get(), "Settings", &note, f, &["Save", "Add-ons…", "Cancel"]) else { return };
+        let Some(a) = form::ask(self.window.get(), "Settings", &note, f, &["Save", "Fonts and Colours…", "Settings File…", "Add-ons…", "Cancel"]) else { return };
         settings::update(|s| {
             (s.editor, s.viewer) = (a.text(0).into(), a.text(1).into());
             (s.show_hidden, s.show_toolbar, s.show_centre, s.show_preview, s.confirm_trash, s.verify, s.keep_replaced) = (a.on(2), a.on(3), a.on(4), a.on(5), a.on(6), a.on(7), a.on(8));
@@ -1285,8 +1300,11 @@ impl App {
         if settings::with(|s| s.language != was) {
             tell(self.window.get(), "The language changes when you open Bifold again", "Work that is running can finish first.");
         }
-        if a.button == 1 {
-            tools::addons();
+        match a.button {
+            1 => choices::fonts(),
+            2 => choices::place(),
+            3 => tools::addons(),
+            _ => {}
         }
     }
 

@@ -146,6 +146,10 @@ impl Pane {
             }
         });
     }
+    /// The font or colours have changed.
+    pub fn dress(&self) {
+        self.layout();
+    }
     fn say(&self, s: &str) {
         set_text(self.parts.get()[3], s);
         self.turn(Kind::Note);
@@ -226,6 +230,9 @@ impl Pane {
                 focus(app().panel().list);
                 (self.close)();
             }
+            WM_CTLCOLORSTATIC if l as HWND == self.text() && let Some(c) = crate::settings::with(|s| s.look.shown()) => {
+                return Some(paper(w as HDC, c.text, c.back));
+            },
             // White like a page, though it cannot be edited
             WM_CTLCOLORSTATIC if l as HWND == self.text() => unsafe {
                 SetBkColor(w as HDC, GetSysColor(COLOR_WINDOW));

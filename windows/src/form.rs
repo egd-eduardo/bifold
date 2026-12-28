@@ -1,9 +1,11 @@
 //! Questions to the person: a title, a message, some fields and buttons.
 
 use bifold_core::i18n::tr;
+use bifold_core::look;
 use crate::win::*;
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
+use std::path::PathBuf;
 use std::ptr::null_mut;
 use std::rc::Rc;
 
@@ -21,6 +23,10 @@ pub enum Field {
     Report(String),
     Check { label: String, on: bool },
     Choice { label: &'static str, items: Vec<String>, at: usize },
+    /// Written "#rrggbb", with a button for the system's palette
+    Colour { label: &'static str, value: String },
+    /// With a button to look for it
+    Folder { label: &'static str, value: String },
 }
 pub fn text(label: &'static str, value: impl Into<String>) -> Field {
     Field::Text { label: tr(label), value: value.into(), secret: false }
@@ -56,7 +62,10 @@ pub struct Form {
     links: RefCell<Vec<&'static str>>,
     buttons: Vec<(String, usize)>,
     done: Cell<Option<usize>>,
+    follow: Option<Follow>,
 }
+/// Told the number of a choice that has changed
+pub type Follow = Box<dyn Fn(&Form, usize)>;
 type Script = Box<dyn FnOnce(&Form)>;
 thread_local! {
     /// Set by the self-test: what to do with the dialogs that will come.
@@ -67,15 +76,29 @@ const RUN_SCRIPT: u32 = WM_APP + 90;
 
 const BROWSE: usize = 300;
 const LINK: usize = 400;
+const PALETTE: usize = 500;
+const FOLDER: usize = 600;
 impl Form {
     pub fn set(&self, i: usize, v: &str) {
         let (h, kind) = self.fields.borrow()[i];
         match kind {
-            0 => set_text(h, v),
+            0 | 4 => set_text(h, v),
             3 => {}
             1 => _ = send(h, BM_SETCHECK, (v == "1") as usize, 0),
-            _ => _ = send(h, CB_SETCURSEL, v.parse().unwrap_or(0), 0),
+            _ => {
+                send(h, CB_SETCURSEL, v.parse().unwrap_or(0), 0);
+                self.changed(h);
+            }
         }
+    }
+    fn changed(&self, h: HWND) {
+        let i = self.fields.borrow().iter().position(|f| f.0 == h);
+        if let (Some(f), Some(i)) = (&self.follow, i) {
+            f(self, i);
+        }
+    }
+    fn colour(&self, h: HWND) -> Option<look::Rgb> {
+        self.fields.borrow().iter().any(|f| f.0 == h && f.1 == 4).then(|| look::parse(&crate::win::text(h)))?
     }
     pub fn press(&self, i: usize) {
         self.done.set(Some(self.buttons[i].1));
@@ -86,7 +109,7 @@ impl Form {
     }
     fn values(&self) -> Vec<String> {
         self.fields.borrow().iter().map(|(h, kind)| match kind {
-            0 => crate::win::text(*h),
+            0 | 4 => crate::win::text(*h),
             1 => (send(*h, BM_GETCHECK, 0, 0) as usize).to_string(),
             3 => String::new(),
             _ => send(*h, CB_GETCURSEL, 0, 0).max(0).to_string(),
@@ -94,7 +117,7 @@ impl Form {
     }
 }
 impl Handler for Form {
-    fn message(&self, h: HWND, m: u32, w: usize, _: isize) -> Option<isize> {
+    fn message(&self, h: HWND, m: u32, w: usize, l: isize) -> Option<isize> {
         match m {
             WM_COMMAND if w >> 16 == BN_CLICKED as usize && self.buttons.iter().any(|b| b.1 == w & 0xffff) => self.done.set(Some(w & 0xffff)),
             WM_COMMAND if w >> 16 == BN_CLICKED as usize && (BROWSE..BROWSE + 99).contains(&(w & 0xffff)) => {
@@ -108,6 +131,26 @@ impl Handler for Form {
                 let url = self.links.borrow().get((w & 0xffff) - LINK).copied();
                 url.inspect(|u| _ = crate::app::shell("open", u, "", &crate::app::home()));
             }
+            WM_COMMAND if w >> 16 == BN_CLICKED as usize && (PALETTE..PALETTE + 99).contains(&(w & 0xffff)) => {
+                let field = self.fields.borrow().get((w & 0xffff) - PALETTE).map(|f| f.0);
+                if let Some(e) = field && let Some(c) = choose_colour(h, self.colour(e).unwrap_or([255; 3])) {
+                    set_text(e, &look::write(c));
+                }
+            }
+            WM_COMMAND if w >> 16 == BN_CLICKED as usize && (FOLDER..FOLDER + 99).contains(&(w & 0xffff)) => {
+                let field = self.fields.borrow().get((w & 0xffff) - FOLDER).map(|f| f.0);
+                if let (Some(e), Some(p)) = (field, choose_folder(h)) {
+                    set_text(e, &p);
+                    focus(e);
+                }
+            }
+            WM_COMMAND if l != 0 && w >> 16 == CBN_SELCHANGE as usize => self.changed(l as HWND),
+            // A colour is shown as what it is.
+            WM_COMMAND if l != 0 && w >> 16 == EN_CHANGE as usize => redraw(l as HWND),
+            WM_CTLCOLOREDIT => return self.colour(l as HWND).map(|c| {
+                let ink = if look::contrast(c, [0; 3]) > look::contrast(c, [255; 3]) { [0; 3] } else { [255; 3] };
+                paper(w as HDC, ink, c)
+            }),
             WM_COMMAND if w == IDCANCEL as usize => self.done.set(Some(IDCANCEL as usize)),
             WM_CLOSE => self.done.set(Some(IDCANCEL as usize)),
             DM_GETDEFID => return Some((DC_HASDEFID as isize) << 16 | IDOK as isize),
@@ -149,11 +192,14 @@ pub fn asking() -> bool {
 /// Ask, and wait for the answer. `None` when the person cancels. A button
 /// called "Cancel" or "Close" answers Escape; the first answers Return.
 pub fn ask(owner: HWND, title: &str, message: &str, fields: Vec<Field>, buttons: &[&str]) -> Option<Answer> {
+    ask_and_follow(owner, title, message, fields, buttons, None)
+}
+pub fn ask_and_follow(owner: HWND, title: &str, message: &str, fields: Vec<Field>, buttons: &[&str], follow: Option<Follow>) -> Option<Answer> {
     let _open = Open::new();
     let title = tr(title);
     let message = &tr(message).replace('\n', "\r\n");
     let ids: Vec<_> = buttons.iter().enumerate().map(|(i, b)| (tr(b).to_string(), if *b == "Cancel" || i > 0 && *b == "Close" { IDCANCEL as usize } else if i == 0 { IDOK as usize } else { 100 + i })).collect();
-    let form = Rc::new(Form { title: title.into(), message: message.into(), window: Cell::new(null_mut()), fields: RefCell::default(), links: RefCell::default(), buttons: ids.clone(), done: Cell::new(None) });
+    let form = Rc::new(Form { title: title.into(), message: message.into(), window: Cell::new(null_mut()), fields: RefCell::default(), links: RefCell::default(), buttons: ids.clone(), done: Cell::new(None), follow });
     let h = open(form.clone(), "Bifold", WS_POPUP | WS_CAPTION | WS_SYSMENU, WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, owner, (480, 200));
     form.window.set(h);
     let p = |v| px(h, v);
@@ -174,7 +220,7 @@ pub fn ask(owner: HWND, title: &str, message: &str, fields: Vec<Field>, buttons:
         place(l, left, y, inside, n);
         y += n + p(8);
     }
-    let names = fields.iter().map(|f| match f { Field::Text { label, .. } | Field::Program { label, .. } | Field::Choice { label, .. } => text_width(h, label), _ => 0 }).max().unwrap_or(0) + p(12);
+    let names = fields.iter().map(|f| match f { Field::Text { label, .. } | Field::Program { label, .. } | Field::Choice { label, .. } | Field::Colour { label, .. } | Field::Folder { label, .. } => text_width(h, label), _ => 0 }).max().unwrap_or(0) + p(12);
     let (row, tall) = (p(31), p(24));
     for f in fields {
         let (c, kind) = match f {
@@ -182,6 +228,22 @@ pub fn ask(owner: HWND, title: &str, message: &str, fields: Vec<Field>, buttons:
                 place(create("STATIC", label, SS_NOPREFIX | SS_ENDELLIPSIS, 0, h, 0), left, y + p(4), names, tall);
                 let e = create("EDIT", &value, WS_TABSTOP | ES_AUTOHSCROLL as u32 | if secret { ES_PASSWORD as u32 } else { 0 }, WS_EX_CLIENTEDGE, h, 0);
                 place(e, left + names, y, inside - names, tall);
+                (e, 0)
+            }
+            Field::Colour { label, value } => {
+                place(create("STATIC", label, SS_NOPREFIX | SS_ENDELLIPSIS, 0, h, 0), left, y + p(4), names, tall);
+                let e = create("EDIT", &value, WS_TABSTOP | ES_AUTOHSCROLL as u32, WS_EX_CLIENTEDGE, h, 0);
+                let wide = text_width(h, tr("Choose…")) + p(22);
+                place(e, left + names, y, p(110), tall);
+                place(create("BUTTON", tr("Choose…"), WS_TABSTOP, 0, h, PALETTE + form.fields.borrow().len()), left + names + p(116), y - p(1), wide, tall + p(2));
+                (e, 4)
+            }
+            Field::Folder { label, value } => {
+                place(create("STATIC", label, SS_NOPREFIX | SS_ENDELLIPSIS, 0, h, 0), left, y + p(4), names, tall);
+                let e = create("EDIT", &value, WS_TABSTOP | ES_AUTOHSCROLL as u32, WS_EX_CLIENTEDGE, h, 0);
+                let wide = text_width(h, tr("Choose…")) + p(22);
+                place(e, left + names, y, inside - names - wide - p(6), tall);
+                place(create("BUTTON", tr("Choose…"), WS_TABSTOP, 0, h, FOLDER + form.fields.borrow().len()), left + inside - wide, y - p(1), wide, tall + p(2));
                 (e, 0)
             }
             Field::Program { label, value } => {
@@ -290,6 +352,61 @@ pub fn choose_file(h: HWND, kind: &str, pattern: &str) -> Option<String> {
         (o.lStructSize, o.hwndOwner, o.lpstrFilter) = (size_of::<OPENFILENAMEW>() as u32, h, filter.as_ptr());
         (o.lpstrFile, o.nMaxFile, o.Flags) = (name.as_mut_ptr(), name.len() as u32, OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR);
         (GetOpenFileNameW(&mut o) != 0).then(|| from_w(&name))
+    }
+}
+/// The system's own window for a new file
+pub fn choose_new_file(h: HWND, name: &str, then: impl FnOnce(PathBuf)) {
+    use windows_sys::Win32::UI::Controls::Dialogs::{GetSaveFileNameW, OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST, OPENFILENAMEW};
+    let (filter, ending) = ("JSON\0*.json\0\0".encode_utf16().collect::<Vec<u16>>(), crate::win::w("json"));
+    let mut b = [0u16; 1024];
+    b.iter_mut().zip(name.encode_utf16()).for_each(|(a, c)| *a = c);
+    let ok = unsafe {
+        let mut o: OPENFILENAMEW = std::mem::zeroed();
+        (o.lStructSize, o.hwndOwner, o.lpstrFilter, o.lpstrDefExt) = (size_of::<OPENFILENAMEW>() as u32, h, filter.as_ptr(), ending.as_ptr());
+        (o.lpstrFile, o.nMaxFile, o.Flags) = (b.as_mut_ptr(), b.len() as u32, OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR);
+        GetSaveFileNameW(&mut o) != 0
+    };
+    if ok {
+        then(from_w(&b).into());
+    }
+}
+pub fn choose_json(h: HWND, then: impl FnOnce(PathBuf)) {
+    if let Some(p) = choose_file(h, "JSON", "*.json") {
+        then(p.into());
+    }
+}
+fn choose_folder(h: HWND) -> Option<String> {
+    use windows_sys::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize};
+    use windows_sys::Win32::UI::Shell::{BIF_NEWDIALOGSTYLE, BIF_RETURNONLYFSDIRS, BROWSEINFOW, SHBrowseForFolderW, SHGetPathFromIDListW};
+    let mut b = [0u16; 1024];
+    // SAFETY: the list that Windows gives is given back once, and the thread is this one's own.
+    unsafe {
+        let ready = CoInitializeEx(null_mut(), COINIT_APARTMENTTHREADED as u32) >= 0;
+        let mut i: BROWSEINFOW = std::mem::zeroed();
+        (i.hwndOwner, i.ulFlags) = (h, BIF_NEWDIALOGSTYLE | BIF_RETURNONLYFSDIRS);
+        let p = SHBrowseForFolderW(&i);
+        let ok = !p.is_null() && SHGetPathFromIDListW(p, b.as_mut_ptr()) != 0;
+        CoTaskMemFree(p.cast());
+        if ready {
+            CoUninitialize();
+        }
+        ok.then(|| from_w(&b))
+    }
+}
+thread_local! {
+    /// The person's own fields in the palette, until Bifold closes
+    static MIXED: Cell<[COLORREF; 16]> = const { Cell::new([0xffffff; 16]) };
+}
+fn choose_colour(h: HWND, now: look::Rgb) -> Option<look::Rgb> {
+    use windows_sys::Win32::UI::Controls::Dialogs::{CC_FULLOPEN, CC_RGBINIT, CHOOSECOLORW, ChooseColorW};
+    let mut mixed = MIXED.get();
+    unsafe {
+        let mut c: CHOOSECOLORW = std::mem::zeroed();
+        (c.lStructSize, c.hwndOwner, c.Flags) = (size_of::<CHOOSECOLORW>() as u32, h, CC_FULLOPEN | CC_RGBINIT);
+        (c.rgbResult, c.lpCustColors) = (rgb(now[0], now[1], now[2]), mixed.as_mut_ptr());
+        let ok = ChooseColorW(&mut c) != 0;
+        MIXED.set(mixed);
+        ok.then(|| [c.rgbResult as u8, (c.rgbResult >> 8) as u8, (c.rgbResult >> 16) as u8])
     }
 }
 fn bold(h: HWND) -> HFONT {

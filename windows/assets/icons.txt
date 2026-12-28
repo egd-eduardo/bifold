@@ -39,6 +39,7 @@ refresh
 palette
 inspect
 addons
+fonts
 markAll
 unmarkAll
 invert

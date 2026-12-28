@@ -180,10 +180,12 @@
   "steps": [
    "F9 abre los ajustes. En General, elige dónde empiezan los paneles, el idioma, y si Bifold busca versiones nuevas.",
    "En Apariencia, elige el tema, el tamaño de las filas y del texto, y qué barras se ven.",
+   "«Fuentes y colores», en el menú Ver, cambia la fuente, su tamaño y los colores de las listas. Elige una combinación hecha, como azul oscuro y naranja, o crea la tuya.",
    "En Archivos, decide qué pasa cuando un archivo ya existe, si se verifica cada copia, y si se guardan los archivos reemplazados para poder deshacer.",
    "En Programas, elige tu editor, y otros programas para ciertos tipos de archivos.",
    "En Atajos, haz doble clic en un comando para cambiar sus teclas.",
-   "Y tus propios comandos están en Complementos."
+   "Y tus propios comandos están en Complementos.",
+   "«Archivo de ajustes» exporta e importa tus ajustes. En Windows y Linux también decide dónde se guardan: en tu carpeta de usuario, junto al programa o en cualquier otra carpeta. Junto a un programa en una memoria USB, viajan con él."
   ]
  },
  {

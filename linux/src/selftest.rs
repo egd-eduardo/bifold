@@ -152,6 +152,14 @@ impl Test {
         }
     }
     /// A picture of the next dialog before `f` answers it.
+    /// A picture of the open viewer, which then closes
+    fn viewer_once(&self, name: &str) {
+        if let Some(v) = viewer::LAST.with_borrow(|v| v.clone()) {
+            self.shot(name, &v.window);
+            v.window.close();
+            settle();
+        }
+    }
     fn next_shot(&self, name: &'static str, f: impl FnOnce(&Form) + 'static) {
         let d = self.shots.clone();
         next(move |x| {
@@ -749,7 +757,7 @@ pub fn run(shots: Option<PathBuf>) -> i32 {
     let a = app();
     settle();
     a.activate(0);
-    let parts: [(&str, fn(&mut Test, &Rc<App>)); 10] = [("panels", Test::panels), ("tabs", Test::tabs), ("bars", Test::bars), ("files", Test::files), ("archives", Test::archives), ("tools", Test::tools), ("servers", Test::servers), ("addons", Test::addons), ("pane", Test::pane), ("updates", Test::updates)];
+    let parts: [(&str, fn(&mut Test, &Rc<App>)); 12] = [("panels", Test::panels), ("tabs", Test::tabs), ("bars", Test::bars), ("files", Test::files), ("archives", Test::archives), ("tools", Test::tools), ("servers", Test::servers), ("look", Test::look), ("place", Test::place), ("addons", Test::addons), ("pane", Test::pane), ("updates", Test::updates)];
     for (name, f) in parts {
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut t, &a))).is_err() {
             t.check(&format!("{name}: the program failed"), false);

@@ -54,6 +54,7 @@ impl Pane {
         ui::margin(&note, 8);
         note.add_css_class("dim-label");
         let text = gtk::TextView::builder().editable(false).cursor_visible(false).monospace(true).wrap_mode(gtk::WrapMode::WordChar).left_margin(6).right_margin(6).top_margin(6).bottom_margin(6).build();
+        text.add_css_class("bifold-text");
         text.update_property(&[gtk::accessible::Property::Label(tr("File content"))]);
         let picture = gtk::Picture::builder().can_shrink(true).content_fit(gtk::ContentFit::ScaleDown).build();
         let stack = gtk::Stack::builder().vexpand(true).hhomogeneous(false).build();

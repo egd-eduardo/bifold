@@ -219,13 +219,19 @@ final class FileTable: NSTableView, QLPreviewPanelDataSource, QLPreviewPanelDele
 }
 
 final class FileRowView: NSTableRowView {
-    private var marked = false, cursor = false, active = false
+    private var marked = false, cursor = false, active = false, odd = false
     func update(_ t: FileTable, _ row: Int) {
-        (marked, cursor, active) = (t.owner?.listing?[row]?.selected ?? false, t.selectedRow == row, t.owner?.isActive ?? false)
+        (marked, cursor, active, odd) = (t.owner?.listing?[row]?.selected ?? false, t.selectedRow == row, t.owner?.isActive ?? false, row % 2 == 1)
+        for v in subviews { (v as? FileCell)?.tint(cursor: cursor, active: active) }
     }
     override var isEmphasized: Bool { get { false } set {} }
     override func drawSelection(in _: NSRect) {}
     override func drawBackground(in r: NSRect) {
+        if let c = Look.now.shown {
+            // Marks are told by the colour of the text, so that the cursor stays plain.
+            (cursor ? active ? c.cursor : c.idle : odd ? c.band : c.back).setFill()
+            return bounds.fill()
+        }
         super.drawBackground(in: r)
         let box = NSBezierPath(roundedRect: bounds.insetBy(dx: 4, dy: 0.5), xRadius: 5, yRadius: 5)
         if marked {
@@ -248,6 +254,7 @@ final class FileCell: NSTableCellView {
     private let picture = NSImageView()
     private let badge = NSImageView()
     private let text = label("")
+    private var isMarked = false, isDim = false, isOdd = false
     init(id: NSUserInterfaceItemIdentifier, withIcon: Bool, right: Bool) {
         super.init(frame: .zero)
         identifier = id
@@ -278,9 +285,9 @@ final class FileCell: NSTableCellView {
         NSLayoutConstraint.activate(c)
     }
     required init?(coder: NSCoder) { nil }
-    func set(_ s: String, icon: NSImage?, link: Bool, dim: Bool, secondary: Bool, size: CGFloat, warning: String? = nil) {
+    func set(_ s: String, icon: NSImage?, link: Bool, dim: Bool, secondary: Bool, size: CGFloat, warning: String? = nil, marked: Bool = false, cursor: Bool = false, active: Bool = false) {
         text.stringValue = s
-        text.font = secondary ? .monospacedDigitSystemFont(ofSize: size - 1, weight: .regular) : .systemFont(ofSize: size)
+        text.font = Look.font(secondary ? size - 1 : size, digits: secondary)
         text.textColor = secondary ? .secondaryLabelColor : dim ? .tertiaryLabelColor : .labelColor
         picture.image = icon
         picture.contentTintColor = .secondaryLabelColor
@@ -290,6 +297,16 @@ final class FileCell: NSTableCellView {
         badge.contentTintColor = warning == nil ? .secondaryLabelColor : .systemRed
         if warning != nil { text.textColor = .systemRed }
         toolTip = warning
+        (isMarked, isDim, isOdd) = (marked, dim, warning != nil)
+        tint(cursor: cursor, active: active)
+    }
+    /// With colours of the person's own, the text has to fit what is behind it.
+    func tint(cursor: Bool, active: Bool) {
+        guard let c = Look.now.shown else { return }
+        text.textColor = cursor ? active ? isMarked ? c.markedOnCursor : c.onCursor : isMarked ? c.markedOnIdle : c.onIdle
+            : isMarked ? c.marked : isOdd ? c.odd : isDim ? c.faint : c.text
+        picture.contentTintColor = text.textColor
+        badge.contentTintColor = isOdd ? c.odd : text.textColor
     }
 }
 

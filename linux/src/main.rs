@@ -9,6 +9,9 @@ mod format;
 #[path = "../../windows/src/addons.rs"]
 mod addons;
 #[cfg(target_os = "linux")]
+#[path = "../../windows/src/choices.rs"]
+mod choices;
+#[cfg(target_os = "linux")]
 #[path = "../../windows/src/updates.rs"]
 mod updates;
 #[cfg(target_os = "linux")]
@@ -20,7 +23,7 @@ fn main() {
     let mut args = std::env::args_os().skip(1);
     let first = args.next();
     if first.as_deref() == Some("--version".as_ref()) {
-        return println!("Bifold {}", env!("CARGO_PKG_VERSION"));
+        return println!("Bifold {}", bifold_core::update::VERSION);
     }
     let first = first.map(|a| if std::path::Path::new(&a).exists() { std::path::absolute(&a).map_or(a, Into::into) } else { a });
     let pictures = args.next().and_then(|p| std::path::absolute(p).ok());
@@ -46,6 +49,7 @@ fn main() {
     }
     gtk::glib::idle_add_local_once(move || {
         app::app().offer_to_continue();
+        choices::look_for_the_folder();
         updates::start(first_time);
     });
     while !app::app().closed.get() {

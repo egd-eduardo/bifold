@@ -53,6 +53,7 @@ pub fn show(p: &Path) {
     line.append(&encoding);
     let (program, panel) = (button("Open in Program"), button("Show in Panel"));
     let text = gtk::TextView::builder().editable(false).monospace(true).wrap_mode(gtk::WrapMode::WordChar).left_margin(10).right_margin(10).top_margin(8).bottom_margin(8).build();
+    text.add_css_class("bifold-text");
     let status = gtk::Label::builder().xalign(0.0).ellipsize(pango::EllipsizeMode::End).build();
     status.add_css_class("bifold-status");
     let all = ui::column(0);

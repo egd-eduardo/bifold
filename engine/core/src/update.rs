@@ -18,7 +18,8 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Four parts, which Cargo does not allow, so it has a file of its own.
+pub const VERSION: &str = include_str!("../../../VERSION").trim_ascii_end();
 /// The last page for people, where every version can be found.
 pub const PAGE: &str = "https://github.com/egd-eduardo/bifold/releases/latest";
 const ARCH: &str = if cfg!(target_arch = "aarch64") { "arm64" } else if cfg!(target_os = "linux") { "amd64" } else { "x64" };
@@ -78,9 +79,10 @@ struct Item {
     sha256: String,
 }
 
-fn number(v: &str) -> Option<[u32; 3]> {
+/// Up to 0.7.0 versions had three parts; such a one counts as "….0".
+fn number(v: &str) -> Option<[u32; 4]> {
     let mut p = v.split('.').map(|n| if n.bytes().all(|b| b.is_ascii_digit()) { n.parse().ok() } else { None });
-    let n = [p.next()??, p.next()??, p.next()??];
+    let n = [p.next()??, p.next()??, p.next()??, p.next().unwrap_or(Some(0))?];
     p.next().is_none().then_some(n)
 }
 fn bundle(exe: &Path) -> Option<&Path> {
@@ -395,7 +397,11 @@ mod tests {
     fn versions_are_numbers() {
         assert!(number("0.10.0") > number("0.9.9"));
         assert!(number("1.0.0") > number("0.99.99"));
-        for bad in ["", "1", "1.2", "1.2.3.4", "1.2.x", "1.2.3-beta", "+1.2.3", "1..3", "../..", "1.2.99999999999"] {
+        assert!(number("0.7.0.1") > number("0.7.0") && number("0.7.1.0") > number("0.7.0.9"));
+        assert!(number("0.7.0.10") > number("0.7.0.9") && number("0.7.0.0") == number("0.7.0"));
+        assert!(number(VERSION).is_some_and(|n| n > [0, 7, 0, 0]) && VERSION.split('.').count() == 4, "{VERSION:?}");
+        assert_eq!(VERSION.rsplit_once('.').map(|v| v.0), Some(env!("CARGO_PKG_VERSION")), "VERSION and Cargo.toml");
+        for bad in ["", "1", "1.2", "1.2.3.4.5", "1.2.3.", "1.2.3.x", "1.2.x", "1.2.3-beta", "+1.2.3", "1..3", "../..", "1.2.99999999999"] {
             assert_eq!(number(bad), None, "{bad}");
         }
     }

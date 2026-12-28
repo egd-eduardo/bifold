@@ -34,7 +34,7 @@ macro_rules! here { () => { app().window.get() } }
 macro_rules! here { () => { &app().window } }
 
 fn place() -> PathBuf {
-    settings::file().with_file_name("updates")
+    settings::base().join("updates")
 }
 fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())

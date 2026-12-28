@@ -86,6 +86,7 @@ commands! {
     Palette "palette" "Command Palette…" "Find any command by typing a few letters of its name" "ctrl+shift+p";
     Inspect "inspect" "Check Names and Types" "Find misleading names, and content that is not what the name says" "";
     Addons "addons" "Add-ons…" "Add your own commands, which run a program on the selected files" "";
+    Fonts "fonts" "Fonts and Colours…" "Choose the font, size and colours of the lists" "";
     Settings "settings" "Settings…" "Change how Bifold works" "f9 ctrl+comma";
     Help "help" "Bifold Help" "How to do everything, step by step" "f1";
     Shortcuts "shortcuts" "Keyboard Shortcuts" "List all keys" "shift+f1";
@@ -102,7 +103,7 @@ pub const MENUS: &[(&str, &[Option<Command>])] = &[
     ("_Go", &[Some(Back), Some(Forward), Some(Up), Some(Home), None, Some(GoTo), Some(Places), Some(AddFavourite), Some(Workspaces), None, Some(Connect), Some(Disconnect), None, Some(SwitchPanel), Some(OpenInOther), Some(SamePath), Some(SwapPanels)]),
     ("Ta_b", &[Some(NewTab), Some(CloseTab), Some(LockTab), None, Some(NextTab), Some(PreviousTab)]),
     ("_Tools", &[Some(Palette), None, Some(Find), Some(Duplicates), Some(Usage), None, Some(CompareFolders), Some(CompareFiles), None, Some(Pack), Some(Unpack), Some(TestArchive), None, Some(Checksums), Some(VerifyChecksums), Some(Inspect), None, Some(Split), Some(Join), None, Some(Addons)]),
-    ("_View", &[Some(ToggleToolbar), Some(ToggleCentre), Some(TogglePreview), Some(ToggleHidden), None, Some(Refresh), None, Some(Settings)]),
+    ("_View", &[Some(ToggleToolbar), Some(ToggleCentre), Some(TogglePreview), Some(ToggleHidden), None, Some(Refresh), None, Some(Fonts), Some(Settings)]),
     ("_Help", &[Some(Help), Some(Shortcuts), None, Some(Update), Some(Website), None, Some(About)]),
 ];
 pub const TOOLBAR: &[&str] = &[

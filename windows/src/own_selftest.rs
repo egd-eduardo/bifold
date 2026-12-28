@@ -19,6 +19,180 @@ fn script(p: &Path, more: &str) {
     }
 }
 impl Test {
+    /// The font and colours of the lists
+    pub fn look(&mut self, a: &Rc<App>) {
+        let (l, r) = (self.l.clone(), self.r.clone());
+        let [p, q] = &a.panels;
+        a.activate(0);
+        p.go(folder(&l), None);
+        q.go(folder(&r), None);
+        shows(p, &l);
+        shows(q, &r);
+        a.activate(0);
+        cursor_on(p, "Notes.txt");
+        key("insert");
+        let look = || settings::with(|s| s.look.clone());
+        let filled = Rc::new(Cell::new(false));
+        let n = filled.clone();
+        // Trying shows it at once and asks again; Cancel takes it back.
+        next(move |f| {
+            f.set(0, "1");
+            n.set(f.value(3) == "#ffa53a" && f.value(4) == "#0a1a3c");
+            f.set(2, "11");
+            f.press(1);
+        });
+        let shown = Rc::new(Cell::new(false));
+        let n = shown.clone();
+        self.next_shot("look", move |f| {
+            n.set(settings::with(|s| s.look.scheme == "night" && s.look.size == 18) && f.value(0) == "1" && f.value(2) == "11");
+            f.press(2);
+        });
+        a.run(Command::Fonts);
+        settle();
+        self.check("a scheme fills in its colours", filled.get());
+        self.check("trying shows them, and Cancel takes them back", shown.get() && look() == Default::default());
+        next(|f| {
+            f.set(0, "1");
+            f.press(0);
+        });
+        a.run(Command::Fonts);
+        settle();
+        self.shot("look-night", bare(&a.window));
+        self.check("dark blue and orange is kept", look().scheme == "night" && read(settings::file()).contains("\"night\""));
+        a.activate(1);
+        settle();
+        self.shot("look-night-other", bare(&a.window));
+        a.activate(0);
+        // One colour of their own; what cannot be read is asked about.
+        next(|f| {
+            f.set(3, "#0a1a50");
+            f.press(0);
+        });
+        next(|f| f.press(1));
+        next(|f| {
+            f.set(3, "#ffffff");
+            f.set(2, "9");
+            f.press(0);
+        });
+        a.run(Command::Fonts);
+        settle();
+        self.check("text that cannot be read is asked about", SCRIPT.with_borrow(|s| s.as_ref().is_some_and(|s| s.is_empty())));
+        self.check("a changed colour makes it the person's own", look().scheme == "own" && look().colours.text == "#ffffff" && look().colours.back == "#0a1a3c" && look().size == 16);
+        cursor_on(p, "Report.md");
+        key("f3");
+        settle();
+        self.viewer_once("look-viewer");
+        self.shot("look-own", bare(&a.window));
+        next(|f| {
+            f.set(0, "4");
+            f.press(0);
+        });
+        a.run(Command::Fonts);
+        settle();
+        self.shot("look-paper", bare(&a.window));
+        next(|f| {
+            f.set(0, "0");
+            f.set(2, "0");
+            f.press(0);
+        });
+        a.run(Command::Fonts);
+        settle();
+        self.shot("look-system", bare(&a.window));
+        self.check("back to the system's, and their own colours are remembered", look().scheme.is_empty() && look().shown().is_none() && look().colours.text == "#ffffff");
+        settings::update(|s| s.look = Default::default());
+        a.dress();
+        key("insert");
+    }
+    /// Where the settings are kept, and carrying them elsewhere
+    pub fn place(&mut self, a: &Rc<App>) {
+        let base = self.l.parent().expect("the test folder").to_path_buf();
+        let homes = bifold_core::place::Homes { program: base.join("stick").join("Bifold"), user: base.join("person").join("Bifold") };
+        fs::create_dir_all(&homes.program).expect("test folder");
+        let (own, theirs, third) = (homes.program.join("settings.json"), homes.user.join("settings.json"), base.join("stick").join("Mine").join("settings.json"));
+        settings::pretend(Some(homes.clone()));
+        settings::update(|s| s.keep_replaced = false);
+        self.check("without a choice they are in the person's folder", settings::file() == theirs && theirs.exists());
+        self.next_shot("settings-place", |f| {
+            f.set(0, "1");
+            f.press(0);
+        });
+        self.next_shot("settings-moved", |f| f.press(0));
+        crate::choices::place();
+        self.check("they move beside the program", settings::file() == own && own.exists() && homes.file() == own);
+        settings::update(|s| s.keep_replaced = true);
+        self.check("and are saved there from then on", read(&own).contains("\"keep_replaced\": true") && read(&theirs).contains("\"keep_replaced\": false"));
+        self.check("what belongs to this computer stays", settings::base() == homes.user);
+        let to = base.join("stick").join("Mine");
+        let t = to.display().to_string();
+        next(move |f| {
+            f.set(0, "2");
+            f.set(1, &t);
+            f.press(0);
+        });
+        next(|f| f.press(0));
+        crate::choices::place();
+        self.check("they move to any folder", settings::file() == third && third.exists());
+        // A path that is not whole, and then settings that are there already
+        next(|f| {
+            f.set(1, "somewhere");
+            f.press(0);
+        });
+        next(|f| f.press(0));
+        next(|f| {
+            f.set(0, "0");
+            f.press(0);
+        });
+        self.next_shot("settings-there", |f| f.press(0));
+        crate::choices::place();
+        settings::update(|s| s.keep_replaced = true);
+        self.check("settings that are there already can be used, and are not written over", homes.file() == theirs && read(&theirs).contains("\"keep_replaced\": false"));
+        settings::pretend(Some(homes.clone()));
+        settings::load();
+        self.check("the next start uses them", settings::file() == theirs && !settings::with(|s| s.keep_replaced));
+        // The stick has another letter the next time.
+        let t = to.display().to_string();
+        next(move |f| {
+            f.set(0, "2");
+            f.set(1, &t);
+            f.press(0);
+        });
+        next(|f| f.press(1));
+        next(|f| f.press(0));
+        crate::choices::place();
+        self.check("or replaced", read(&third).contains("\"keep_replaced\": false"));
+        fs::rename(base.join("stick"), base.join("other")).expect("test folder");
+        let moved = bifold_core::place::Homes { program: base.join("other").join("Bifold"), ..homes.clone() };
+        settings::pretend(Some(moved.clone()));
+        self.check("they are found when the stick is somewhere else", settings::file() == base.join("other").join("Mine").join("settings.json"));
+        fs::rename(base.join("other").join("Mine"), base.join("away")).expect("test folder");
+        settings::pretend(Some(moved.clone()));
+        self.next_shot("settings-missing", |f| f.press(0));
+        crate::choices::look_for_the_folder();
+        self.check("without the folder, the person's own are used, and that is said", settings::file() == theirs && SCRIPT.with_borrow(|s| s.as_ref().is_some_and(|s| s.is_empty())));
+
+        // Carrying them by hand
+        settings::load();
+        let file = base.join("carried.json");
+        settings::update(|s| (s.editor, s.keep_replaced) = ("strange-program".into(), true));
+        let done = settings::write_to(&file).is_ok();
+        settings::update(|s| (s.editor, s.keep_replaced) = (settings::Settings::default().editor, false));
+        next(|f| f.press(1));
+        crate::choices::read(&file);
+        self.check("nothing is imported without a yes", done && read(settings::file()).contains("\"keep_replaced\": false"));
+        self.next_shot("settings-import", |f| f.press(0));
+        self.next_shot("settings-programs", |f| f.press(0));
+        crate::choices::read(&file);
+        settings::pretend(Some(moved.clone()));
+        settings::load();
+        self.check("imported, without the programs of the file", settings::with(|s| s.keep_replaced && s.editor == settings::Settings::default().editor));
+        write(&file, "{\"something\": 1}");
+        next(|f| f.press(0));
+        crate::choices::read(&file);
+        self.check("another file is refused", SCRIPT.with_borrow(|s| s.as_ref().is_some_and(|s| s.is_empty())) && settings::with(|s| s.keep_replaced));
+        settings::pretend(None);
+        settings::load();
+        a.dress();
+    }
     pub fn addons(&mut self, a: &Rc<App>) {
         let (l, r) = (self.l.clone(), self.r.clone());
         let [p, q] = &a.panels;

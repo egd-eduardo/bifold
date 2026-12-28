@@ -12,7 +12,7 @@ arm64) TARGET=aarch64-unknown-linux-gnu TRIPLE=aarch64-linux-gnu ;;
 amd64) TARGET=x86_64-unknown-linux-gnu TRIPLE=x86_64-linux-gnu ;;
 *) sed -n '2,5s/^# //p' "$0"; exit 2 ;;
 esac
-VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+VERSION=$(cat VERSION)
 if [ "$ARCH" != "$OWN" ]; then
     export PKG_CONFIG_ALLOW_CROSS=1 PKG_CONFIG_LIBDIR="/usr/lib/$TRIPLE/pkgconfig:/usr/share/pkgconfig"
     NAME=$(echo $TARGET | tr 'a-z-' 'A-Z_')

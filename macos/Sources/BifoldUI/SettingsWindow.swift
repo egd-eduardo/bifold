@@ -2,8 +2,9 @@ import AppKit
 
 @MainActor
 final class SettingsWindow: ToolWindow, NSTableViewDelegate {
-    private static var shared: SettingsWindow?
+    static var shared: SettingsWindow?
     private let tabs = NSTabView()
+    private(set) var look: LookPage?
 
     static func show(tab: String = "General") {
         if shared == nil { shared = SettingsWindow() }
@@ -16,9 +17,11 @@ final class SettingsWindow: ToolWindow, NSTableViewDelegate {
     }
     override func closing() {
         window.makeFirstResponder(nil)
+        look?.close()
         SettingsWindow.shared = nil
     }
     private func build() {
+        look?.close()
         let keep = tabs.selectedTabViewItem?.identifier
         tabs.tabViewItems.forEach(tabs.removeTabViewItem)
         for (t, v) in [("General", general()), ("Appearance", appearance()), ("Files", files()), ("Programs", programs()), ("Shortcuts", shortcuts()), ("Add-ons", addons())] {
@@ -93,11 +96,14 @@ final class SettingsWindow: ToolWindow, NSTableViewDelegate {
         ])
     }
     private func appearance() -> NSView {
-        let size = BoundPopup((11...18).map { ("\($0)", "\($0) pt") }, "\(Int(settings.fontSize))")
+        let size = BoundPopup(LookPage.sizes.map { ("\($0)", "\($0) pt") }, "\(Int(settings.fontSize))")
         size.changed = { v in Store.shared.update { $0.fontSize = Double(v) ?? 13 } }
+        let look = LookPage()
+        self.look = look
         return form([
             (tr("Theme:"), choice([("system", tr("Match system")), ("light", tr("Light")), ("dark", tr("Dark"))], \.theme)), (tr("Rows:"), choice([("compact", tr("Compact")), ("regular", tr("Regular")), ("comfortable", tr("Comfortable"))], \.density)),
-            (tr("Text size:"), size), (tr("Show:"), toggle(tr("Toolbar"), \.showToolbar)), ("", toggle(tr("Function key bar"), \.showFunctionBar)), ("", toggle(tr("Preview Pane"), \.showPreview)), ("", toggle(tr("Hidden files"), \.showHidden)),
+            (tr("Colours:"), stack([look.scheme, look.warning])), ("", look.colours), (tr("Font:"), look.font), (tr("Text size:"), size),
+            (tr("Show:"), toggle(tr("Toolbar"), \.showToolbar)), ("", toggle(tr("Function key bar"), \.showFunctionBar)), ("", toggle(tr("Preview Pane"), \.showPreview)), ("", toggle(tr("Hidden files"), \.showHidden)),
             (tr("Columns:"), label(tr("Right-click a column header to choose columns."), color: .secondaryLabelColor)), (tr("Toolbar:"), label(tr("Right-click the buttons, untick Lock Buttons, then drag them, or add and remove them."), color: .secondaryLabelColor, wrap: true)),
         ])
     }

@@ -1,6 +1,6 @@
 # Bifold: architecture review
 
-**About Bifold 0.7.0 · 27 December 2026.** This document is for anyone who wants Bifold approved in a company or an institution. It answers the usual questions of a software architecture review, and says plainly where Bifold falls short. It is updated with every version.
+**About Bifold 0.7.0.1 · 28 December 2026.** This document is for anyone who wants Bifold approved in a company or an institution. It answers the usual questions of a software architecture review, and says plainly where Bifold falls short. It is updated with every version.
 
 ## 1. In short
 
@@ -60,10 +60,10 @@ One engine does all work on files. Each system has its own front end made with t
 
 | What | Where | Protection |
 | --- | --- | --- |
-| Settings, favourites, workspaces | macOS: `~/Library/Application Support/Bifold` · Windows: `%APPDATA%\Bifold` · Linux: `~/.config/bifold` · portable: beside the program | Rights of the person’s own folder |
-| History: names and places of the files in each operation, for 30 days, 500 operations at most | Folder `history` beside the settings | The same. It never leaves the computer |
+| Settings, favourites, workspaces | macOS: `~/Library/Application Support/Bifold` · Windows: `%APPDATA%\Bifold` · Linux: `~/.config/bifold` · portable: beside the program. On Windows and Linux, the person can choose another folder | Rights of the person’s own folder |
+| History: names and places of the files in each operation, for 30 days, 500 operations at most | Folder `history` in the person’s settings folder, or beside a portable program | The same. It never leaves the computer |
 | Replaced files, kept for undoing, for 30 days and up to 5 GB; can be switched off | `history/kept`, or `.bifold-kept` on the drive of the file | The same as the file had |
-| Sign-in details for servers | Folder of the servers beside the settings; Windows: `%LOCALAPPDATA%\Bifold`; Linux: `~/.local/share/bifold` | Encrypted; the key is in the password store of the system |
+| Sign-in details for servers | macOS: folder `servers` beside the settings; Windows: `%LOCALAPPDATA%\Bifold`; Linux: `~/.local/share/bifold` | Encrypted; the key is in the password store of the system |
 | Passwords of archives | Memory only | Gone when Bifold closes |
 
 All of it belongs to the person and stays on the computer. Settings can be exported to a file; they do not contain sign-in details.
@@ -129,22 +129,24 @@ Vulnerabilities can be [reported in private](https://github.com/egd-eduardo/bifo
 | Linux | `.deb`, or `install.sh` for one person | `apt install ./Bifold-….deb` | `apt remove bifold`, or delete the files |
 
 - Removing Bifold leaves the settings folders of section 5. Delete them as well if nothing should stay.
-- Settings are one JSON file, which can be prepared and handed out.
+- Settings are one JSON file, which can be prepared and handed out. Import switches off the commands in it and asks before it uses programs from it.
 - **There are no central policies** (Group Policy, configuration profiles). The daily search for versions can be prevented by blocking `github.com` for Bifold.
 - Behind a proxy, the settings of the system apply.
 
 ## 9. Quality
 
-The tests drive the real windows with real files in temporary folders. For 0.7.0, all of these passed on 26 and 27 December 2026:
+The tests drive the real windows with real files in temporary folders. For 0.7.0.1, on 28 December 2026:
 
-| System | Checks | On what |
+| System | Checks passed | On what |
 | --- | ---: | --- |
-| Engine | 128 | macOS |
-| macOS | 312 in English, 311 each in Chinese, Japanese and Hindi | Apple silicon, macOS 27 |
-| Servers, on the Mac | 55 | SFTP, FTP, WebDAV, S3 on the same computer |
-| Windows | 173 | Windows 11 on ARM, virtual machine |
-| Windows installers | 163 each | The same, ARM and x64 (translated) |
-| Linux | 153 with X11, 153 with Wayland, 147 for Intel/AMD | Debian 13 on ARM, virtual machine; Intel/AMD emulated |
+| Engine | 141 of 141 | macOS |
+| macOS | 323 of 326; the other three, about Quick Look, need Bifold in front of all other programs, which was not possible | Apple silicon, macOS 27 |
+| macOS with test servers | 55 of 55 (SFTP, FTP, WebDAV, S3 on the same computer) | The same Mac |
+| Windows | 170 of 170 for ARM, 170 of 170 for x64 (translated) | Windows 11 on ARM, virtual machine |
+| Linux | 177 of 177 with X11, 177 of 177 with Wayland | Debian 13 on ARM, virtual machine |
+| Linux for Intel/AMD | 177 of 177 (emulated) | The same machine |
+
+The Windows checks ran again in the installed programs. The macOS checks in Chinese, Japanese and Hindi passed with 0.7.0 on 27 December 2026 and have not been repeated.
 
 Not tested: a real computer with an Intel or AMD processor, Windows 10, Ubuntu, Fedora, a full GNOME or KDE desktop, and signing in to OneDrive and Dropbox. Screen readers have not been tried by people who depend on them. The translations have not been reviewed by native speakers. [Known limitations](known-limitations.md) is the complete list.
 

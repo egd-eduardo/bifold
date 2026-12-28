@@ -5,6 +5,7 @@
 - The macOS build is for Apple silicon and is not notarised. It has been run on macOS 27 only; macOS 13 is the oldest version it is built for.
 - The languages are Chinese (simplified), English, French, German, Hindi, Japanese, Lithuanian, Portuguese, Spanish and Ukrainian. If your computer is set to traditional Chinese, Bifold uses your next language. On Linux, Chinese, Japanese and Hindi need a font for their script, which a system in that language has; Hindi was not seen with one there. Portuguese follows the use in Portugal. The translations were made with AI and no native speaker has reviewed them yet; corrections are welcome.
 - A change of language applies the next time Bifold opens. Names of keys such as Ctrl and Del stay English, and so do messages that come from rclone. Parts drawn by the system appear in its own language if it does not offer yours; macOS has no Lithuanian.
+- On a Mac, the settings are always in your Library folder, since an app in Applications has no good folder beside it. Export… and Import… in Settings carry them to another Mac.
 
 ## Windows
 
@@ -12,6 +13,8 @@ The Windows app was tested on Windows 11 on ARM, in a virtual machine at 125 % s
 
 - Not there yet: dark mode, dragging files out to other programs, the picture of what takes up space (there is a list), own programs by file type.
 - Keys are changed in the settings file.
+- Your own fonts and colours apply to the lists, the preview pane and the viewer. Menus, bars and dialogs keep those of Windows.
+- When you keep the settings somewhere else, connections to servers and the history for undoing stay where they were.
 - The preview pane shows text and pictures. Other files, such as PDF and film, appear only if Windows itself has a preview picture for them. SVG is shown as text.
 - The program and installer are not signed.
 - Connecting to an SFTP server needs the OpenSSH client of Windows, which is normally there. Bifold says so if it is missing.
@@ -28,6 +31,7 @@ The Linux app was tested on Debian 13 in a virtual machine on ARM, with X11 and 
 - It needs GTK 4.12. Ubuntu 22.04 and Debian 12 are too old.
 - Not there yet: mounting and ejecting drives, the picture of what takes up space (there is a list), own programs by file type.
 - Keys are changed in the settings file.
+- Your own fonts and colours apply to the lists, the preview pane and the viewer. When you keep the settings somewhere else, connections to servers and the history for undoing stay where they were.
 - The preview pane shows text and pictures, but no HEIC, PDF, documents or film.
 - Dragging files to and from other programs has not been tested; between the panels it has.
 - Servers need a password store such as GNOME Keyring, KWallet or KeePassXC. Tested with GNOME Keyring only.
@@ -37,7 +41,7 @@ The Linux app was tested on Debian 13 in a virtual machine on ARM, with X11 and 
 
 ## Updates
 
-- Versions before 0.7.0 cannot update themselves: install 0.7.0 or later by hand once.
+- 0.7.0 and older cannot update themselves to 0.7.0.1 or later: install a newer version by hand once. Versions have had four parts since then, which 0.7.0 does not understand; it says that the information does not carry Bifold’s signature.
 - A copy that you compiled yourself, or one in a folder that you may not write to, only tells you about new versions.
 - On a Mac, each version has a new ad-hoc signature, so macOS may ask again for access to folders and to the keychain after an update.
 - Tested with real updates between test versions, on macOS and in virtual machines with Windows 11 and Debian 13, all on ARM. An update of a Mac app that still has the mark of a web download has not been tested, nor have the Intel/AMD versions.

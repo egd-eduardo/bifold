@@ -61,6 +61,14 @@ Finder and Explorer offer undo to programs that let them do the copying, but bot
 
 A plugin inside the program can crash it and read everything it holds. A command is a separate process that people already understand: a program and its arguments. The same settings work on all three systems. Plugins can come later if people ask for something that commands cannot do.
 
+## Where settings are kept
+
+One JSON file, readable and editable: tabs, workspaces and commands are lists within lists, which an INI file cannot hold cleanly, and two formats would mean two sets of faults. A second, tiny file beside the program says where it is, with the way from the program, so that a stick may get another drive letter. Only the settings move. The history names files of one computer, and the key to connections is in its password store.
+
+## Colours that stay readable
+
+People choose five colours; the engine derives the others, such as text on the cursor, and moves them towards white or black until they can be read. It does so for all three systems, which only draw.
+
 ## Donations
 
 None now. If the project ever accepts them, they will be voluntary, live in `FUNDING.yml` and one line in About, and unlock nothing. Candidates to compare then: GitHub Sponsors (no fee, fits the repository), Open Collective (public accounts, takes a share), Liberapay (small, recurring). The maintainer must open the account and check the tax side.

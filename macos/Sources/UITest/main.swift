@@ -418,7 +418,7 @@ let gone = Past.all().first
         paneChecks()
         previewChecks()
         windows(p, q)
-        languageChecks(); settingsChecks(); updateChecks()
+        languageChecks(); settingsChecks(); lookChecks(); updateChecks()
         // Session
         main.saveSession(); let saved = read(base + "/settings.json") ?? ""; check("session is saved", saved.contains("bifold-ui"))
     }
@@ -715,6 +715,36 @@ let gone = Past.all().first
         press(0); check("what cannot be opened changes nothing", wait(20) { title() == tr("Bifold was not updated") } && read(app) == "the one in use" && !left); shot("update-failed", Sheet.current!.window); press(); idle()
         check("nothing is left beside the app", ((try? fm.contentsOfDirectory(atPath: base)) ?? []).allSatisfy { !$0.hasPrefix(".Bifold-update") }); check("updates stay out of the history", !Past.all().contains { $0.title.contains("Bifold") })
         Updates.exe = base + "/elsewhere"; main.run(.update); wait { Sheet.current != nil }; press(0); check("a copy that cannot replace itself leads to GitHub", opened.count == 2 && Sheet.current == nil); shot("update-page", main.window)
+    }
+    /// The colour in the middle of a point of a view
+    func pixel(_ v: NSView, _ p: NSPoint) -> String {
+        guard let b = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return "" }
+        v.cacheDisplay(in: v.bounds, to: b)
+        let k = CGFloat(b.pixelsWide) / v.bounds.width
+        return b.colorAt(x: Int(p.x * k), y: Int((v.isFlipped ? p.y : v.bounds.height - p.y) * k))?.hex ?? ""
+    }
+    func lookChecks() {
+        main.run(.fonts); pump(0.2)
+        guard let page = SettingsWindow.shared?.look else { return check("the page for fonts and colours", false) }
+        func pick(_ s: String) { page.scheme.selectItem(at: Look.schemes.firstIndex { $0.0 == s } ?? 0); page.scheme.sendAction(page.scheme.action, to: page.scheme.target); pump(0.2) }
+        let before = settings.fontSize
+        pick("night"); check("a scheme fills in its colours", settings.look.scheme == "night" && page.wells.map(\.color.hex) == ["#ffa53a", "#0a1a3c", "#0f2148", "#fff27a", "#2a4a8c"], "\(page.wells.map(\.color.hex))")
+        shot("look", newest())
+        let t = main.active.table
+        if t.numberOfRows > 5 {
+            t.moveCursor(to: 0); pump(0.2)
+            // A captured picture has a colour profile of its own, so rows are compared with each other.
+            let c = (0...4).map { t.rowView(atRow: $0, makeIfNecessary: true).map { pixel($0, .init(x: 1, y: 2)) } ?? "none" }
+            check("the lists show it", t.backgroundColor.hex == "#0a1a3c" && c[1] == c[3] && c[2] == c[4] && Set(c).count == 3, "\(c)")
+        }
+        shot("look-night", main.window)
+        page.wells[1].color = NSColor(hex: "#ff9040")!; page.wells[1].sendAction(page.wells[1].action, to: page.wells[1].target); pump(0.1)
+        check("a changed colour makes it the person's own", settings.look.scheme == "own" && settings.look.colours.back == "#ff9040" && page.scheme.value == "own"); check("and what cannot be read is said", !page.warning.isHidden)
+        pick("paper"); check("a scheme can be read again", page.warning.isHidden && settings.look.colours.back == "#ff9040"); shot("look-paper", main.window)
+        if let i = page.font.itemTitles.firstIndex(of: "Menlo") { page.font.selectItem(at: i); page.font.sendAction(page.font.action, to: page.font.target) }
+        Store.shared.update { $0.fontSize = 18 }; pump(0.2); check("the font is used", Look.font(18).familyName == "Menlo" && t.rowHeight >= 25); shot("look-font", main.window)
+        pick(""); Store.shared.update { $0.look = Look(); $0.fontSize = before }; pump(0.1); check("back to the system's", Look.now.shown == nil && t.backgroundColor == .controlBackgroundColor)
+        newest().close()
     }
     func settingsChecks() {
         for t in ["General", "Appearance", "Files", "Programs", "Shortcuts", "Add-ons"] { SettingsWindow.show(tab: t); pump(0.2); shot("settings-\(t.lowercased())", newest()) }

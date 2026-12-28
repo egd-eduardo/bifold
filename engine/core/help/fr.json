@@ -180,10 +180,12 @@
   "steps": [
    "F9 ouvre les réglages. Dans Général, choisissez où commencent les panneaux, la langue, et si Bifold cherche les nouvelles versions.",
    "Dans Apparence, choisissez le thème, la taille des lignes et du texte, et les barres visibles.",
+   "« Polices et couleurs », dans le menu Afficher, change la police, sa taille et les couleurs des listes. Prenez un jeu de couleurs prêt à l’emploi, comme bleu foncé et orange, ou composez le vôtre.",
    "Dans Fichiers, décidez ce qui se passe quand un fichier existe, si chaque copie est vérifiée, et si les fichiers remplacés sont gardés pour pouvoir annuler.",
    "Dans Programmes, choisissez votre éditeur, et d’autres programmes pour certains types de fichiers.",
    "Dans Raccourcis, double-cliquez sur une commande pour changer ses touches.",
-   "Et vos propres commandes sont dans Extensions."
+   "Et vos propres commandes sont dans Extensions.",
+   "« Fichier de réglages » exporte et importe vos réglages. Sous Windows et Linux, il décide aussi où ils sont gardés : dans votre dossier utilisateur, à côté du programme ou dans un autre dossier. À côté d’un programme sur une clé USB, ils voyagent avec lui."
   ]
  },
  {

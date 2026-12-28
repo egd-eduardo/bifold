@@ -180,10 +180,12 @@
   "steps": [
    "F9 atidaro nustatymus. Puslapyje „Bendra“ pasirinkite, kur prasideda skydeliai, kalbą ir ar „Bifold“ ieško naujų versijų.",
    "Puslapyje „Išvaizda“ pasirinkite temą, eilučių ir teksto dydį ir tai, kurios juostos matomos.",
+   "Meniu „Peržiūrėti“ punktas „Šriftai ir spalvos“ keičia sąrašų šriftą, jo dydį ir spalvas. Rinkitės paruoštą derinį, pavyzdžiui, tamsiai mėlyną ir oranžinę, arba sukurkite savo.",
    "Puslapyje „Failai“ nuspręskite, kas vyksta, kai toks failas jau yra, ar tikrinama kiekviena kopija, ir ar pakeisti failai saugomi anuliavimui.",
    "Puslapyje „Programos“ pasirinkite savo redaktorių ir kitas programas tam tikriems failų tipams.",
    "Puslapyje „Spartieji klavišai“ dukart spustelėkite komandą, kad pakeistumėte jos klavišus.",
-   "O jūsų pačių komandos yra puslapyje „Priedai“."
+   "O jūsų pačių komandos yra puslapyje „Priedai“.",
+   "„Nustatymų failas“ eksportuoja ir importuoja jūsų nustatymus. „Windows“ ir „Linux“ sistemose čia taip pat pasirenkama, kur jie laikomi: jūsų naudotojo aplanke, šalia programos ar bet kuriame kitame aplanke. Šalia programos USB atmintinėje jie keliauja kartu."
   ]
  },
  {

@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 # Apple's own Swift, also when another one comes first in the PATH: only it fits the system's libraries.
 PATH="$(dirname "$(xcrun --find swift)"):$PATH" && export PATH
 [ -d /opt/homebrew/opt/rustup/bin ] && PATH="/opt/homebrew/opt/rustup/bin:$PATH"
-VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+VERSION=$(cat VERSION)
 APP=dist/Bifold.app
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT

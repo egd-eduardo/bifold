@@ -17,7 +17,7 @@ Watch it in your language, with captions and chapters, or follow the same steps 
 | 简体中文 | [快速了解](https://youtu.be/l63LtyEed1Q) | [全部功能，分步讲解](https://youtu.be/U8_57_ec38I) |
 <!-- /videos -->
 
-[Install](#install) · [The window](#the-window) · [Move around](#move-around) · [Copy and move](#copy-and-move) · [Undo](#undo) · [View and edit](#view-and-edit) · [Tabs](#tabs) · [Workspaces](#workspaces) · [Archives](#archives) · [Find](#find-files) · [Synchronise](#compare-and-synchronise) · [Rename](#rename-many-files) · [Servers](#servers) · [Disk space](#what-fills-the-disk) · [Buttons](#arrange-the-buttons) · [Languages](#languages) · [All keys](#keys)
+[Install](#install) · [The window](#the-window) · [Move around](#move-around) · [Copy and move](#copy-and-move) · [Undo](#undo) · [View and edit](#view-and-edit) · [Tabs](#tabs) · [Workspaces](#workspaces) · [Archives](#archives) · [Find](#find-files) · [Synchronise](#compare-and-synchronise) · [Rename](#rename-many-files) · [Servers](#servers) · [Disk space](#what-fills-the-disk) · [Buttons](#arrange-the-buttons) · [Fonts and colours](#fonts-and-colours) · [USB stick](#your-settings-on-a-usb-stick) · [Languages](#languages) · [All keys](#keys)
 
 ## Install
 
@@ -151,6 +151,16 @@ A red name with a warning sign hides something, such as a program that looks lik
 
 Bifold asks once whether it may look for new versions daily. You can also choose **Check for Updates…** yourself: in the **Bifold** menu on a Mac, in **Help** on Windows and Linux. Press **Update**, and Bifold downloads the new version, checks that it comes from the author, and opens again with your tabs. If you installed the `.deb` on Linux, your system does the last step.
 
+## Fonts and colours
+
+**View › Fonts and Colours…** changes the font, its size and the colours of the lists, the preview pane and the viewer. Take a ready-made scheme, such as dark blue and orange, or choose each colour. **Try** shows it at once on Windows and Linux; on a Mac, every change does.
+
+![The lists in dark blue and orange](images/tutorial/colours.jpg)
+
+## Your settings on a USB stick
+
+On Windows and Linux, **Settings › Settings File…** decides where the settings are kept: in your user folder, beside the program, or in another folder. With the portable version on a stick, they are beside the program from the start and travel with it. Connections to servers do not: connect again on the other computer. **Export…** and **Import…** carry settings by hand, also on a Mac (Settings › General).
+
 ## Languages
 
 Bifold speaks Chinese (simplified), English, French, German, Hindi, Japanese, Lithuanian, Portuguese, Spanish and Ukrainian. It follows the language of your computer; choose another in **Settings**, and it applies the next time Bifold opens. The translations were made with AI, so please [report](https://github.com/egd-eduardo/bifold/issues) anything that sounds wrong.
@@ -159,7 +169,7 @@ Bifold speaks Chinese (simplified), English, French, German, Hindi, Japanese, Li
 
 ## Keys
 
-In 0.7.0, **F1** shows all keys. In the next version, **F1** opens the help: every task step by step, with a search field. All keys are then on **⌘/** on a Mac, and on **Shift+F1** on Windows and Linux.
+**F1** opens the help: every task step by step, with a search field (in 0.7.0, it shows all keys). All keys are on **⌘/** on a Mac, and on **Shift+F1** on Windows and Linux.
 
 | | Mac | Windows and Linux |
 |---|---|---|
