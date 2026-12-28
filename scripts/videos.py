@@ -4,11 +4,14 @@
 engine/core/help/videos.json is the source: per language the YouTube address of
 the overview ("quick") and of the detailed video ("full"), and the second at
 which each topic of the help begins. This writes the table in README.md and
-docs/tutorial.md and the data of docs/index.html. Run it after changing it.
+docs/tutorial.md, and the pages for search engines and people in docs/ from
+scripts/page.html and scripts/page.json. Run it after changing any of them.
 """
+import html
 import json
 import pathlib
 import re
+from string import Template
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 HELP = ROOT / "engine/core/help"
@@ -41,10 +44,30 @@ for code, name in NAMES.items():
     data[code] = dict(name=name, **dict(zip(("sub", "quick", "full", "download", "guide", "note"), WORDS[code])), id={"quick": v["quick"], "full": v["full"]}, chapters=[[v["at"][t["id"]], t["title"]] for t in topics])
     rows.append(f"| {name} | [{WORDS[code][1]}](https://youtu.be/{v['quick']}) | [{WORDS[code][2]}](https://youtu.be/{v['full']}) |")
 
-page = ROOT / "docs/index.html"
-text, n = re.subn(r"(?m)^const DATA = .*;$", lambda _: "const DATA = " + json.dumps(data, ensure_ascii=False).replace("</", "<\\/") + ";", page.read_text("utf-8"))
-assert n == 1
-page.write_text(text, "utf-8")
+# The page: one for each language, whole without a script, so that search engines can read it.
+SITE = "https://egd-eduardo.github.io/bifold/"
+page, words, esc = Template((ROOT / "scripts/page.html").read_text("utf-8")), json.loads((ROOT / "scripts/page.json").read_text("utf-8")), html.escape
+address = lambda code: SITE if code == "en" else f"{SITE}{code}/"
+stamp = lambda s: f"{s // 60}:{s % 60:02}"
+shot = (ROOT / "docs/images/panels-light.png").read_bytes()
+for code, d in data.items():
+    w, up = words[code], "" if code == "en" else "../"
+    to = lambda c: up + ("" if c == "en" else c + "/") or "./"
+    schema = {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Bifold", "description": w["description"], "inLanguage": list(data), "applicationCategory": "UtilitiesApplication", "operatingSystem": "macOS 13+, Windows 10+, Linux", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "isAccessibleForFree": True, "license": "https://www.apache.org/licenses/LICENSE-2.0", "url": address(code), "downloadUrl": "https://github.com/egd-eduardo/bifold/releases/latest", "screenshot": SITE + "images/panels-light.png", "image": SITE + "images/icon.png", "sameAs": "https://github.com/egd-eduardo/bifold", "featureList": [f[0] for f in w["facts"]]}
+    text = page.substitute(
+        {k: esc(w[k]) for k in ("title", "description", "lead", "what", "systems", "watch")}, **{k: esc(d[k]) for k in ("quick", "full", "download", "guide", "note")},
+        code=code, up=up, site=SITE, address=address(code), home=json.dumps(code == "en"), codes=json.dumps(list(data)), quickid=d["id"]["quick"], fullid=d["id"]["full"],
+        width=int.from_bytes(shot[16:20], "big"), height=int.from_bytes(shot[20:24], "big"), schema=json.dumps(schema, ensure_ascii=False).replace("</", "<\\/"),
+        # Languages, not countries: whoever has another language gets English.
+        alternates="\n".join(f'<link rel="alternate" hreflang="{h}" href="{address(c)}">' for h, c in [*((c, c) for c in data), ("x-default", "en")]),
+        options="".join(f'<option value="{c}" data-to="{to(c)}">{x["name"]}</option>' for c, x in data.items()),
+        languages="".join(f'<a href="{to(c)}" hreflang="{c}" lang="{c}">{x["name"]}</a>' for c, x in data.items()),
+        facts="\n".join(f"<div><h3>{esc(a)}</h3><p>{esc(b)}</p></div>" for a, b in w["facts"]),
+        chapters="\n".join(f'<li><a href="https://youtu.be/{d["id"]["full"]}?t={s}" data-at="{s}"><b>{stamp(s)}</b>{esc(t)}</a></li>' for s, t in d["chapters"]))
+    f = ROOT / "docs" / up.replace("../", code) / "index.html"
+    f.parent.mkdir(exist_ok=True)
+    f.write_text(text, "utf-8")
+(ROOT / "docs/sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "".join(f"<url><loc>{address(c)}</loc></url>\n" for c in data) + "</urlset>\n", "utf-8")
 table = "<!-- videos: written by scripts/videos.py -->\n| Language | 1 minute | Everything, with chapters |\n| --- | --- | --- |\n" + "\n".join(rows) + "\n<!-- /videos -->"
 for f in ("README.md", "docs/tutorial.md"):
     text, n = re.subn(r"<!-- videos:.*?<!-- /videos -->", lambda _: table, (ROOT / f).read_text("utf-8"), flags=re.S)

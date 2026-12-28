@@ -1,0 +1,342 @@
+{
+ "en": {
+  "title": "Free two-panel file manager for Mac, Windows and Linux",
+  "description": "Bifold is a free, open source dual-pane file manager for Mac, Windows and Linux. Undo copies and moves, compare folders, rename many files, use SFTP and Google Drive.",
+  "lead": "Bifold shows two folders side by side, so you can copy, move and compare files without juggling windows. It is a native app, free and open source, with no account, no adverts and no telemetry.",
+  "what": "What it does",
+  "facts": [
+   [
+    "Undo that lasts",
+    "Take back copies, moves and renames, even after a restart. A file you replaced comes back."
+   ],
+   [
+    "Two panels with tabs",
+    "F5 copies to the other side and F6 moves. Keep your tabs as workspaces, one for each project."
+   ],
+   [
+    "Compare and synchronise folders",
+    "You see every change before anything happens."
+   ],
+   [
+    "Rename many files, find duplicates",
+    "Batch rename with a live preview. Search by name, content, size and date."
+   ],
+   [
+    "Archives as folders",
+    "Browse and create ZIP, 7z and TAR. Read RAR, ISO and more."
+   ],
+   [
+    "Servers and cloud storage",
+    "SFTP, FTP, WebDAV, S3, Google Drive, OneDrive and Dropbox, next to your own folders."
+   ]
+  ],
+  "systems": "macOS 13 or later on Apple silicon · Windows 10 and 11 · Linux with GTK 4.12 or later",
+  "watch": "Watch how it works"
+ },
+ "de": {
+  "title": "Kostenloser Zwei-Fenster-Dateimanager für Mac, Windows und Linux",
+  "description": "Bifold ist ein kostenloser Open-Source-Dateimanager mit zwei Fenstern für Mac, Windows und Linux: Kopieren widerrufen, Ordner vergleichen, viele Dateien umbenennen, SFTP.",
+  "lead": "Bifold zeigt zwei Ordner nebeneinander. So kopieren, bewegen und vergleichen Sie Dateien, ohne mit Fenstern zu jonglieren. Ein natives Programm, kostenlos und quelloffen, ohne Konto, ohne Werbung und ohne Telemetrie.",
+  "what": "Was es kann",
+  "facts": [
+   [
+    "Widerrufen, das bleibt",
+    "Kopieren, Bewegen und Umbenennen lassen sich zurücknehmen, auch nach einem Neustart. Eine ersetzte Datei kommt zurück."
+   ],
+   [
+    "Zwei Seiten mit Tabs",
+    "F5 kopiert auf die andere Seite, F6 bewegt. Tabs lassen sich als Arbeitsbereiche behalten, einer für jedes Projekt."
+   ],
+   [
+    "Ordner vergleichen und synchronisieren",
+    "Sie sehen jede Änderung, bevor etwas geschieht."
+   ],
+   [
+    "Viele Dateien umbenennen, Duplikate finden",
+    "Umbenennen mit Vorschau. Suche nach Name, Inhalt, Größe und Datum."
+   ],
+   [
+    "Archive wie Ordner",
+    "ZIP, 7z und TAR öffnen und erstellen. RAR, ISO und weitere lesen."
+   ],
+   [
+    "Server und Cloud-Speicher",
+    "SFTP, FTP, WebDAV, S3, Google Drive, OneDrive und Dropbox neben Ihren eigenen Ordnern."
+   ]
+  ],
+  "systems": "macOS 13 oder neuer mit Apple-Chip · Windows 10 und 11 · Linux mit GTK 4.12 oder neuer",
+  "watch": "Sehen Sie, wie es geht"
+ },
+ "es": {
+  "title": "Gestor de archivos gratuito de doble panel para Mac, Windows y Linux",
+  "description": "Bifold es un gestor de archivos de doble panel, gratuito y de código abierto, para Mac, Windows y Linux. Deshaz copias, compara carpetas, renombra en lote y usa SFTP.",
+  "lead": "Bifold muestra dos carpetas una junto a otra para copiar, mover y comparar archivos sin pelearte con las ventanas. Es una aplicación nativa, gratuita y de código abierto, sin cuenta, sin anuncios y sin telemetría.",
+  "what": "Qué hace",
+  "facts": [
+   [
+    "Deshacer que perdura",
+    "Deshaz copias, movimientos y cambios de nombre, incluso después de reiniciar. Un archivo reemplazado vuelve."
+   ],
+   [
+    "Dos paneles con pestañas",
+    "F5 copia al otro lado y F6 mueve. Guarda tus pestañas como espacios de trabajo, uno por proyecto."
+   ],
+   [
+    "Comparar y sincronizar carpetas",
+    "Ves cada cambio antes de que ocurra nada."
+   ],
+   [
+    "Renombrar muchos archivos, encontrar duplicados",
+    "Renombrado en lote con vista previa. Busca por nombre, contenido, tamaño y fecha."
+   ],
+   [
+    "Archivos comprimidos como carpetas",
+    "Abre y crea ZIP, 7z y TAR. Lee RAR, ISO y más."
+   ],
+   [
+    "Servidores y nube",
+    "SFTP, FTP, WebDAV, S3, Google Drive, OneDrive y Dropbox, junto a tus carpetas."
+   ]
+  ],
+  "systems": "macOS 13 o posterior con chip de Apple · Windows 10 y 11 · Linux con GTK 4.12 o posterior",
+  "watch": "Mira cómo funciona"
+ },
+ "fr": {
+  "title": "Gestionnaire de fichiers gratuit à deux panneaux pour Mac, Windows et Linux",
+  "description": "Bifold est un gestionnaire de fichiers à deux panneaux, gratuit et open source, pour Mac, Windows et Linux. Annulez une copie, comparez des dossiers, renommez par lots.",
+  "lead": "Bifold affiche deux dossiers côte à côte pour copier, déplacer et comparer des fichiers sans jongler avec les fenêtres. C’est une application native, gratuite et open source, sans compte, sans publicité et sans télémétrie.",
+  "what": "Ce qu’il fait",
+  "facts": [
+   [
+    "Une annulation qui dure",
+    "Annulez copies, déplacements et changements de nom, même après un redémarrage. Un fichier remplacé revient."
+   ],
+   [
+    "Deux panneaux avec onglets",
+    "F5 copie de l’autre côté, F6 déplace. Gardez vos onglets comme espaces de travail, un par projet."
+   ],
+   [
+    "Comparer et synchroniser des dossiers",
+    "Vous voyez chaque changement avant que rien ne se passe."
+   ],
+   [
+    "Renommer beaucoup de fichiers, trouver les doublons",
+    "Renommage par lots avec aperçu. Recherche par nom, contenu, taille et date."
+   ],
+   [
+    "Les archives comme des dossiers",
+    "Ouvrez et créez des ZIP, 7z et TAR. Lisez RAR, ISO et d’autres."
+   ],
+   [
+    "Serveurs et stockage en ligne",
+    "SFTP, FTP, WebDAV, S3, Google Drive, OneDrive et Dropbox, à côté de vos dossiers."
+   ]
+  ],
+  "systems": "macOS 13 ou ultérieur avec puce Apple · Windows 10 et 11 · Linux avec GTK 4.12 ou ultérieur",
+  "watch": "Voir comment ça marche"
+ },
+ "hi": {
+  "title": "Mac, Windows और Linux के लिए मुफ़्त दो-पैनल फ़ाइल मैनेजर",
+  "description": "Bifold, Mac, Windows और Linux के लिए मुफ़्त और ओपन सोर्स दो-पैनल फ़ाइल मैनेजर है। कॉपी पूर्ववत करें, फ़ोल्डरों की तुलना करें, कई फ़ाइलों के नाम बदलें, SFTP इस्तेमाल करें।",
+  "lead": "Bifold दो फ़ोल्डर साथ-साथ दिखाता है, ताकि आप कई विंडो सँभाले बिना फ़ाइलें कॉपी कर सकें, ले जा सकें और उनकी तुलना कर सकें। यह मुफ़्त और ओपन सोर्स ऐप है: न खाता, न विज्ञापन, न टेलीमेट्री।",
+  "what": "यह क्या करता है",
+  "facts": [
+   [
+    "टिकाऊ पूर्ववत",
+    "कॉपी, ले जाना और नाम बदलना वापस लें, कंप्यूटर फिर से शुरू करने के बाद भी। बदली गई फ़ाइल लौट आती है।"
+   ],
+   [
+    "टैब वाले दो पैनल",
+    "F5 दूसरी तरफ़ कॉपी करता है, F6 ले जाता है। हर प्रोजेक्ट के टैब एक वर्कस्पेस में रखें।"
+   ],
+   [
+    "फ़ोल्डरों की तुलना और सिंक",
+    "कुछ भी होने से पहले आप हर बदलाव देखते हैं।"
+   ],
+   [
+    "कई फ़ाइलों के नाम बदलें, डुप्लिकेट ढूँढें",
+    "पूर्वावलोकन के साथ नाम बदलें। नाम, सामग्री, आकार और तारीख़ से खोजें।"
+   ],
+   [
+    "आर्काइव, फ़ोल्डर की तरह",
+    "ZIP, 7z और TAR खोलें और बनाएँ। RAR, ISO और दूसरे पढ़ें।"
+   ],
+   [
+    "सर्वर और क्लाउड स्टोरेज",
+    "SFTP, FTP, WebDAV, S3, Google Drive, OneDrive और Dropbox, आपके फ़ोल्डरों के साथ।"
+   ]
+  ],
+  "systems": "Apple silicon पर macOS 13 या नया · Windows 10 और 11 · GTK 4.12 या नए के साथ Linux",
+  "watch": "देखें यह कैसे काम करता है"
+ },
+ "ja": {
+  "title": "Mac、Windows、Linux 対応の無料2画面ファイルマネージャー",
+  "description": "Bifold は Mac、Windows、Linux で使える無料でオープンソースの2画面ファイルマネージャー（ファイラー）です。コピーの取り消し、フォルダーの比較、一括リネーム、SFTP に対応。",
+  "lead": "Bifold は2つのフォルダーを並べて表示し、ウインドウを行き来せずにコピー、移動、比較ができます。無料でオープンソースのネイティブアプリで、アカウントも広告もテレメトリーもありません。",
+  "what": "できること",
+  "facts": [
+   [
+    "再起動後も使える取り消し",
+    "コピー、移動、名前の変更を、再起動した後でも取り消せます。置き換えたファイルも元に戻ります。"
+   ],
+   [
+    "タブ付きの2画面",
+    "F5 で反対側へコピー、F6 で移動。タブはプロジェクトごとにワークスペースとして残せます。"
+   ],
+   [
+    "フォルダーの比較と同期",
+    "実行する前に、すべての変更を確認できます。"
+   ],
+   [
+    "一括リネームと重複ファイルの検索",
+    "プレビューを見ながら一括で名前を変更。名前、内容、サイズ、日付で検索できます。"
+   ],
+   [
+    "アーカイブをフォルダーのように",
+    "ZIP、7z、TAR を開いて作成。RAR や ISO なども読み込めます。"
+   ],
+   [
+    "サーバーとクラウド",
+    "SFTP、FTP、WebDAV、S3、Google Drive、OneDrive、Dropbox を手元のフォルダーと並べて使えます。"
+   ]
+  ],
+  "systems": "Apple シリコン搭載 Mac（macOS 13 以降）· Windows 10 / 11 · GTK 4.12 以降の Linux",
+  "watch": "動画で見る"
+ },
+ "lt": {
+  "title": "Nemokama dviejų skydelių failų tvarkyklė „Mac“, „Windows“ ir „Linux“",
+  "description": "„Bifold“ – nemokama atvirojo kodo dviejų skydelių failų tvarkyklė „Mac“, „Windows“ ir „Linux“. Anuliuokite kopijavimą, lyginkite aplankus, pervadinkite daug failų.",
+  "lead": "„Bifold“ rodo du aplankus greta, todėl failus kopijuosite, perkelsite ir palyginsite nesiblaškydami tarp langų. Tai nemokama atvirojo kodo programa be paskyros, be reklamos ir be telemetrijos.",
+  "what": "Ką ji moka",
+  "facts": [
+   [
+    "Išliekantis anuliavimas",
+    "Atšaukite kopijavimą, perkėlimą ir pervadinimą net paleidę iš naujo. Pakeistas failas sugrįžta."
+   ],
+   [
+    "Du skydeliai su kortelėmis",
+    "F5 kopijuoja į kitą pusę, F6 perkelia. Korteles laikykite darbo srityse, po vieną kiekvienam projektui."
+   ],
+   [
+    "Aplankų palyginimas ir sinchronizavimas",
+    "Kiekvieną pakeitimą matote prieš jam įvykstant."
+   ],
+   [
+    "Daugelio failų pervadinimas, dublikatų paieška",
+    "Pervadinimas su peržiūra. Paieška pagal pavadinimą, turinį, dydį ir datą."
+   ],
+   [
+    "Archyvai kaip aplankai",
+    "Atverkite ir kurkite ZIP, 7z ir TAR. Skaitykite RAR, ISO ir kitus."
+   ],
+   [
+    "Serveriai ir debesija",
+    "SFTP, FTP, WebDAV, S3, „Google Drive“, „OneDrive“ ir „Dropbox“ greta jūsų aplankų."
+   ]
+  ],
+  "systems": "„macOS 13“ ar naujesnė su „Apple“ lustu · „Windows 10“ ir „11“ · „Linux“ su GTK 4.12 ar naujesne",
+  "watch": "Pažiūrėkite, kaip tai veikia"
+ },
+ "pt": {
+  "title": "Gestor de ficheiros gratuito de dois painéis para Mac, Windows e Linux",
+  "description": "O Bifold é um gestor de ficheiros (gerenciador de arquivos) de dois painéis, gratuito e de código aberto, para Mac, Windows e Linux. Desfaça cópias e compare pastas.",
+  "lead": "O Bifold mostra duas pastas lado a lado, para copiar, mover e comparar ficheiros sem andar de janela em janela. É uma aplicação nativa, gratuita e de código aberto, sem conta, sem publicidade e sem telemetria.",
+  "what": "O que faz",
+  "facts": [
+   [
+    "Desfazer que perdura",
+    "Anule cópias, movimentos e mudanças de nome, mesmo depois de reiniciar. Um ficheiro substituído volta."
+   ],
+   [
+    "Dois painéis com separadores",
+    "F5 copia para o outro lado e F6 move. Guarde os separadores como espaços de trabalho, um por projeto."
+   ],
+   [
+    "Comparar e sincronizar pastas",
+    "Vê cada alteração antes de acontecer alguma coisa."
+   ],
+   [
+    "Mudar o nome a muitos ficheiros, encontrar duplicados",
+    "Mudança de nomes em lote com pré-visualização. Procure por nome, conteúdo, tamanho e data."
+   ],
+   [
+    "Arquivos comprimidos como pastas",
+    "Abra e crie ZIP, 7z e TAR. Leia RAR, ISO e outros."
+   ],
+   [
+    "Servidores e nuvem",
+    "SFTP, FTP, WebDAV, S3, Google Drive, OneDrive e Dropbox, ao lado das suas pastas."
+   ]
+  ],
+  "systems": "macOS 13 ou posterior com processador Apple · Windows 10 e 11 · Linux com GTK 4.12 ou posterior",
+  "watch": "Veja como funciona"
+ },
+ "uk": {
+  "title": "Безкоштовний двопанельний файловий менеджер для Mac, Windows і Linux",
+  "description": "Bifold – безкоштовний двопанельний файловий менеджер з відкритим кодом для Mac, Windows і Linux. Скасовуйте копіювання, порівнюйте папки, перейменовуйте багато файлів.",
+  "lead": "Bifold показує дві папки поруч, тож копіювати, переміщувати й порівнювати файли можна без метушні з вікнами. Це безкоштовна програма з відкритим кодом: без облікового запису, реклами й телеметрії.",
+  "what": "Що він уміє",
+  "facts": [
+   [
+    "Відміна, що зберігається",
+    "Скасовуйте копіювання, переміщення й перейменування навіть після перезапуску. Замінений файл повертається."
+   ],
+   [
+    "Дві панелі з вкладками",
+    "F5 копіює на інший бік, F6 переміщує. Зберігайте вкладки як робочі простори, окремо для кожного проєкту."
+   ],
+   [
+    "Порівняння і синхронізація папок",
+    "Ви бачите кожну зміну, перш ніж щось станеться."
+   ],
+   [
+    "Перейменування багатьох файлів, пошук дублікатів",
+    "Перейменування з попереднім переглядом. Пошук за назвою, вмістом, розміром і датою."
+   ],
+   [
+    "Архіви як папки",
+    "Відкривайте і створюйте ZIP, 7z і TAR. Читайте RAR, ISO та інші."
+   ],
+   [
+    "Сервери й хмарні сховища",
+    "SFTP, FTP, WebDAV, S3, Google Drive, OneDrive і Dropbox поруч із вашими папками."
+   ]
+  ],
+  "systems": "macOS 13 або новіша з процесором Apple · Windows 10 і 11 · Linux з GTK 4.12 або новішою",
+  "watch": "Подивіться, як це працює"
+ },
+ "zh": {
+  "title": "适用于 Mac、Windows 和 Linux 的免费双栏文件管理器",
+  "description": "Bifold 是一款免费开源的双栏（双面板）文件管理器，支持 Mac、Windows 和 Linux。可撤销复制和移动、比较文件夹、批量重命名，并支持 SFTP 和 Google Drive。",
+  "lead": "Bifold 并排显示两个文件夹，复制、移动和比较文件时无需在窗口之间来回切换。它是免费开源的原生应用，无需账户，没有广告，也不收集遥测数据。",
+  "what": "功能",
+  "facts": [
+   [
+    "持久的撤销",
+    "即使重新启动之后，也能撤销复制、移动和重命名。被替换的文件可以恢复。"
+   ],
+   [
+    "带标签页的双面板",
+    "F5 复制到另一侧，F6 移动。可将标签页保存为工作区，每个项目一个。"
+   ],
+   [
+    "比较和同步文件夹",
+    "执行之前，您可以看到每一项更改。"
+   ],
+   [
+    "批量重命名，查找重复文件",
+    "重命名时可实时预览。可按名称、内容、大小和日期查找。"
+   ],
+   [
+    "像文件夹一样使用压缩包",
+    "打开和创建 ZIP、7z 和 TAR，读取 RAR、ISO 等格式。"
+   ],
+   [
+    "服务器和云存储",
+    "SFTP、FTP、WebDAV、S3、Google Drive、OneDrive 和 Dropbox，与您的文件夹并排使用。"
+   ]
+  ],
+  "systems": "macOS 13 或更高版本（Apple 芯片）· Windows 10 和 11 · GTK 4.12 或更高版本的 Linux",
+  "watch": "观看演示"
+ }
+}

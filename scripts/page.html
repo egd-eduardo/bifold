@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="$code">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bifold: $title</title>
+<meta name="description" content="$description">
+<link rel="canonical" href="$address">
+$alternates
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Bifold">
+<meta property="og:title" content="Bifold: $title">
+<meta property="og:description" content="$description">
+<meta property="og:url" content="$address">
+<meta property="og:image" content="${site}images/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="${up}images/icon.png">
+<script type="application/ld+json">$schema</script>
+<!-- Written by scripts/videos.py from scripts/page.html and scripts/page.json. Edit there. -->
+<script>
+// The first page follows the browser, or what was chosen before.
+const HOME = $home, CODES = $codes;
+if (HOME) {
+  const known = l => { l = (l || "").toLowerCase(); return CODES.find(k => k === l || k === l.split("-")[0]) };
+  let kept = null; try { kept = localStorage.getItem("language") } catch { }
+  const to = known(new URLSearchParams(location.search).get("lang")) || known(kept) || (navigator.languages || []).map(known).find(Boolean);
+  if (to && to !== "en") location.replace(to + "/" + location.hash);
+}
+</script>
+<style>
+:root { --bg: #f3f4f9; --card: #fff; --ink: #1c2038; --soft: #5a6080; --line: #d6d9e6; --accent: #3c48cd; --on: #fff; color-scheme: light dark }
+@media (prefers-color-scheme: dark) { :root { --bg: #15172a; --card: #1f2238; --ink: #eceefa; --soft: #a9aeca; --line: #363a58; --accent: #8f9bff; --on: #15172a } }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.5 system-ui, sans-serif }
+main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px }
+header img { width: 56px; height: 56px }
+header div { flex: 1 1 260px }
+header p { margin: 0; font-weight: 600; color: var(--accent) }
+h1 { font-size: 28px; line-height: 1.2; margin: 0; text-wrap: balance }
+h2 { font-size: 22px; line-height: 1.25; margin: 40px 0 12px }
+h3 { font-size: 17px; margin: 0 0 4px }
+select, button, .get { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 9px 14px; min-height: 44px; max-width: 100% }
+button { cursor: pointer }
+button[aria-pressed=true], .get { background: var(--accent); border-color: var(--accent); color: var(--on) }
+.get { display: inline-block; font-weight: 600; text-decoration: none }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
+.lead { font-size: 19px; max-width: 44em }
+.shot { display: block; width: 100%; height: auto; margin-top: 24px; border-radius: 12px }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 20px 24px }
+.facts p { margin: 0; color: var(--soft) }
+.which { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px }
+.screen { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #000 }
+.screen iframe, .screen .play { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 0; padding: 0 }
+.play { display: grid; place-content: center; text-align: center; text-decoration: none; background: linear-gradient(#4650d7, #1a1d64); color: #fff; font-size: 22px; font-weight: 600 }
+.play span { display: block; font-size: 56px; line-height: 1.2 }
+.note { color: var(--soft); font-size: 15px }
+ol { list-style: none; margin: 8px 0 0; padding: 0; columns: 280px; column-gap: 16px }
+li { break-inside: avoid }
+li a { display: flex; gap: 12px; padding: 9px 4px; border-bottom: 1px solid var(--line); color: inherit; text-decoration: none }
+li a b { font-weight: 500; color: var(--accent); font-variant-numeric: tabular-nums; min-width: 48px }
+a { color: var(--accent) }
+nav { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 28px }
+</style>
+<main>
+<header>
+  <img src="${up}images/icon.png" alt="" width="56" height="56">
+  <div><p>Bifold</p><h1>$title</h1></div>
+  <select id="language" aria-label="Language" hidden>$options</select>
+</header>
+<p class="lead">$lead</p>
+<p><a class="get" href="https://github.com/egd-eduardo/bifold/releases/latest">$download</a></p>
+<p class="note">$systems</p>
+<img class="shot" src="${up}images/panels-light.png" alt="Bifold: $title" width="$width" height="$height">
+<h2>$what</h2>
+<div class="facts">
+$facts
+</div>
+<h2 id="videos">$watch</h2>
+<div class="which" id="which" hidden><button id="quick" aria-pressed="true">$quick</button><button id="full" aria-pressed="false">$full</button></div>
+<div class="screen" id="screen"><a class="play" href="https://youtu.be/$quickid"><span aria-hidden="true">▶</span>$quick</a></div>
+<p class="note">$note</p>
+<h3>$full</h3>
+<ol id="chapters">
+$chapters
+</ol>
+<nav><a href="https://github.com/egd-eduardo/bifold/blob/main/docs/tutorial.md">$guide</a><a href="https://github.com/egd-eduardo/bifold">GitHub</a></nav>
+<nav class="note" aria-label="Languages">$languages</nav>
+</main>
+<script>
+const ID = { quick: "$quickid", full: "$fullid" }, by = id => document.getElementById(id);
+let which = "quick";
+// YouTube is asked only once somebody presses play.
+const play = at => {
+  const f = document.createElement("iframe");
+  f.src = `https://www.youtube-nocookie.com/embed/$${ID[which]}?autoplay=1&rel=0&hl=$code&start=$${at}`;
+  f.title = "Bifold: " + by(which).textContent; f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen"; f.allowFullscreen = true; f.referrerPolicy = "strict-origin-when-cross-origin";
+  by("screen").replaceChildren(f); by("screen").scrollIntoView({ block: "nearest" });
+};
+const cover = by("screen").firstElementChild;
+const show = k => {
+  which = k; for (const b of ["quick", "full"]) by(b).setAttribute("aria-pressed", String(b === k));
+  cover.href = "https://youtu.be/" + ID[k]; cover.lastChild.textContent = by(k).textContent; by("screen").replaceChildren(cover);
+};
+cover.onclick = e => { e.preventDefault(); play(0) };
+by("quick").onclick = () => show("quick"); by("full").onclick = () => show("full");
+for (const a of by("chapters").querySelectorAll("a")) a.onclick = e => { e.preventDefault(); show("full"); play(+a.dataset.at) };
+const go = (l, to) => { try { localStorage.setItem("language", l) } catch { } location.href = to };
+by("language").onchange = e => go(e.target.value, e.target.selectedOptions[0].dataset.to + (location.hash || ""));
+for (const a of document.querySelectorAll("a[hreflang]")) a.onclick = e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(a.hreflang, a.href) };
+by("language").value = "$code"; by("language").hidden = by("which").hidden = false;
+</script>
+</html>

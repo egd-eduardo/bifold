@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="hi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bifold: Mac, Windows और Linux के लिए मुफ़्त दो-पैनल फ़ाइल मैनेजर</title>
+<meta name="description" content="Bifold, Mac, Windows और Linux के लिए मुफ़्त और ओपन सोर्स दो-पैनल फ़ाइल मैनेजर है। कॉपी पूर्ववत करें, फ़ोल्डरों की तुलना करें, कई फ़ाइलों के नाम बदलें, SFTP इस्तेमाल करें।">
+<link rel="canonical" href="https://egd-eduardo.github.io/bifold/hi/">
+<link rel="alternate" hreflang="en" href="https://egd-eduardo.github.io/bifold/">
+<link rel="alternate" hreflang="de" href="https://egd-eduardo.github.io/bifold/de/">
+<link rel="alternate" hreflang="es" href="https://egd-eduardo.github.io/bifold/es/">
+<link rel="alternate" hreflang="fr" href="https://egd-eduardo.github.io/bifold/fr/">
+<link rel="alternate" hreflang="hi" href="https://egd-eduardo.github.io/bifold/hi/">
+<link rel="alternate" hreflang="ja" href="https://egd-eduardo.github.io/bifold/ja/">
+<link rel="alternate" hreflang="lt" href="https://egd-eduardo.github.io/bifold/lt/">
+<link rel="alternate" hreflang="pt" href="https://egd-eduardo.github.io/bifold/pt/">
+<link rel="alternate" hreflang="uk" href="https://egd-eduardo.github.io/bifold/uk/">
+<link rel="alternate" hreflang="zh" href="https://egd-eduardo.github.io/bifold/zh/">
+<link rel="alternate" hreflang="x-default" href="https://egd-eduardo.github.io/bifold/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Bifold">
+<meta property="og:title" content="Bifold: Mac, Windows और Linux के लिए मुफ़्त दो-पैनल फ़ाइल मैनेजर">
+<meta property="og:description" content="Bifold, Mac, Windows और Linux के लिए मुफ़्त और ओपन सोर्स दो-पैनल फ़ाइल मैनेजर है। कॉपी पूर्ववत करें, फ़ोल्डरों की तुलना करें, कई फ़ाइलों के नाम बदलें, SFTP इस्तेमाल करें।">
+<meta property="og:url" content="https://egd-eduardo.github.io/bifold/hi/">
+<meta property="og:image" content="https://egd-eduardo.github.io/bifold/images/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../images/icon.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Bifold", "description": "Bifold, Mac, Windows और Linux के लिए मुफ़्त और ओपन सोर्स दो-पैनल फ़ाइल मैनेजर है। कॉपी पूर्ववत करें, फ़ोल्डरों की तुलना करें, कई फ़ाइलों के नाम बदलें, SFTP इस्तेमाल करें।", "inLanguage": ["en", "de", "es", "fr", "hi", "ja", "lt", "pt", "uk", "zh"], "applicationCategory": "UtilitiesApplication", "operatingSystem": "macOS 13+, Windows 10+, Linux", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "isAccessibleForFree": true, "license": "https://www.apache.org/licenses/LICENSE-2.0", "url": "https://egd-eduardo.github.io/bifold/hi/", "downloadUrl": "https://github.com/egd-eduardo/bifold/releases/latest", "screenshot": "https://egd-eduardo.github.io/bifold/images/panels-light.png", "image": "https://egd-eduardo.github.io/bifold/images/icon.png", "sameAs": "https://github.com/egd-eduardo/bifold", "featureList": ["टिकाऊ पूर्ववत", "टैब वाले दो पैनल", "फ़ोल्डरों की तुलना और सिंक", "कई फ़ाइलों के नाम बदलें, डुप्लिकेट ढूँढें", "आर्काइव, फ़ोल्डर की तरह", "सर्वर और क्लाउड स्टोरेज"]}</script>
+<!-- Written by scripts/videos.py from scripts/page.html and scripts/page.json. Edit there. -->
+<script>
+// The first page follows the browser, or what was chosen before.
+const HOME = false, CODES = ["en", "de", "es", "fr", "hi", "ja", "lt", "pt", "uk", "zh"];
+if (HOME) {
+  const known = l => { l = (l || "").toLowerCase(); return CODES.find(k => k === l || k === l.split("-")[0]) };
+  let kept = null; try { kept = localStorage.getItem("language") } catch { }
+  const to = known(new URLSearchParams(location.search).get("lang")) || known(kept) || (navigator.languages || []).map(known).find(Boolean);
+  if (to && to !== "en") location.replace(to + "/" + location.hash);
+}
+</script>
+<style>
+:root { --bg: #f3f4f9; --card: #fff; --ink: #1c2038; --soft: #5a6080; --line: #d6d9e6; --accent: #3c48cd; --on: #fff; color-scheme: light dark }
+@media (prefers-color-scheme: dark) { :root { --bg: #15172a; --card: #1f2238; --ink: #eceefa; --soft: #a9aeca; --line: #363a58; --accent: #8f9bff; --on: #15172a } }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.5 system-ui, sans-serif }
+main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px }
+header img { width: 56px; height: 56px }
+header div { flex: 1 1 260px }
+header p { margin: 0; font-weight: 600; color: var(--accent) }
+h1 { font-size: 28px; line-height: 1.2; margin: 0; text-wrap: balance }
+h2 { font-size: 22px; line-height: 1.25; margin: 40px 0 12px }
+h3 { font-size: 17px; margin: 0 0 4px }
+select, button, .get { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 9px 14px; min-height: 44px; max-width: 100% }
+button { cursor: pointer }
+button[aria-pressed=true], .get { background: var(--accent); border-color: var(--accent); color: var(--on) }
+.get { display: inline-block; font-weight: 600; text-decoration: none }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
+.lead { font-size: 19px; max-width: 44em }
+.shot { display: block; width: 100%; height: auto; margin-top: 24px; border-radius: 12px }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 20px 24px }
+.facts p { margin: 0; color: var(--soft) }
+.which { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px }
+.screen { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #000 }
+.screen iframe, .screen .play { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 0; padding: 0 }
+.play { display: grid; place-content: center; text-align: center; text-decoration: none; background: linear-gradient(#4650d7, #1a1d64); color: #fff; font-size: 22px; font-weight: 600 }
+.play span { display: block; font-size: 56px; line-height: 1.2 }
+.note { color: var(--soft); font-size: 15px }
+ol { list-style: none; margin: 8px 0 0; padding: 0; columns: 280px; column-gap: 16px }
+li { break-inside: avoid }
+li a { display: flex; gap: 12px; padding: 9px 4px; border-bottom: 1px solid var(--line); color: inherit; text-decoration: none }
+li a b { font-weight: 500; color: var(--accent); font-variant-numeric: tabular-nums; min-width: 48px }
+a { color: var(--accent) }
+nav { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 28px }
+</style>
+<main>
+<header>
+  <img src="../images/icon.png" alt="" width="56" height="56">
+  <div><p>Bifold</p><h1>Mac, Windows और Linux के लिए मुफ़्त दो-पैनल फ़ाइल मैनेजर</h1></div>
+  <select id="language" aria-label="Language" hidden><option value="en" data-to="../">English</option><option value="de" data-to="../de/">Deutsch</option><option value="es" data-to="../es/">Español</option><option value="fr" data-to="../fr/">Français</option><option value="hi" data-to="../hi/">हिन्दी</option><option value="ja" data-to="../ja/">日本語</option><option value="lt" data-to="../lt/">Lietuvių</option><option value="pt" data-to="../pt/">Português</option><option value="uk" data-to="../uk/">Українська</option><option value="zh" data-to="../zh/">简体中文</option></select>
+</header>
+<p class="lead">Bifold दो फ़ोल्डर साथ-साथ दिखाता है, ताकि आप कई विंडो सँभाले बिना फ़ाइलें कॉपी कर सकें, ले जा सकें और उनकी तुलना कर सकें। यह मुफ़्त और ओपन सोर्स ऐप है: न खाता, न विज्ञापन, न टेलीमेट्री।</p>
+<p><a class="get" href="https://github.com/egd-eduardo/bifold/releases/latest">Bifold डाउनलोड करें</a></p>
+<p class="note">Apple silicon पर macOS 13 या नया · Windows 10 और 11 · GTK 4.12 या नए के साथ Linux</p>
+<img class="shot" src="../images/panels-light.png" alt="Bifold: Mac, Windows और Linux के लिए मुफ़्त दो-पैनल फ़ाइल मैनेजर" width="2480" height="1440">
+<h2>यह क्या करता है</h2>
+<div class="facts">
+<div><h3>टिकाऊ पूर्ववत</h3><p>कॉपी, ले जाना और नाम बदलना वापस लें, कंप्यूटर फिर से शुरू करने के बाद भी। बदली गई फ़ाइल लौट आती है।</p></div>
+<div><h3>टैब वाले दो पैनल</h3><p>F5 दूसरी तरफ़ कॉपी करता है, F6 ले जाता है। हर प्रोजेक्ट के टैब एक वर्कस्पेस में रखें।</p></div>
+<div><h3>फ़ोल्डरों की तुलना और सिंक</h3><p>कुछ भी होने से पहले आप हर बदलाव देखते हैं।</p></div>
+<div><h3>कई फ़ाइलों के नाम बदलें, डुप्लिकेट ढूँढें</h3><p>पूर्वावलोकन के साथ नाम बदलें। नाम, सामग्री, आकार और तारीख़ से खोजें।</p></div>
+<div><h3>आर्काइव, फ़ोल्डर की तरह</h3><p>ZIP, 7z और TAR खोलें और बनाएँ। RAR, ISO और दूसरे पढ़ें।</p></div>
+<div><h3>सर्वर और क्लाउड स्टोरेज</h3><p>SFTP, FTP, WebDAV, S3, Google Drive, OneDrive और Dropbox, आपके फ़ोल्डरों के साथ।</p></div>
+</div>
+<h2 id="videos">देखें यह कैसे काम करता है</h2>
+<div class="which" id="which" hidden><button id="quick" aria-pressed="true">संक्षिप्त परिचय</button><button id="full" aria-pressed="false">सब कुछ, कदम दर कदम</button></div>
+<div class="screen" id="screen"><a class="play" href="https://youtu.be/NzKJPRNfdYs"><span aria-hidden="true">▶</span>संक्षिप्त परिचय</a></div>
+<p class="note">यह आवाज़ कंप्यूटर से बनाई गई है। चलाने पर वीडियो YouTube से लोड होता है।</p>
+<h3>सब कुछ, कदम दर कदम</h3>
+<ol id="chapters">
+<li><a href="https://youtu.be/ofdP5iZK4wI?t=67" data-at="67"><b>1:07</b>विंडो</a></li>
+<li><a href="https://youtu.be/ofdP5iZK4wI?t=116" data-at="116"><b>1:56</b>इधर-उधर जाना</a></li>
+<li><a href="https://youtu.be/ofdP5iZK4wI?t=143" data-at="143"><b>2:23</b>फ़ाइलें चुनना</a></li>
+<li><a href="https://youtu.be/ofdP5iZK4wI?t=167" data-at="167"><b>2:47</b>कॉपी, ले जाना और नए फ़ोल्डर</a></li>
+<li><a href="https://youtu.be/ofdP5iZK4wI?t=206" data-at="206"><b>3:26</b>हटाना</a></li>
+<li><a href="https://youtu.be/ofdP5iZK4wI?t=217" data-at="217"><b>3:37</b>पूर्ववत और इतिहास</a></li>
+<li><a href="https://youtu.be/ofdP5iZK4wI?t=253" data-at="253"><b>4:13</b>फ़ाइलों के अंदर देखना</a></li>
+<li><a href="https://youtu.be/ofdP5iZK4wI?t=279" data-at="279"><b>4:39</b>टैब और वर्कस्पेस</a></li>
+<li><a href="https://youtu.be/ofdP5iZK4wI?t=299" data-at="299"><b>4:59</b>आर्काइव</a></li>
+<li><a href="https://youtu.be/ofdP5iZK4wI?t=328" data-at="328"><b>5:28</b>फ़ाइलें ढूँढना</a></li>
+<li><a href="https://youtu.be/ofdP5iZK4wI?t=344" data-at="344"><b>5:44</b>तुलना और सिंक</a></li>
+<li><a href="https://youtu.be/ofdP5iZK4wI?t=362" data-at="362"><b>6:02</b>कई फ़ाइलों के नाम बदलना</a></li>
+<li><a href="https://youtu.be/ofdP5iZK4wI?t=378" data-at="378"><b>6:18</b>और टूल</a></li>
+<li><a href="https://youtu.be/ofdP5iZK4wI?t=407" data-at="407"><b>6:47</b>सर्वर से कनेक्ट करना</a></li>
+<li><a href="https://youtu.be/ofdP5iZK4wI?t=473" data-at="473"><b>7:53</b>Google Drive, कदम दर कदम</a></li>
+<li><a href="https://youtu.be/ofdP5iZK4wI?t=606" data-at="606"><b>10:06</b>OneDrive और Dropbox</a></li>
+<li><a href="https://youtu.be/ofdP5iZK4wI?t=626" data-at="626"><b>10:26</b>भ्रामक नाम</a></li>
+<li><a href="https://youtu.be/ofdP5iZK4wI?t=649" data-at="649"><b>10:49</b>सभी कमांड, और आपके अपने</a></li>
+<li><a href="https://youtu.be/ofdP5iZK4wI?t=674" data-at="674"><b>11:14</b>सेटिंग, एक-एक पेज</a></li>
+<li><a href="https://youtu.be/ofdP5iZK4wI?t=716" data-at="716"><b>11:56</b>अपडेट</a></li>
+</ol>
+<nav><a href="https://github.com/egd-eduardo/bifold/blob/main/docs/tutorial.md">सभी कुंजियों वाली लिखित गाइड (अंग्रेज़ी में)</a><a href="https://github.com/egd-eduardo/bifold">GitHub</a></nav>
+<nav class="note" aria-label="Languages"><a href="../" hreflang="en" lang="en">English</a><a href="../de/" hreflang="de" lang="de">Deutsch</a><a href="../es/" hreflang="es" lang="es">Español</a><a href="../fr/" hreflang="fr" lang="fr">Français</a><a href="../hi/" hreflang="hi" lang="hi">हिन्दी</a><a href="../ja/" hreflang="ja" lang="ja">日本語</a><a href="../lt/" hreflang="lt" lang="lt">Lietuvių</a><a href="../pt/" hreflang="pt" lang="pt">Português</a><a href="../uk/" hreflang="uk" lang="uk">Українська</a><a href="../zh/" hreflang="zh" lang="zh">简体中文</a></nav>
+</main>
+<script>
+const ID = { quick: "NzKJPRNfdYs", full: "ofdP5iZK4wI" }, by = id => document.getElementById(id);
+let which = "quick";
+// YouTube is asked only once somebody presses play.
+const play = at => {
+  const f = document.createElement("iframe");
+  f.src = `https://www.youtube-nocookie.com/embed/${ID[which]}?autoplay=1&rel=0&hl=hi&start=${at}`;
+  f.title = "Bifold: " + by(which).textContent; f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen"; f.allowFullscreen = true; f.referrerPolicy = "strict-origin-when-cross-origin";
+  by("screen").replaceChildren(f); by("screen").scrollIntoView({ block: "nearest" });
+};
+const cover = by("screen").firstElementChild;
+const show = k => {
+  which = k; for (const b of ["quick", "full"]) by(b).setAttribute("aria-pressed", String(b === k));
+  cover.href = "https://youtu.be/" + ID[k]; cover.lastChild.textContent = by(k).textContent; by("screen").replaceChildren(cover);
+};
+cover.onclick = e => { e.preventDefault(); play(0) };
+by("quick").onclick = () => show("quick"); by("full").onclick = () => show("full");
+for (const a of by("chapters").querySelectorAll("a")) a.onclick = e => { e.preventDefault(); show("full"); play(+a.dataset.at) };
+const go = (l, to) => { try { localStorage.setItem("language", l) } catch { } location.href = to };
+by("language").onchange = e => go(e.target.value, e.target.selectedOptions[0].dataset.to + (location.hash || ""));
+for (const a of document.querySelectorAll("a[hreflang]")) a.onclick = e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(a.hreflang, a.href) };
+by("language").value = "hi"; by("language").hidden = by("which").hidden = false;
+</script>
+</html>

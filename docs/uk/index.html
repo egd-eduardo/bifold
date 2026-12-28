@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="uk">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bifold: Безкоштовний двопанельний файловий менеджер для Mac, Windows і Linux</title>
+<meta name="description" content="Bifold – безкоштовний двопанельний файловий менеджер з відкритим кодом для Mac, Windows і Linux. Скасовуйте копіювання, порівнюйте папки, перейменовуйте багато файлів.">
+<link rel="canonical" href="https://egd-eduardo.github.io/bifold/uk/">
+<link rel="alternate" hreflang="en" href="https://egd-eduardo.github.io/bifold/">
+<link rel="alternate" hreflang="de" href="https://egd-eduardo.github.io/bifold/de/">
+<link rel="alternate" hreflang="es" href="https://egd-eduardo.github.io/bifold/es/">
+<link rel="alternate" hreflang="fr" href="https://egd-eduardo.github.io/bifold/fr/">
+<link rel="alternate" hreflang="hi" href="https://egd-eduardo.github.io/bifold/hi/">
+<link rel="alternate" hreflang="ja" href="https://egd-eduardo.github.io/bifold/ja/">
+<link rel="alternate" hreflang="lt" href="https://egd-eduardo.github.io/bifold/lt/">
+<link rel="alternate" hreflang="pt" href="https://egd-eduardo.github.io/bifold/pt/">
+<link rel="alternate" hreflang="uk" href="https://egd-eduardo.github.io/bifold/uk/">
+<link rel="alternate" hreflang="zh" href="https://egd-eduardo.github.io/bifold/zh/">
+<link rel="alternate" hreflang="x-default" href="https://egd-eduardo.github.io/bifold/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Bifold">
+<meta property="og:title" content="Bifold: Безкоштовний двопанельний файловий менеджер для Mac, Windows і Linux">
+<meta property="og:description" content="Bifold – безкоштовний двопанельний файловий менеджер з відкритим кодом для Mac, Windows і Linux. Скасовуйте копіювання, порівнюйте папки, перейменовуйте багато файлів.">
+<meta property="og:url" content="https://egd-eduardo.github.io/bifold/uk/">
+<meta property="og:image" content="https://egd-eduardo.github.io/bifold/images/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../images/icon.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Bifold", "description": "Bifold – безкоштовний двопанельний файловий менеджер з відкритим кодом для Mac, Windows і Linux. Скасовуйте копіювання, порівнюйте папки, перейменовуйте багато файлів.", "inLanguage": ["en", "de", "es", "fr", "hi", "ja", "lt", "pt", "uk", "zh"], "applicationCategory": "UtilitiesApplication", "operatingSystem": "macOS 13+, Windows 10+, Linux", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "isAccessibleForFree": true, "license": "https://www.apache.org/licenses/LICENSE-2.0", "url": "https://egd-eduardo.github.io/bifold/uk/", "downloadUrl": "https://github.com/egd-eduardo/bifold/releases/latest", "screenshot": "https://egd-eduardo.github.io/bifold/images/panels-light.png", "image": "https://egd-eduardo.github.io/bifold/images/icon.png", "sameAs": "https://github.com/egd-eduardo/bifold", "featureList": ["Відміна, що зберігається", "Дві панелі з вкладками", "Порівняння і синхронізація папок", "Перейменування багатьох файлів, пошук дублікатів", "Архіви як папки", "Сервери й хмарні сховища"]}</script>
+<!-- Written by scripts/videos.py from scripts/page.html and scripts/page.json. Edit there. -->
+<script>
+// The first page follows the browser, or what was chosen before.
+const HOME = false, CODES = ["en", "de", "es", "fr", "hi", "ja", "lt", "pt", "uk", "zh"];
+if (HOME) {
+  const known = l => { l = (l || "").toLowerCase(); return CODES.find(k => k === l || k === l.split("-")[0]) };
+  let kept = null; try { kept = localStorage.getItem("language") } catch { }
+  const to = known(new URLSearchParams(location.search).get("lang")) || known(kept) || (navigator.languages || []).map(known).find(Boolean);
+  if (to && to !== "en") location.replace(to + "/" + location.hash);
+}
+</script>
+<style>
+:root { --bg: #f3f4f9; --card: #fff; --ink: #1c2038; --soft: #5a6080; --line: #d6d9e6; --accent: #3c48cd; --on: #fff; color-scheme: light dark }
+@media (prefers-color-scheme: dark) { :root { --bg: #15172a; --card: #1f2238; --ink: #eceefa; --soft: #a9aeca; --line: #363a58; --accent: #8f9bff; --on: #15172a } }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.5 system-ui, sans-serif }
+main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px }
+header img { width: 56px; height: 56px }
+header div { flex: 1 1 260px }
+header p { margin: 0; font-weight: 600; color: var(--accent) }
+h1 { font-size: 28px; line-height: 1.2; margin: 0; text-wrap: balance }
+h2 { font-size: 22px; line-height: 1.25; margin: 40px 0 12px }
+h3 { font-size: 17px; margin: 0 0 4px }
+select, button, .get { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 9px 14px; min-height: 44px; max-width: 100% }
+button { cursor: pointer }
+button[aria-pressed=true], .get { background: var(--accent); border-color: var(--accent); color: var(--on) }
+.get { display: inline-block; font-weight: 600; text-decoration: none }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
+.lead { font-size: 19px; max-width: 44em }
+.shot { display: block; width: 100%; height: auto; margin-top: 24px; border-radius: 12px }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 20px 24px }
+.facts p { margin: 0; color: var(--soft) }
+.which { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px }
+.screen { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #000 }
+.screen iframe, .screen .play { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 0; padding: 0 }
+.play { display: grid; place-content: center; text-align: center; text-decoration: none; background: linear-gradient(#4650d7, #1a1d64); color: #fff; font-size: 22px; font-weight: 600 }
+.play span { display: block; font-size: 56px; line-height: 1.2 }
+.note { color: var(--soft); font-size: 15px }
+ol { list-style: none; margin: 8px 0 0; padding: 0; columns: 280px; column-gap: 16px }
+li { break-inside: avoid }
+li a { display: flex; gap: 12px; padding: 9px 4px; border-bottom: 1px solid var(--line); color: inherit; text-decoration: none }
+li a b { font-weight: 500; color: var(--accent); font-variant-numeric: tabular-nums; min-width: 48px }
+a { color: var(--accent) }
+nav { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 28px }
+</style>
+<main>
+<header>
+  <img src="../images/icon.png" alt="" width="56" height="56">
+  <div><p>Bifold</p><h1>Безкоштовний двопанельний файловий менеджер для Mac, Windows і Linux</h1></div>
+  <select id="language" aria-label="Language" hidden><option value="en" data-to="../">English</option><option value="de" data-to="../de/">Deutsch</option><option value="es" data-to="../es/">Español</option><option value="fr" data-to="../fr/">Français</option><option value="hi" data-to="../hi/">हिन्दी</option><option value="ja" data-to="../ja/">日本語</option><option value="lt" data-to="../lt/">Lietuvių</option><option value="pt" data-to="../pt/">Português</option><option value="uk" data-to="../uk/">Українська</option><option value="zh" data-to="../zh/">简体中文</option></select>
+</header>
+<p class="lead">Bifold показує дві папки поруч, тож копіювати, переміщувати й порівнювати файли можна без метушні з вікнами. Це безкоштовна програма з відкритим кодом: без облікового запису, реклами й телеметрії.</p>
+<p><a class="get" href="https://github.com/egd-eduardo/bifold/releases/latest">Завантажити Bifold</a></p>
+<p class="note">macOS 13 або новіша з процесором Apple · Windows 10 і 11 · Linux з GTK 4.12 або новішою</p>
+<img class="shot" src="../images/panels-light.png" alt="Bifold: Безкоштовний двопанельний файловий менеджер для Mac, Windows і Linux" width="2480" height="1440">
+<h2>Що він уміє</h2>
+<div class="facts">
+<div><h3>Відміна, що зберігається</h3><p>Скасовуйте копіювання, переміщення й перейменування навіть після перезапуску. Замінений файл повертається.</p></div>
+<div><h3>Дві панелі з вкладками</h3><p>F5 копіює на інший бік, F6 переміщує. Зберігайте вкладки як робочі простори, окремо для кожного проєкту.</p></div>
+<div><h3>Порівняння і синхронізація папок</h3><p>Ви бачите кожну зміну, перш ніж щось станеться.</p></div>
+<div><h3>Перейменування багатьох файлів, пошук дублікатів</h3><p>Перейменування з попереднім переглядом. Пошук за назвою, вмістом, розміром і датою.</p></div>
+<div><h3>Архіви як папки</h3><p>Відкривайте і створюйте ZIP, 7z і TAR. Читайте RAR, ISO та інші.</p></div>
+<div><h3>Сервери й хмарні сховища</h3><p>SFTP, FTP, WebDAV, S3, Google Drive, OneDrive і Dropbox поруч із вашими папками.</p></div>
+</div>
+<h2 id="videos">Подивіться, як це працює</h2>
+<div class="which" id="which" hidden><button id="quick" aria-pressed="true">Короткий огляд</button><button id="full" aria-pressed="false">Усе, крок за кроком</button></div>
+<div class="screen" id="screen"><a class="play" href="https://youtu.be/6r-ib8FBw_k"><span aria-hidden="true">▶</span>Короткий огляд</a></div>
+<p class="note">Голос створено комп’ютером. Після запуску відео завантажується з YouTube.</p>
+<h3>Усе, крок за кроком</h3>
+<ol id="chapters">
+<li><a href="https://youtu.be/JIx1q_4zv9E?t=79" data-at="79"><b>1:19</b>Вікно</a></li>
+<li><a href="https://youtu.be/JIx1q_4zv9E?t=132" data-at="132"><b>2:12</b>Пересування</a></li>
+<li><a href="https://youtu.be/JIx1q_4zv9E?t=159" data-at="159"><b>2:39</b>Вибір файлів</a></li>
+<li><a href="https://youtu.be/JIx1q_4zv9E?t=184" data-at="184"><b>3:04</b>Копіювання, переміщення, нові папки</a></li>
+<li><a href="https://youtu.be/JIx1q_4zv9E?t=227" data-at="227"><b>3:47</b>Видалення</a></li>
+<li><a href="https://youtu.be/JIx1q_4zv9E?t=240" data-at="240"><b>4:00</b>Відміна та історія</a></li>
+<li><a href="https://youtu.be/JIx1q_4zv9E?t=277" data-at="277"><b>4:37</b>Погляд усередину файлів</a></li>
+<li><a href="https://youtu.be/JIx1q_4zv9E?t=306" data-at="306"><b>5:06</b>Вкладки й робочі простори</a></li>
+<li><a href="https://youtu.be/JIx1q_4zv9E?t=328" data-at="328"><b>5:28</b>Архіви</a></li>
+<li><a href="https://youtu.be/JIx1q_4zv9E?t=360" data-at="360"><b>6:00</b>Пошук файлів</a></li>
+<li><a href="https://youtu.be/JIx1q_4zv9E?t=379" data-at="379"><b>6:19</b>Порівняння і синхронізація</a></li>
+<li><a href="https://youtu.be/JIx1q_4zv9E?t=403" data-at="403"><b>6:43</b>Перейменування багатьох файлів</a></li>
+<li><a href="https://youtu.be/JIx1q_4zv9E?t=422" data-at="422"><b>7:02</b>Інші інструменти</a></li>
+<li><a href="https://youtu.be/JIx1q_4zv9E?t=451" data-at="451"><b>7:31</b>Під’єднання до сервера</a></li>
+<li><a href="https://youtu.be/JIx1q_4zv9E?t=524" data-at="524"><b>8:44</b>Google Drive, крок за кроком</a></li>
+<li><a href="https://youtu.be/JIx1q_4zv9E?t=686" data-at="686"><b>11:26</b>OneDrive і Dropbox</a></li>
+<li><a href="https://youtu.be/JIx1q_4zv9E?t=705" data-at="705"><b>11:45</b>Оманливі імена</a></li>
+<li><a href="https://youtu.be/JIx1q_4zv9E?t=730" data-at="730"><b>12:10</b>Усі команди і ваші власні</a></li>
+<li><a href="https://youtu.be/JIx1q_4zv9E?t=761" data-at="761"><b>12:41</b>Параметри, сторінка за сторінкою</a></li>
+<li><a href="https://youtu.be/JIx1q_4zv9E?t=812" data-at="812"><b>13:32</b>Оновлення</a></li>
+</ol>
+<nav><a href="https://github.com/egd-eduardo/bifold/blob/main/docs/tutorial.md">Письмовий посібник з усіма клавішами (англійською)</a><a href="https://github.com/egd-eduardo/bifold">GitHub</a></nav>
+<nav class="note" aria-label="Languages"><a href="../" hreflang="en" lang="en">English</a><a href="../de/" hreflang="de" lang="de">Deutsch</a><a href="../es/" hreflang="es" lang="es">Español</a><a href="../fr/" hreflang="fr" lang="fr">Français</a><a href="../hi/" hreflang="hi" lang="hi">हिन्दी</a><a href="../ja/" hreflang="ja" lang="ja">日本語</a><a href="../lt/" hreflang="lt" lang="lt">Lietuvių</a><a href="../pt/" hreflang="pt" lang="pt">Português</a><a href="../uk/" hreflang="uk" lang="uk">Українська</a><a href="../zh/" hreflang="zh" lang="zh">简体中文</a></nav>
+</main>
+<script>
+const ID = { quick: "6r-ib8FBw_k", full: "JIx1q_4zv9E" }, by = id => document.getElementById(id);
+let which = "quick";
+// YouTube is asked only once somebody presses play.
+const play = at => {
+  const f = document.createElement("iframe");
+  f.src = `https://www.youtube-nocookie.com/embed/${ID[which]}?autoplay=1&rel=0&hl=uk&start=${at}`;
+  f.title = "Bifold: " + by(which).textContent; f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen"; f.allowFullscreen = true; f.referrerPolicy = "strict-origin-when-cross-origin";
+  by("screen").replaceChildren(f); by("screen").scrollIntoView({ block: "nearest" });
+};
+const cover = by("screen").firstElementChild;
+const show = k => {
+  which = k; for (const b of ["quick", "full"]) by(b).setAttribute("aria-pressed", String(b === k));
+  cover.href = "https://youtu.be/" + ID[k]; cover.lastChild.textContent = by(k).textContent; by("screen").replaceChildren(cover);
+};
+cover.onclick = e => { e.preventDefault(); play(0) };
+by("quick").onclick = () => show("quick"); by("full").onclick = () => show("full");
+for (const a of by("chapters").querySelectorAll("a")) a.onclick = e => { e.preventDefault(); show("full"); play(+a.dataset.at) };
+const go = (l, to) => { try { localStorage.setItem("language", l) } catch { } location.href = to };
+by("language").onchange = e => go(e.target.value, e.target.selectedOptions[0].dataset.to + (location.hash || ""));
+for (const a of document.querySelectorAll("a[hreflang]")) a.onclick = e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(a.hreflang, a.href) };
+by("language").value = "uk"; by("language").hidden = by("which").hidden = false;
+</script>
+</html>

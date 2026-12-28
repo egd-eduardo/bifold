@@ -1,8 +1,8 @@
 <p align="center"><img src="docs/images/icon.png" width="128" alt=""></p>
-<h1 align="center">Bifold</h1>
-<p align="center">The two-panel file manager that can take it back. Native, free and open source.</p>
+<h1 align="center">Bifold: two-panel file manager for Mac, Windows and Linux</h1>
+<p align="center">The dual-pane file manager that can take it back. Native, free and open source.</p>
 
-![Two panels side by side](docs/images/panels-light.png)
+![Bifold on a Mac: two panels with files side by side](docs/images/panels-light.png)
 
 Bifold puts two folders next to each other and lets you do everything from the keyboard: F5 copies to the other side, F6 moves, F3 looks inside. If you know orthodox file managers, your fingers already know Bifold. If you don't, it still behaves like any other app on your system.
 
@@ -21,13 +21,13 @@ From version 0.7.0.1 on, Bifold updates itself: choose **Check for Updates…** 
 
 Or [build it yourself](docs/building.md).
 
-![Bifold on Windows](docs/images/windows.png)
+![Bifold, a two-panel file manager, on Windows 11](docs/images/windows.png)
 
-![Bifold on Linux](docs/images/linux.png)
+![Bifold, a two-panel file manager, on Linux](docs/images/linux.png)
 
 ## Learn it in a minute, or in detail
 
-[**Watch it in your language**](https://egd-eduardo.github.io/bifold/): the page follows your browser and lets you choose another one.
+[**Watch it in your language**](https://egd-eduardo.github.io/bifold/#videos): the page follows your browser and lets you choose another one.
 
 <!-- videos: written by scripts/videos.py -->
 | Language | 1 minute | Everything, with chapters |

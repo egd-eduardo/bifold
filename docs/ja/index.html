@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bifold: Mac、Windows、Linux 対応の無料2画面ファイルマネージャー</title>
+<meta name="description" content="Bifold は Mac、Windows、Linux で使える無料でオープンソースの2画面ファイルマネージャー（ファイラー）です。コピーの取り消し、フォルダーの比較、一括リネーム、SFTP に対応。">
+<link rel="canonical" href="https://egd-eduardo.github.io/bifold/ja/">
+<link rel="alternate" hreflang="en" href="https://egd-eduardo.github.io/bifold/">
+<link rel="alternate" hreflang="de" href="https://egd-eduardo.github.io/bifold/de/">
+<link rel="alternate" hreflang="es" href="https://egd-eduardo.github.io/bifold/es/">
+<link rel="alternate" hreflang="fr" href="https://egd-eduardo.github.io/bifold/fr/">
+<link rel="alternate" hreflang="hi" href="https://egd-eduardo.github.io/bifold/hi/">
+<link rel="alternate" hreflang="ja" href="https://egd-eduardo.github.io/bifold/ja/">
+<link rel="alternate" hreflang="lt" href="https://egd-eduardo.github.io/bifold/lt/">
+<link rel="alternate" hreflang="pt" href="https://egd-eduardo.github.io/bifold/pt/">
+<link rel="alternate" hreflang="uk" href="https://egd-eduardo.github.io/bifold/uk/">
+<link rel="alternate" hreflang="zh" href="https://egd-eduardo.github.io/bifold/zh/">
+<link rel="alternate" hreflang="x-default" href="https://egd-eduardo.github.io/bifold/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Bifold">
+<meta property="og:title" content="Bifold: Mac、Windows、Linux 対応の無料2画面ファイルマネージャー">
+<meta property="og:description" content="Bifold は Mac、Windows、Linux で使える無料でオープンソースの2画面ファイルマネージャー（ファイラー）です。コピーの取り消し、フォルダーの比較、一括リネーム、SFTP に対応。">
+<meta property="og:url" content="https://egd-eduardo.github.io/bifold/ja/">
+<meta property="og:image" content="https://egd-eduardo.github.io/bifold/images/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../images/icon.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Bifold", "description": "Bifold は Mac、Windows、Linux で使える無料でオープンソースの2画面ファイルマネージャー（ファイラー）です。コピーの取り消し、フォルダーの比較、一括リネーム、SFTP に対応。", "inLanguage": ["en", "de", "es", "fr", "hi", "ja", "lt", "pt", "uk", "zh"], "applicationCategory": "UtilitiesApplication", "operatingSystem": "macOS 13+, Windows 10+, Linux", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "isAccessibleForFree": true, "license": "https://www.apache.org/licenses/LICENSE-2.0", "url": "https://egd-eduardo.github.io/bifold/ja/", "downloadUrl": "https://github.com/egd-eduardo/bifold/releases/latest", "screenshot": "https://egd-eduardo.github.io/bifold/images/panels-light.png", "image": "https://egd-eduardo.github.io/bifold/images/icon.png", "sameAs": "https://github.com/egd-eduardo/bifold", "featureList": ["再起動後も使える取り消し", "タブ付きの2画面", "フォルダーの比較と同期", "一括リネームと重複ファイルの検索", "アーカイブをフォルダーのように", "サーバーとクラウド"]}</script>
+<!-- Written by scripts/videos.py from scripts/page.html and scripts/page.json. Edit there. -->
+<script>
+// The first page follows the browser, or what was chosen before.
+const HOME = false, CODES = ["en", "de", "es", "fr", "hi", "ja", "lt", "pt", "uk", "zh"];
+if (HOME) {
+  const known = l => { l = (l || "").toLowerCase(); return CODES.find(k => k === l || k === l.split("-")[0]) };
+  let kept = null; try { kept = localStorage.getItem("language") } catch { }
+  const to = known(new URLSearchParams(location.search).get("lang")) || known(kept) || (navigator.languages || []).map(known).find(Boolean);
+  if (to && to !== "en") location.replace(to + "/" + location.hash);
+}
+</script>
+<style>
+:root { --bg: #f3f4f9; --card: #fff; --ink: #1c2038; --soft: #5a6080; --line: #d6d9e6; --accent: #3c48cd; --on: #fff; color-scheme: light dark }
+@media (prefers-color-scheme: dark) { :root { --bg: #15172a; --card: #1f2238; --ink: #eceefa; --soft: #a9aeca; --line: #363a58; --accent: #8f9bff; --on: #15172a } }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.5 system-ui, sans-serif }
+main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px }
+header img { width: 56px; height: 56px }
+header div { flex: 1 1 260px }
+header p { margin: 0; font-weight: 600; color: var(--accent) }
+h1 { font-size: 28px; line-height: 1.2; margin: 0; text-wrap: balance }
+h2 { font-size: 22px; line-height: 1.25; margin: 40px 0 12px }
+h3 { font-size: 17px; margin: 0 0 4px }
+select, button, .get { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 9px 14px; min-height: 44px; max-width: 100% }
+button { cursor: pointer }
+button[aria-pressed=true], .get { background: var(--accent); border-color: var(--accent); color: var(--on) }
+.get { display: inline-block; font-weight: 600; text-decoration: none }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
+.lead { font-size: 19px; max-width: 44em }
+.shot { display: block; width: 100%; height: auto; margin-top: 24px; border-radius: 12px }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 20px 24px }
+.facts p { margin: 0; color: var(--soft) }
+.which { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px }
+.screen { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #000 }
+.screen iframe, .screen .play { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 0; padding: 0 }
+.play { display: grid; place-content: center; text-align: center; text-decoration: none; background: linear-gradient(#4650d7, #1a1d64); color: #fff; font-size: 22px; font-weight: 600 }
+.play span { display: block; font-size: 56px; line-height: 1.2 }
+.note { color: var(--soft); font-size: 15px }
+ol { list-style: none; margin: 8px 0 0; padding: 0; columns: 280px; column-gap: 16px }
+li { break-inside: avoid }
+li a { display: flex; gap: 12px; padding: 9px 4px; border-bottom: 1px solid var(--line); color: inherit; text-decoration: none }
+li a b { font-weight: 500; color: var(--accent); font-variant-numeric: tabular-nums; min-width: 48px }
+a { color: var(--accent) }
+nav { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 28px }
+</style>
+<main>
+<header>
+  <img src="../images/icon.png" alt="" width="56" height="56">
+  <div><p>Bifold</p><h1>Mac、Windows、Linux 対応の無料2画面ファイルマネージャー</h1></div>
+  <select id="language" aria-label="Language" hidden><option value="en" data-to="../">English</option><option value="de" data-to="../de/">Deutsch</option><option value="es" data-to="../es/">Español</option><option value="fr" data-to="../fr/">Français</option><option value="hi" data-to="../hi/">हिन्दी</option><option value="ja" data-to="../ja/">日本語</option><option value="lt" data-to="../lt/">Lietuvių</option><option value="pt" data-to="../pt/">Português</option><option value="uk" data-to="../uk/">Українська</option><option value="zh" data-to="../zh/">简体中文</option></select>
+</header>
+<p class="lead">Bifold は2つのフォルダーを並べて表示し、ウインドウを行き来せずにコピー、移動、比較ができます。無料でオープンソースのネイティブアプリで、アカウントも広告もテレメトリーもありません。</p>
+<p><a class="get" href="https://github.com/egd-eduardo/bifold/releases/latest">Bifold をダウンロード</a></p>
+<p class="note">Apple シリコン搭載 Mac（macOS 13 以降）· Windows 10 / 11 · GTK 4.12 以降の Linux</p>
+<img class="shot" src="../images/panels-light.png" alt="Bifold: Mac、Windows、Linux 対応の無料2画面ファイルマネージャー" width="2480" height="1440">
+<h2>できること</h2>
+<div class="facts">
+<div><h3>再起動後も使える取り消し</h3><p>コピー、移動、名前の変更を、再起動した後でも取り消せます。置き換えたファイルも元に戻ります。</p></div>
+<div><h3>タブ付きの2画面</h3><p>F5 で反対側へコピー、F6 で移動。タブはプロジェクトごとにワークスペースとして残せます。</p></div>
+<div><h3>フォルダーの比較と同期</h3><p>実行する前に、すべての変更を確認できます。</p></div>
+<div><h3>一括リネームと重複ファイルの検索</h3><p>プレビューを見ながら一括で名前を変更。名前、内容、サイズ、日付で検索できます。</p></div>
+<div><h3>アーカイブをフォルダーのように</h3><p>ZIP、7z、TAR を開いて作成。RAR や ISO なども読み込めます。</p></div>
+<div><h3>サーバーとクラウド</h3><p>SFTP、FTP、WebDAV、S3、Google Drive、OneDrive、Dropbox を手元のフォルダーと並べて使えます。</p></div>
+</div>
+<h2 id="videos">動画で見る</h2>
+<div class="which" id="which" hidden><button id="quick" aria-pressed="true">かんたん紹介</button><button id="full" aria-pressed="false">すべてを、順を追って</button></div>
+<div class="screen" id="screen"><a class="play" href="https://youtu.be/nlZ8EfcNeqY"><span aria-hidden="true">▶</span>かんたん紹介</a></div>
+<p class="note">音声はコンピューターで合成しています。再生すると YouTube から動画を読み込みます。</p>
+<h3>すべてを、順を追って</h3>
+<ol id="chapters">
+<li><a href="https://youtu.be/gLa2Rl-IgNk?t=73" data-at="73"><b>1:13</b>ウインドウ</a></li>
+<li><a href="https://youtu.be/gLa2Rl-IgNk?t=120" data-at="120"><b>2:00</b>移動のしかた</a></li>
+<li><a href="https://youtu.be/gLa2Rl-IgNk?t=145" data-at="145"><b>2:25</b>ファイルの選択</a></li>
+<li><a href="https://youtu.be/gLa2Rl-IgNk?t=169" data-at="169"><b>2:49</b>コピー、移動、新しいフォルダー</a></li>
+<li><a href="https://youtu.be/gLa2Rl-IgNk?t=206" data-at="206"><b>3:26</b>削除</a></li>
+<li><a href="https://youtu.be/gLa2Rl-IgNk?t=216" data-at="216"><b>3:36</b>取り消しと履歴</a></li>
+<li><a href="https://youtu.be/gLa2Rl-IgNk?t=250" data-at="250"><b>4:10</b>ファイルの中を見る</a></li>
+<li><a href="https://youtu.be/gLa2Rl-IgNk?t=275" data-at="275"><b>4:35</b>タブとワークスペース</a></li>
+<li><a href="https://youtu.be/gLa2Rl-IgNk?t=296" data-at="296"><b>4:56</b>アーカイブ</a></li>
+<li><a href="https://youtu.be/gLa2Rl-IgNk?t=325" data-at="325"><b>5:25</b>ファイルの検索</a></li>
+<li><a href="https://youtu.be/gLa2Rl-IgNk?t=340" data-at="340"><b>5:40</b>比較と同期</a></li>
+<li><a href="https://youtu.be/gLa2Rl-IgNk?t=359" data-at="359"><b>5:59</b>たくさんの名前を変える</a></li>
+<li><a href="https://youtu.be/gLa2Rl-IgNk?t=377" data-at="377"><b>6:17</b>そのほかの道具</a></li>
+<li><a href="https://youtu.be/gLa2Rl-IgNk?t=407" data-at="407"><b>6:47</b>サーバーに接続する</a></li>
+<li><a href="https://youtu.be/gLa2Rl-IgNk?t=474" data-at="474"><b>7:54</b>Google Drive の設定手順</a></li>
+<li><a href="https://youtu.be/gLa2Rl-IgNk?t=620" data-at="620"><b>10:20</b>OneDrive と Dropbox</a></li>
+<li><a href="https://youtu.be/gLa2Rl-IgNk?t=639" data-at="639"><b>10:39</b>まぎらわしい名前</a></li>
+<li><a href="https://youtu.be/gLa2Rl-IgNk?t=660" data-at="660"><b>11:00</b>すべてのコマンドと、自分のコマンド</a></li>
+<li><a href="https://youtu.be/gLa2Rl-IgNk?t=685" data-at="685"><b>11:25</b>設定をページごとに</a></li>
+<li><a href="https://youtu.be/gLa2Rl-IgNk?t=723" data-at="723"><b>12:03</b>アップデート</a></li>
+</ol>
+<nav><a href="https://github.com/egd-eduardo/bifold/blob/main/docs/tutorial.md">すべてのキーを載せたガイド（英語）</a><a href="https://github.com/egd-eduardo/bifold">GitHub</a></nav>
+<nav class="note" aria-label="Languages"><a href="../" hreflang="en" lang="en">English</a><a href="../de/" hreflang="de" lang="de">Deutsch</a><a href="../es/" hreflang="es" lang="es">Español</a><a href="../fr/" hreflang="fr" lang="fr">Français</a><a href="../hi/" hreflang="hi" lang="hi">हिन्दी</a><a href="../ja/" hreflang="ja" lang="ja">日本語</a><a href="../lt/" hreflang="lt" lang="lt">Lietuvių</a><a href="../pt/" hreflang="pt" lang="pt">Português</a><a href="../uk/" hreflang="uk" lang="uk">Українська</a><a href="../zh/" hreflang="zh" lang="zh">简体中文</a></nav>
+</main>
+<script>
+const ID = { quick: "nlZ8EfcNeqY", full: "gLa2Rl-IgNk" }, by = id => document.getElementById(id);
+let which = "quick";
+// YouTube is asked only once somebody presses play.
+const play = at => {
+  const f = document.createElement("iframe");
+  f.src = `https://www.youtube-nocookie.com/embed/${ID[which]}?autoplay=1&rel=0&hl=ja&start=${at}`;
+  f.title = "Bifold: " + by(which).textContent; f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen"; f.allowFullscreen = true; f.referrerPolicy = "strict-origin-when-cross-origin";
+  by("screen").replaceChildren(f); by("screen").scrollIntoView({ block: "nearest" });
+};
+const cover = by("screen").firstElementChild;
+const show = k => {
+  which = k; for (const b of ["quick", "full"]) by(b).setAttribute("aria-pressed", String(b === k));
+  cover.href = "https://youtu.be/" + ID[k]; cover.lastChild.textContent = by(k).textContent; by("screen").replaceChildren(cover);
+};
+cover.onclick = e => { e.preventDefault(); play(0) };
+by("quick").onclick = () => show("quick"); by("full").onclick = () => show("full");
+for (const a of by("chapters").querySelectorAll("a")) a.onclick = e => { e.preventDefault(); show("full"); play(+a.dataset.at) };
+const go = (l, to) => { try { localStorage.setItem("language", l) } catch { } location.href = to };
+by("language").onchange = e => go(e.target.value, e.target.selectedOptions[0].dataset.to + (location.hash || ""));
+for (const a of document.querySelectorAll("a[hreflang]")) a.onclick = e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(a.hreflang, a.href) };
+by("language").value = "ja"; by("language").hidden = by("which").hidden = false;
+</script>
+</html>
