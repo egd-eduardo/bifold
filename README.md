@@ -27,6 +27,8 @@ Or [build it yourself](docs/building.md).
 
 ## Learn it in a minute, or in detail
 
+[**Watch it in your language**](https://egd-eduardo.github.io/bifold/): the page follows your browser and lets you choose another one.
+
 <!-- videos: written by scripts/videos.py -->
 | Language | 1 minute | Everything, with chapters |
 | --- | --- | --- |
