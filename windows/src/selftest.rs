@@ -677,6 +677,7 @@ impl Test {
         settle();
         self.next_shot("about", |f| f.press(0));
         a.run(Command::About);
+        self.help(a);
         a.run(Command::Shortcuts);
         self.check("the list of keys", last().is_some_and(|x| x.rows().len() == ALL.len()));
         tools::close_all();
@@ -728,6 +729,38 @@ impl Test {
         let both = ["12-test.apps.googleusercontent.com", "only-a-test"].map(String::from);
         self.check("Google's file fills in the form, and the steps keep it", *seen.borrow() == [both.clone(), both].concat());
         self.check("half of the details is not enough", none_left());
+    }
+    /// The help behind F1
+    fn help(&mut self, a: &Rc<App>) {
+        use bifold_core::help;
+        let all = help::topics();
+        a.run(Command::Help);
+        let x = crate::help::NOW.with_borrow(Clone::clone).expect("the help is open");
+        settle();
+        self.shot("help", x.window.get());
+        let first = x.topic().map(|t| t.id);
+        let known = all.iter().flat_map(|t| t.commands).filter(|n| ALL.iter().any(|c| c.name() == **n)).count();
+        self.check("the help begins with the window", first == Some("window") && all.len() == 20 && known > 40);
+        let right = |t: &help::Topic| x.topic().map(|n| n.id) == Some(t.id) && t.steps.iter().all(|s| x.text().contains(s.as_str())) && (unsafe { IsWindowVisible(x.watch()) } != 0) == t.video.is_some();
+        let mut good = 0;
+        for t in &all {
+            set_text(x.field.get(), t.title);
+            settle();
+            good += usize::from(right(t));
+        }
+        self.check(&format!("every topic is found by its title, {good}"), good == all.len());
+        settings::update(|s| _ = s.shortcuts.insert("copy".into(), vec!["ctrl+alt+9".into()]));
+        set_text(x.field.get(), all[3].title);
+        settle();
+        let shown = x.text().contains(&Key::parse("ctrl+alt+9").unwrap().display());
+        settings::update(|s| _ = s.shortcuts.remove("copy"));
+        self.check("the help shows the keys as they are set", shown);
+        set_text(x.field.get(), "qqzzqq");
+        settle();
+        self.check("nothing found in the help", x.topic().is_none() && x.text().contains(bifold_core::i18n::tr("Nothing found. Try another word.")));
+        send(x.window.get(), WM_CLOSE, 0, 0);
+        settle();
+        self.check("the help closes", crate::help::NOW.with_borrow(Option::is_none));
     }
 }
 

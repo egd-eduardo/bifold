@@ -88,7 +88,8 @@ commands! {
     Inspect "inspect" "Check Names and Types" "Find misleading names, and content that is not what the name says" "";
     Addons "addons" "Add-ons…" "Add your own commands, which run a program on the selected files" "";
     Settings "settings" "Settings…" "Change how Bifold works" "f9 ctrl+comma";
-    Shortcuts "shortcuts" "Keyboard Shortcuts" "List all keys" "f1";
+    Help "help" "Bifold Help" "How to do everything, step by step" "f1";
+    Shortcuts "shortcuts" "Keyboard Shortcuts" "List all keys" "shift+f1";
     Update "update" "Check for Updates…" "Look for a newer version of Bifold" "";
     Website "website" "Bifold on GitHub" "Open the project's page" "";
     About "about" "About Bifold" "Version and licences" "";
@@ -103,7 +104,7 @@ pub const MENUS: &[(&str, &[Option<Command>])] = &[
     ("Ta_b", &[Some(NewTab), Some(CloseTab), Some(LockTab), None, Some(NextTab), Some(PreviousTab)]),
     ("_Tools", &[Some(Palette), None, Some(Find), Some(Duplicates), Some(Usage), None, Some(CompareFolders), Some(CompareFiles), None, Some(Pack), Some(Unpack), Some(TestArchive), None, Some(Checksums), Some(VerifyChecksums), Some(Inspect), None, Some(Split), Some(Join), None, Some(Addons)]),
     ("_View", &[Some(ToggleToolbar), Some(ToggleCentre), Some(TogglePreview), Some(ToggleHidden), None, Some(Refresh), None, Some(Settings)]),
-    ("_Help", &[Some(Shortcuts), None, Some(Update), Some(Website), None, Some(About)]),
+    ("_Help", &[Some(Help), Some(Shortcuts), None, Some(Update), Some(Website), None, Some(About)]),
 ];
 pub const TOOLBAR: &[&str] = &[
     "refresh", "|", "back", "forward", "up", "home", "connect", "|", "view", "edit", "copy", "move", "makeDir", "newFile", "trash", "|", "pack", "unpack", "|", "find", "multiRename",

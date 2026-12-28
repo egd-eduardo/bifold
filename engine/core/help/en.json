@@ -1,0 +1,197 @@
+[
+ {
+  "id": "window",
+  "title": "The window",
+  "steps": [
+   "There are always two folders side by side. The highlighted panel is the active one, and commands start from there.",
+   "The bar above the list shows where you are. Click any part of it to go there, or click the disk symbol to see your drives and favourites.",
+   "The toolbar holds the most used commands. Rest the pointer on a button to read what it does.",
+   "The strip in the middle selects files, and copies, moves and compares between the two sides.",
+   "The buttons at the bottom show the function keys, from F3 to F8. On a Mac laptop, hold the fn key, or press Command and the number instead."
+  ]
+ },
+ {
+  "id": "move",
+  "title": "Moving around",
+  "steps": [
+   "The arrow keys move up and down. Return opens a folder, and Backspace goes back up.",
+   "Tab jumps to the other panel. To find a file quickly, just type the first letters of its name.",
+   "To go straight to a folder, press Command L, or Control L, and type its path."
+  ]
+ },
+ {
+  "id": "select",
+  "title": "Selecting files",
+  "steps": [
+   "Space selects a file, and pressing it again deselects it. The line below the list counts what you selected.",
+   "Select Group picks files by a pattern, for example all photos, and also by size or date.",
+   "And the filter shows only the names that contain what you type."
+  ]
+ },
+ {
+  "id": "copy",
+  "title": "Copy, move and new folders",
+  "steps": [
+   "F5 copies the selection to the other panel, and F6 moves it. You can change the destination, and let Bifold verify the copy by reading it again.",
+   "F7 makes a new folder. With a slash, you create several folders inside each other.",
+   "If a file exists already, Bifold shows both, with size and date. Keep both, skip, replace, or replace only if yours is newer.",
+   "Tick the box to use the same answer for all the others."
+  ]
+ },
+ {
+  "id": "delete",
+  "title": "Deleting",
+  "steps": [
+   "F8 moves files to the Trash, or to the Recycle Bin on Windows. Deleting permanently is a separate command, and it always asks."
+  ]
+ },
+ {
+  "id": "undo",
+  "title": "Undo and history",
+  "steps": [
+   "Command Z, or Control Z, takes back the last operation, even after you closed Bifold.",
+   "First you read what will happen. Replaced files come back, and what you changed in the meantime stays as it is.",
+   "The Operation History lists everything you did. You can undo an earlier step there, or continue a copy that was interrupted.",
+   "Some things cannot be undone: a permanent deletion, and changes on a server or inside an archive."
+  ]
+ },
+ {
+  "id": "view",
+  "title": "Looking inside files",
+  "steps": [
+   "F3 shows what is in a file, without starting another program. F4 opens it in your editor.",
+   "The preview pane shows the file under the cursor, beside the panels. Switch it on and off with a button in the toolbar.",
+   "Get Info shows size, dates and permissions, and lets you change them."
+  ]
+ },
+ {
+  "id": "tabs",
+  "title": "Tabs and workspaces",
+  "steps": [
+   "Each side can hold several tabs. A locked tab keeps its folder, and cannot be closed by accident.",
+   "A workspace remembers both panels, with all their tabs, under one name. Make one for each project, and switch between them."
+  ]
+ },
+ {
+  "id": "archive",
+  "title": "Archives",
+  "steps": [
+   "Press Return on an archive, such as a zip file, and it opens like a folder. Copy files out of it, or into it, with F5.",
+   "To make a new archive, select files and choose Create Archive. Pick the format, the compression and, if you like, a password.",
+   "Extract Archive unpacks everything at once, each archive into a folder of its own if you wish."
+  ]
+ },
+ {
+  "id": "search",
+  "title": "Finding files",
+  "steps": [
+   "Find Files searches by name, by the text inside, by size and by date.",
+   "It also looks inside archives, for names. From the results, you can view a file or show it in its folder."
+  ]
+ },
+ {
+  "id": "sync",
+  "title": "Compare and synchronise",
+  "steps": [
+   "Open one folder on each side, and choose Compare and Synchronise. Bifold lists every difference, and what it would do.",
+   "You can change each arrow. Nothing happens until you press Synchronise, and the usual setting never deletes anything."
+  ]
+ },
+ {
+  "id": "rename",
+  "title": "Renaming many files",
+  "steps": [
+   "Select the files, and choose Rename Several Items. Type a pattern, for example Trip and a counter, or find and replace a part of the names.",
+   "The new names appear beside the old ones, before anything is renamed."
+  ]
+ },
+ {
+  "id": "tools",
+  "title": "More tools",
+  "steps": [
+   "Show What Takes Up Space adds up a folder, and puts the largest items first.",
+   "Find Duplicates lists files with the same content, so that you can remove the spare ones.",
+   "Checksums prove that a file arrived unchanged.",
+   "And Split File cuts a large file into parts, which Bifold can join again."
+  ]
+ },
+ {
+  "id": "servers",
+  "title": "Connecting to a server",
+  "steps": [
+   "A server can be one of your panels. Choose Connect to Server in the Go menu.",
+   "The first time, Bifold offers to download rclone, the free program that makes the connection. It checks the download before using it.",
+   "For a server of your own, choose SFTP. Enter a name, the address of the server and your user name, then your password or a key file.",
+   "Bifold shows the key of the server once. Compare it with what the owner of the server told you, then choose Trust and Connect.",
+   "For Nextcloud and similar services, choose WebDAV and enter the address.",
+   "For S3 storage, enter the access key and its secret. There is FTP too, but it is old, so prefer SFTP if you have the choice.",
+   "Once connected, copy in both directions with F5, as always. But remember: deleting on a server is permanent."
+  ]
+ },
+ {
+  "id": "google",
+  "title": "Google Drive, step by step",
+  "steps": [
+   "Google Drive needs a little preparation, once. Google limits programs that many people share, so you create a free access of your own, called a client ID. It takes about ten minutes.",
+   "Choose Connect to Server, then Google Drive, and give it a name. Then press Get a Client ID.",
+   "Bifold lists six steps. Each has a button that opens the right page at Google. Sign in there with your own account.",
+   "Step one: create a project. Any name will do. On the next pages, check that its name is shown at the top.",
+   "Step two: press Enable to switch on the Google Drive interface for programs.",
+   "Step three: choose Get started, enter a name and your own email address, and choose External.",
+   "Step four: copy the two addresses from this window, the home page and the privacy policy, and add github.com as an authorized domain. Then save.",
+   "Step five: choose Publish app, and confirm. Otherwise Google ends your access after a week. If the button is grey, something is missing in step four.",
+   "Step six: create a client of the type Desktop app, and download its file.",
+   "Back in Bifold, press Load Google’s File. The client ID and the secret are filled in for you.",
+   "Press Connect. Your browser opens, and you sign in at Google. Bifold never sees your password.",
+   "Google warns that it has not verified the app. That is expected, because the app is your own: choose Advanced, and continue.",
+   "If the sign-in fails at first, wait a few minutes and try again, because new settings at Google take a while. Then delete the downloaded file, because it contains a secret.",
+   "From now on, your drive opens as a folder, like any server. You can even copy from one cloud to another."
+  ]
+ },
+ {
+  "id": "clouds",
+  "title": "OneDrive and Dropbox",
+  "steps": [
+   "OneDrive and Dropbox are on the list too. They need only a name, and then you sign in in your browser.",
+   "To be honest: we have tested Google Drive, but not yet these two. If you try them, please tell us on GitHub how it went."
+  ]
+ },
+ {
+  "id": "safe",
+  "title": "Misleading names",
+  "steps": [
+   "Some files pretend to be something else. Bifold marks them in red, for example invoice.pdf.exe, which is a program and not an invoice.",
+   "It also asks before opening one.",
+   "Check Names and Types looks through whole folders, and compares each name with what the file really contains."
+  ]
+ },
+ {
+  "id": "commands",
+  "title": "All commands, and your own",
+  "steps": [
+   "The command palette finds every command. Type a few letters, and press Return.",
+   "With add-ons, you make commands of your own: any program, started with the files you selected, from a menu, a key or a button.",
+   "To arrange the buttons, right-click the toolbar, untick Lock Buttons, and drag them where you want them."
+  ]
+ },
+ {
+  "id": "settings",
+  "title": "Settings, page by page",
+  "steps": [
+   "F9 opens the settings. Under General, choose where the panels start, the language, and whether Bifold looks for new versions.",
+   "Under Appearance, choose the theme, the size of the rows and the text, and which bars are visible.",
+   "Under Files, decide what happens when a file exists, whether every copy is verified, and how replaced files are kept for undoing.",
+   "Under Programs, choose your editor, and other programs for certain types of files.",
+   "Under Shortcuts, double-click a command to change its keys.",
+   "And your own commands are under Add-ons."
+  ]
+ },
+ {
+  "id": "updates",
+  "title": "Updates",
+  "steps": [
+   "Bifold asks once whether it may look for a new version every day. It sends nothing about you.",
+   "When there is one, press Update. Bifold downloads it, checks that it really comes from the author, and opens again with your tabs."
+  ]
+ }
+]

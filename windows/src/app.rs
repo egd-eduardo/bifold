@@ -753,6 +753,7 @@ impl App {
                 None => tell(h, if c == Undo { "There is nothing to undo" } else { "There is nothing to redo" }, ""),
             },
             Settings => self.settings(),
+            Help => crate::help::show(),
             Shortcuts => tools::shortcuts(),
             Update => updates::look(true),
             Website => browse("https://github.com/egd-eduardo/bifold"),

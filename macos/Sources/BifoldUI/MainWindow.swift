@@ -290,7 +290,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
     public func validateMenuItem(_ i: NSMenuItem) -> Bool {
         if i.action == #selector(addonClicked) { return window.isKeyWindow && Sheet.current == nil }
         guard let c = (i.representedObject as? String).flatMap(Command.init) else { return true }
-        if c == .settings || c == .quit || c == .shortcuts || c == .operations || c == .addons { return true }
+        if c == .settings || c == .quit || c == .help || c == .shortcuts || c == .operations || c == .addons { return true }
         if c == .update { return Sheet.current == nil }
         if c == .undo || c == .redo {
             i.title = c.title
@@ -330,6 +330,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         switch c {
         case .settings: SettingsWindow.show()
         case .quit: NSApp.terminate(nil)
+        case .help: HelpWindow.show()
         case .shortcuts: SettingsWindow.show(tab: "Shortcuts")
         case .addons: SettingsWindow.show(tab: "Add-ons")
         case .update: Updates.look(self, asked: true)

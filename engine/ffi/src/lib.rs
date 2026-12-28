@@ -8,7 +8,7 @@ use bifold_core::{
     addons, archive, compare,
     criteria::Criteria, disguise,
     error::{Error, Kind, Result},
-    history, i18n,
+    help, history, i18n,
     job::{Answer, Event, JobCtl},
     listing::{Listing, Location, SortKey},
     ops, platform, remote, search, store, tools, update, view,
@@ -105,6 +105,8 @@ enum Call {
     /// Open this app again as soon as it has closed.
     Reopen { exe: PathBuf },
     Languages,
+    Help,
+    FindHelp { typed: String },
     /// The first of these that exists; answers with everything it says.
     UseLanguage { wanted: Vec<String> },
     Version,
@@ -150,6 +152,8 @@ fn call(c: Call) -> Result<Value> {
         Rank { typed, items } => out(addons::rank(&typed, &items)),
         Disguise { name } => Ok(json!({ "reasons": disguise::reasons(&name), "shown": disguise::shown(&name) })),
         Languages => Ok(i18n::LANGUAGES.iter().map(|l| json!({ "code": l.code, "name": l.name })).collect()),
+        Help => Ok(json!({ "topics": help::topics(), "overview": help::overview() })),
+        FindHelp { typed } => out(help::find(&typed, &help::topics())),
         UseLanguage { wanted } => {
             i18n::choose(wanted);
             Ok(json!({ "code": i18n::current().code, "texts": i18n::catalog() }))

@@ -14,6 +14,8 @@ mod form;
 #[cfg(windows)]
 mod format;
 #[cfg(windows)]
+mod help;
+#[cfg(windows)]
 mod jobs;
 #[cfg(windows)]
 mod palette;

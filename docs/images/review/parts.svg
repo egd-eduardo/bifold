@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 560" width="980" height="560" role="img" aria-label="The parts of Bifold" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif"><title>The parts of Bifold</title><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2f5fd0"/></marker><marker id="b" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M10 0L0 5L10 10z" fill="#2f5fd0"/></marker></defs><rect width="100%" height="100%" fill="#fff"/>
+<rect x="20" y="15" width="940" height="145" rx="12" fill="none" stroke="#8794ad" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="34" y="37" font-size="13" font-weight="600" fill="#5a667d" text-anchor="start">Front ends: windows, keys, menus</text>
+<rect x="45" y="55" width="270" height="85" rx="8" fill="#e6eeff" stroke="#5b83dd" stroke-width="1.5"/>
+<text x="180.0" y="84.5" font-size="15" font-weight="600" fill="#1b2333" text-anchor="middle">macOS</text>
+<text x="180.0" y="102.5" font-size="12.5" font-weight="400" fill="#5a667d" text-anchor="middle">Swift, AppKit</text>
+<text x="180.0" y="120.5" font-size="12.5" font-weight="400" fill="#5a667d" text-anchor="middle">Trash, Quick Look, keychain</text>
+<rect x="355" y="55" width="270" height="85" rx="8" fill="#e6eeff" stroke="#5b83dd" stroke-width="1.5"/>
+<text x="490.0" y="84.5" font-size="15" font-weight="600" fill="#1b2333" text-anchor="middle">Windows</text>
+<text x="490.0" y="102.5" font-size="12.5" font-weight="400" fill="#5a667d" text-anchor="middle">Rust, Win32</text>
+<text x="490.0" y="120.5" font-size="12.5" font-weight="400" fill="#5a667d" text-anchor="middle">Recycle Bin, Credential Manager</text>
+<rect x="665" y="55" width="270" height="85" rx="8" fill="#e6eeff" stroke="#5b83dd" stroke-width="1.5"/>
+<text x="800.0" y="84.5" font-size="15" font-weight="600" fill="#1b2333" text-anchor="middle">Linux</text>
+<text x="800.0" y="102.5" font-size="12.5" font-weight="400" fill="#5a667d" text-anchor="middle">Rust, GTK 4</text>
+<text x="800.0" y="120.5" font-size="12.5" font-weight="400" fill="#5a667d" text-anchor="middle">Trash, Secret Service</text>
+<rect x="45" y="200" width="270" height="60" rx="8" fill="#e6eeff" stroke="#5b83dd" stroke-width="1.5"/>
+<text x="180.0" y="226.0" font-size="15" font-weight="600" fill="#1b2333" text-anchor="middle">C interface</text>
+<text x="180.0" y="244.0" font-size="12.5" font-weight="400" fill="#5a667d" text-anchor="middle">engine/ffi: JSON, handles</text>
+<polyline points="180,140 180,198" fill="none" stroke="#2f5fd0" stroke-width="1.8" marker-end="url(#a)"/>
+<rect x="20" y="295" width="940" height="250" rx="12" fill="none" stroke="#8794ad" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="34" y="317" font-size="13" font-weight="600" fill="#5a667d" text-anchor="start">Engine: engine/core, Rust, knows nothing about windows</text>
+<polyline points="180,260 180,293" fill="none" stroke="#2f5fd0" stroke-width="1.8" marker-end="url(#a)"/>
+<polyline points="490,140 490,293" fill="none" stroke="#2f5fd0" stroke-width="1.8" marker-end="url(#a)"/>
+<text x="500" y="225" font-size="12.5" font-weight="400" fill="#1b2333" text-anchor="start">direct calls</text>
+<polyline points="800,140 800,293" fill="none" stroke="#2f5fd0" stroke-width="1.8" marker-end="url(#a)"/>
+<text x="810" y="225" font-size="12.5" font-weight="400" fill="#1b2333" text-anchor="start">direct calls</text>
+<rect x="45" y="330" width="212" height="60" rx="8" fill="#ffffff" stroke="#a9b3c4" stroke-width="1.5"/>
+<text x="151.0" y="356.0" font-size="15" font-weight="600" fill="#1b2333" text-anchor="middle">ops, history</text>
+<text x="151.0" y="374.0" font-size="12.5" font-weight="400" fill="#5a667d" text-anchor="middle">copy, move, undo</text>
+<rect x="271" y="330" width="212" height="60" rx="8" fill="#ffffff" stroke="#a9b3c4" stroke-width="1.5"/>
+<text x="377.0" y="356.0" font-size="15" font-weight="600" fill="#1b2333" text-anchor="middle">archive</text>
+<text x="377.0" y="374.0" font-size="12.5" font-weight="400" fill="#5a667d" text-anchor="middle">ZIP, 7z, TAR</text>
+<rect x="497" y="330" width="212" height="60" rx="8" fill="#ffffff" stroke="#a9b3c4" stroke-width="1.5"/>
+<text x="603.0" y="356.0" font-size="15" font-weight="600" fill="#1b2333" text-anchor="middle">listing, search</text>
+<text x="603.0" y="374.0" font-size="12.5" font-weight="400" fill="#5a667d" text-anchor="middle">folders, finding</text>
+<rect x="723" y="330" width="212" height="60" rx="8" fill="#ffffff" stroke="#a9b3c4" stroke-width="1.5"/>
+<text x="829.0" y="356.0" font-size="15" font-weight="600" fill="#1b2333" text-anchor="middle">compare, tools</text>
+<text x="829.0" y="374.0" font-size="12.5" font-weight="400" fill="#5a667d" text-anchor="middle">sync, rename, sums</text>
+<rect x="45" y="402" width="212" height="60" rx="8" fill="#ffffff" stroke="#a9b3c4" stroke-width="1.5"/>
+<text x="151.0" y="428.0" font-size="15" font-weight="600" fill="#1b2333" text-anchor="middle">remote</text>
+<text x="151.0" y="446.0" font-size="12.5" font-weight="400" fill="#5a667d" text-anchor="middle">servers, by rclone</text>
+<rect x="271" y="402" width="212" height="60" rx="8" fill="#ffffff" stroke="#a9b3c4" stroke-width="1.5"/>
+<text x="377.0" y="428.0" font-size="15" font-weight="600" fill="#1b2333" text-anchor="middle">addons</text>
+<text x="377.0" y="446.0" font-size="12.5" font-weight="400" fill="#5a667d" text-anchor="middle">own commands</text>
+<rect x="497" y="402" width="212" height="60" rx="8" fill="#ffffff" stroke="#a9b3c4" stroke-width="1.5"/>
+<text x="603.0" y="428.0" font-size="15" font-weight="600" fill="#1b2333" text-anchor="middle">disguise, view</text>
+<text x="603.0" y="446.0" font-size="12.5" font-weight="400" fill="#5a667d" text-anchor="middle">content, viewer</text>
+<rect x="723" y="402" width="212" height="60" rx="8" fill="#ffffff" stroke="#a9b3c4" stroke-width="1.5"/>
+<text x="829.0" y="428.0" font-size="15" font-weight="600" fill="#1b2333" text-anchor="middle">update</text>
+<text x="829.0" y="446.0" font-size="12.5" font-weight="400" fill="#5a667d" text-anchor="middle">signed versions</text>
+<rect x="45" y="478" width="890" height="50" rx="8" fill="#eef1f5" stroke="#a9b3c4" stroke-width="1.5"/>
+<text x="490.0" y="508.0" font-size="15" font-weight="600" fill="#1b2333" text-anchor="middle">platform: the only place with system calls that differ</text>
+</svg>

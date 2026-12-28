@@ -1,0 +1,197 @@
+[
+ {
+  "id": "window",
+  "title": "Langas",
+  "steps": [
+   "Visada matote du aplankus vieną šalia kito. Paryškintas skydelis yra aktyvus, ir komandos vykdomos iš jo.",
+   "Juosta virš sąrašo rodo, kur esate. Spustelėkite bet kurią jos dalį, kad ten nueitumėte, arba disko ženklą, kad pamatytumėte diskus ir mėgstamas vietas.",
+   "Įrankių juostoje yra dažniausios komandos. Palaikykite žymeklį ant mygtuko ir perskaitysite, ką jis daro.",
+   "Juosta viduryje pasirenka failus, taip pat kopijuoja, perkelia ir lygina abi puses.",
+   "Mygtukai apačioje rodo funkcinius klavišus nuo F3 iki F8. Nešiojamajame „Mac“ laikykite nuspaustą fn klavišą arba spauskite „Command“ ir skaičių."
+  ]
+ },
+ {
+  "id": "move",
+  "title": "Judėjimas",
+  "steps": [
+   "Rodyklių klavišai juda aukštyn ir žemyn. Įvedimo klavišas atidaro aplanką, o naikinimo klavišas grįžta į aukštesnį aplanką.",
+   "Tabuliavimo klavišas peršoka į kitą skydelį. Kad greitai rastumėte failą, tiesiog rašykite pirmas jo pavadinimo raides.",
+   "Kad iškart nueitumėte į aplanką, paspauskite „Command“ L arba „Control“ L ir įrašykite kelią."
+  ]
+ },
+ {
+  "id": "select",
+  "title": "Failų pasirinkimas",
+  "steps": [
+   "Tarpo klavišas pasirenka failą, o paspaudus dar kartą pasirinkimas panaikinamas. Eilutė po sąrašu skaičiuoja, ką pasirinkote.",
+   "Komanda „Pasirinkti grupę“ parenka failus pagal šabloną, pavyzdžiui, visas nuotraukas, taip pat pagal dydį ar datą.",
+   "O filtras rodo tik tuos pavadinimus, kuriuose yra jūsų įrašytas tekstas."
+  ]
+ },
+ {
+  "id": "copy",
+  "title": "Kopijavimas, perkėlimas, nauji aplankai",
+  "steps": [
+   "F5 nukopijuoja pasirinktus failus į kitą skydelį, o F6 juos perkelia. Galite pakeisti paskirties vietą ir liepti „Bifold“ patikrinti kopiją, ją perskaitant.",
+   "F7 sukuria naują aplanką. Naudodami pasvirąjį brūkšnį, sukursite kelis aplankus vieną kitame.",
+   "Jei toks failas jau yra, „Bifold“ parodo abu su dydžiu ir data. Palikite abu, praleiskite, pakeiskite arba pakeiskite tik tada, jei jūsų failas naujesnis.",
+   "Pažymėkite langelį, kad tas pats atsakymas galiotų ir visiems kitiems."
+  ]
+ },
+ {
+  "id": "delete",
+  "title": "Šalinimas",
+  "steps": [
+   "F8 perkelia failus į šiukšlinę. Galutinis šalinimas yra atskira komanda, ir ji visada paklausia."
+  ]
+ },
+ {
+  "id": "undo",
+  "title": "Anuliavimas ir istorija",
+  "steps": [
+   "„Command“ Z arba „Control“ Z atšaukia paskutinę operaciją, net jei „Bifold“ jau buvote uždarę.",
+   "Pirmiausia perskaitote, kas įvyks. Pakeisti failai sugrįžta, o tai, ką per tą laiką pakeitėte, lieka kaip buvę.",
+   "Operacijų istorijoje matote viską, ką darėte. Ten galite anuliuoti ankstesnį žingsnį arba tęsti nutrauktą kopijavimą.",
+   "Kai ko anuliuoti negalima: galutinio šalinimo ir pakeitimų serveryje ar archyvo viduje."
+  ]
+ },
+ {
+  "id": "view",
+  "title": "Žvilgsnis į failų vidų",
+  "steps": [
+   "F3 parodo, kas yra faile, neatidarant kitos programos. F4 atidaro jį jūsų redaktoriuje.",
+   "Peržiūros sritis šalia skydelių rodo failą, ant kurio yra žymeklis. Ją įjungsite ir išjungsite įrankių juostos mygtuku.",
+   "Komanda „Informacija“ rodo dydį, datas ir teises, ir leidžia jas pakeisti."
+  ]
+ },
+ {
+  "id": "tabs",
+  "title": "Kortelės ir darbo sritys",
+  "steps": [
+   "Kiekvienoje pusėje gali būti kelios kortelės. Užrakinta kortelė išlaiko savo aplanką, ir netyčia jos neuždarysite.",
+   "Darbo sritis vienu pavadinimu įsimena abu skydelius su visomis kortelėmis. Sukurkite po vieną kiekvienam projektui ir junkitės tarp jų."
+  ]
+ },
+ {
+  "id": "archive",
+  "title": "Archyvai",
+  "steps": [
+   "Ant archyvo, pavyzdžiui, zip failo, paspauskite įvedimo klavišą, ir jis atsidarys kaip aplankas. Su F5 kopijuokite failus iš jo arba į jį.",
+   "Kad sukurtumėte naują archyvą, pasirinkite failus ir komandą „Sukurti archyvą“. Nurodykite formatą, glaudinimą ir, jei norite, slaptažodį.",
+   "Komanda „Išskleisti archyvą“ išskleidžia viską iš karto, o jei norite, kiekvieną archyvą į atskirą aplanką."
+  ]
+ },
+ {
+  "id": "search",
+  "title": "Failų paieška",
+  "steps": [
+   "Komanda „Ieškoti failų“ ieško pagal pavadinimą, tekstą viduje, dydį ir datą.",
+   "Ji randa pavadinimus ir archyvų viduje. Iš rezultatų galite failą peržiūrėti arba parodyti jo aplanke."
+  ]
+ },
+ {
+  "id": "sync",
+  "title": "Palyginti ir sinchronizuoti",
+  "steps": [
+   "Kiekvienoje pusėje atidarykite po aplanką ir pasirinkite „Palyginti ir sinchronizuoti“. „Bifold“ parodo kiekvieną skirtumą ir tai, ką darytų.",
+   "Kiekvieną rodyklę galite pakeisti. Niekas nevyksta, kol nepaspaudžiate „Sinchronizuoti“, o įprasta nuostata niekada nieko nešalina."
+  ]
+ },
+ {
+  "id": "rename",
+  "title": "Daugelio failų pervadinimas",
+  "steps": [
+   "Pasirinkite failus ir komandą „Pervadinti kelis elementus“. Įrašykite šabloną, pavyzdžiui, „Trip“ ir skaitiklį, arba pakeiskite dalį pavadinimų.",
+   "Nauji pavadinimai parodomi šalia senų dar prieš ką nors pervadinant."
+  ]
+ },
+ {
+  "id": "tools",
+  "title": "Kiti įrankiai",
+  "steps": [
+   "Komanda „Rodyti, kas užima vietą“ susumuoja aplanką ir didžiausius elementus rodo pirmus.",
+   "„Ieškoti dublikatų“ parodo vienodo turinio failus, kad galėtumėte pašalinti nereikalingus.",
+   "Kontrolinės sumos įrodo, kad failas atkeliavo nepakitęs.",
+   "O „Skaidyti failą“ didelį failą padalija į dalis, kurias „Bifold“ gali vėl sujungti."
+  ]
+ },
+ {
+  "id": "servers",
+  "title": "Prisijungimas prie serverio",
+  "steps": [
+   "Serveris gali būti vienas iš jūsų skydelių. Meniu „Eiti“ pasirinkite „Jungtis prie serverio“.",
+   "Pirmą kartą „Bifold“ pasiūlo atsisiųsti nemokamą programą „rclone“, kuri užmezga ryšį, ir prieš naudodama ją patikrina.",
+   "Savo serveriui pasirinkite SFTP. Įveskite pavadinimą, serverio adresą ir naudotojo vardą, tada slaptažodį arba rakto failą.",
+   "„Bifold“ vieną kartą parodo serverio raktą. Palyginkite jį su tuo, kurį nurodė serverio savininkas, ir pasirinkite „Pasitikėti ir jungtis“.",
+   "„Nextcloud“ ir panašioms paslaugoms pasirinkite „WebDAV“ ir įveskite adresą.",
+   "S3 saugyklai įveskite prieigos raktą ir jo paslaptį. Yra ir FTP, bet jis senas, todėl, jei galite rinktis, geriau naudokite SFTP.",
+   "Prisijungę su F5 kopijuokite į abi puses, kaip visada. Tik atminkite: iš serverio šalinama galutinai."
+  ]
+ },
+ {
+  "id": "google",
+  "title": "„Google Drive“ žingsnis po žingsnio",
+  "steps": [
+   "„Google Drive“ reikia šiek tiek paruošti, vieną kartą. „Google“ riboja programas, kuriomis dalijasi daug žmonių, todėl susikuriate nemokamą tik savo prieigą, vadinamą kliento ID. Tai trunka apie dešimt minučių.",
+   "Pasirinkite „Jungtis prie serverio“, tada „Google Drive“, ir suteikite pavadinimą. Po to paspauskite „Gauti kliento ID“.",
+   "„Bifold“ parodo šešis žingsnius. Prie kiekvieno yra mygtukas, atidarantis reikiamą „Google“ puslapį. Ten prisijunkite prie savo paskyros.",
+   "Pirmas žingsnis: sukurkite projektą. Tiks bet koks pavadinimas. Kituose puslapiuose patikrinkite, ar šis pavadinimas rodomas viršuje.",
+   "Antras žingsnis: paspauskite „Įgalinti“, kad įjungtumėte „Google Drive“ sąsają programoms.",
+   "Trečias žingsnis: pasirinkite „Pradėti“, įveskite pavadinimą ir savo el. pašto adresą, tada pasirinkite „Išorinis“.",
+   "Ketvirtas žingsnis: iš šio lango nukopijuokite du adresus, pagrindinio puslapio ir privatumo politikos, ir pridėkite github.com kaip įgaliotąjį domeną. Tada įrašykite.",
+   "Penktas žingsnis: pasirinkite „Paskelbti programą“ ir patvirtinkite. Kitaip prieiga baigsis po savaitės. Jei mygtukas pilkas, ketvirtame žingsnyje kažko trūksta.",
+   "Šeštas žingsnis: sukurkite kompiuterio programos tipo klientą ir atsisiųskite jo failą.",
+   "Grįžę į „Bifold“, paspauskite „Įkelti Google failą“. Kliento ID ir paslaptis bus įrašyti už jus.",
+   "Paspauskite „Jungtis“. Atsidarys naršyklė, ir joje prisijungsite prie „Google“. „Bifold“ niekada nemato jūsų slaptažodžio.",
+   "„Google“ įspėja, kad programos nepatikrino. Taip ir turi būti, nes programa yra jūsų pačių: pasirinkite „Išplėstiniai“ ir tęskite.",
+   "Jei iš pradžių prisijungti nepavyksta, palaukite kelias minutes ir bandykite dar kartą, nes nauji „Google“ nustatymai įsigalioja ne iš karto. Tada pašalinkite atsisiųstą failą, nes jame yra paslaptis.",
+   "Nuo šiol jūsų „Drive“ atsidaro kaip aplankas, kaip ir bet kuris serveris. Galite net kopijuoti iš vieno debesies į kitą."
+  ]
+ },
+ {
+  "id": "clouds",
+  "title": "„OneDrive“ ir „Dropbox“",
+  "steps": [
+   "„OneDrive“ ir „Dropbox“ taip pat yra sąraše. Jiems reikia tik pavadinimo, o tada prisijungiate naršyklėje.",
+   "Sakome atvirai: „Google Drive“ išbandėme, o šių dviejų dar ne. Jei išbandysite, parašykite mums „GitHub“ svetainėje, kaip sekėsi."
+  ]
+ },
+ {
+  "id": "safe",
+  "title": "Klaidinantys pavadinimai",
+  "steps": [
+   "Kai kurie failai apsimeta kuo nors kitu. „Bifold“ juos pažymi raudonai, pavyzdžiui, invoice.pdf.exe: tai programa, o ne sąskaita.",
+   "Ir paklausia prieš tokį failą atidarydama.",
+   "Komanda „Tikrinti pavadinimus ir tipus“ peržiūri ištisus aplankus ir palygina kiekvieną pavadinimą su tuo, kas iš tikrųjų yra faile."
+  ]
+ },
+ {
+  "id": "commands",
+  "title": "Visos komandos ir jūsų pačių komandos",
+  "steps": [
+   "Komandų paletė randa bet kurią komandą. Įrašykite kelias raides ir paspauskite įvedimo klavišą.",
+   "Su priedais kuriate savo komandas: bet kurią programą paleisite su pasirinktais failais iš meniu, klavišu arba mygtuku.",
+   "Kad išdėstytumėte mygtukus, dešiniuoju pelės klavišu spustelėkite juostą, išjunkite „Užrakinti mygtukus“ ir nutempkite juos ten, kur norite."
+  ]
+ },
+ {
+  "id": "settings",
+  "title": "Nustatymai, puslapis po puslapio",
+  "steps": [
+   "F9 atidaro nustatymus. Puslapyje „Bendra“ pasirinkite, kur prasideda skydeliai, kalbą ir ar „Bifold“ ieško naujų versijų.",
+   "Puslapyje „Išvaizda“ pasirinkite temą, eilučių ir teksto dydį ir tai, kurios juostos matomos.",
+   "Puslapyje „Failai“ nuspręskite, kas vyksta, kai toks failas jau yra, ar tikrinama kiekviena kopija, ir ar pakeisti failai saugomi anuliavimui.",
+   "Puslapyje „Programos“ pasirinkite savo redaktorių ir kitas programas tam tikriems failų tipams.",
+   "Puslapyje „Spartieji klavišai“ dukart spustelėkite komandą, kad pakeistumėte jos klavišus.",
+   "O jūsų pačių komandos yra puslapyje „Priedai“."
+  ]
+ },
+ {
+  "id": "updates",
+  "title": "Naujinimai",
+  "steps": [
+   "„Bifold“ vieną kartą paklausia, ar gali kasdien ieškoti naujos versijos. Ji nieko apie jus nesiunčia.",
+   "Kai versija pasirodo, paspauskite „Atnaujinti“. „Bifold“ ją atsisiunčia, patikrina, ar ji tikrai iš autoriaus, ir vėl atsidaro su jūsų kortelėmis."
+  ]
+ }
+]

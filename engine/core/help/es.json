@@ -1,0 +1,197 @@
+[
+ {
+  "id": "window",
+  "title": "La ventana",
+  "steps": [
+   "Siempre hay dos carpetas, una al lado de la otra. El panel resaltado es el activo, y los comandos parten de él.",
+   "La barra sobre la lista muestra dónde estás. Haz clic en cualquier parte para ir allí, o en el símbolo del disco para ver tus unidades y favoritos.",
+   "La barra de herramientas contiene los comandos más usados. Deja el puntero sobre un botón para leer qué hace.",
+   "La franja del centro selecciona archivos, y copia, mueve y compara entre los dos lados.",
+   "Los botones de abajo muestran las teclas de función, de F3 a F8. En un portátil Mac, mantén pulsada la tecla fn, o usa Comando y el número."
+  ]
+ },
+ {
+  "id": "move",
+  "title": "Moverse",
+  "steps": [
+   "Las flechas suben y bajan. Intro abre una carpeta, y Retroceso vuelve a la carpeta superior.",
+   "El tabulador salta al otro panel. Para encontrar un archivo rápidamente, escribe las primeras letras de su nombre.",
+   "Para ir directamente a una carpeta, pulsa Comando L, o Control L, y escribe su ruta."
+  ]
+ },
+ {
+  "id": "select",
+  "title": "Seleccionar archivos",
+  "steps": [
+   "La barra espaciadora selecciona un archivo; si la pulsas otra vez, deja de estar seleccionado. La línea bajo la lista cuenta lo que has seleccionado.",
+   "Seleccionar grupo elige archivos por un patrón, por ejemplo todas las fotos, y también por tamaño o por fecha.",
+   "Y el filtro muestra solo los nombres que contienen lo que escribes."
+  ]
+ },
+ {
+  "id": "copy",
+  "title": "Copiar, mover y carpetas nuevas",
+  "steps": [
+   "F5 copia la selección al otro panel, y F6 la mueve. Puedes cambiar el destino, y pedir a Bifold que verifique la copia leyéndola de nuevo.",
+   "F7 crea una carpeta nueva. Con una barra, creas varias carpetas, una dentro de otra.",
+   "Si un archivo ya existe, Bifold muestra los dos, con tamaño y fecha. Conserva ambos, omite, reemplaza, o reemplaza solo si el tuyo es más reciente.",
+   "Marca la casilla para usar la misma respuesta con todos los demás."
+  ]
+ },
+ {
+  "id": "delete",
+  "title": "Eliminar",
+  "steps": [
+   "F8 mueve los archivos a la Papelera, también en Windows. Eliminar definitivamente es otro comando, y siempre pregunta."
+  ]
+ },
+ {
+  "id": "undo",
+  "title": "Deshacer e historial",
+  "steps": [
+   "Comando Z, o Control Z, deshace la última operación, incluso después de cerrar Bifold.",
+   "Primero lees lo que va a pasar. Los archivos reemplazados vuelven, y lo que cambiaste mientras tanto se queda como está.",
+   "El Historial de operaciones muestra todo lo que hiciste. Allí puedes deshacer un paso anterior, o continuar una copia interrumpida.",
+   "Hay cosas que no se pueden deshacer: eliminar definitivamente, y los cambios en un servidor o dentro de un archivo comprimido."
+  ]
+ },
+ {
+  "id": "view",
+  "title": "Ver el contenido",
+  "steps": [
+   "F3 muestra lo que hay en un archivo, sin abrir otro programa. F4 lo abre en tu editor.",
+   "El panel de vista previa muestra el archivo bajo el cursor, al lado de los paneles. Actívalo y desactívalo con un botón de la barra de herramientas.",
+   "Obtener información muestra el tamaño, las fechas y los permisos, y te permite cambiarlos."
+  ]
+ },
+ {
+  "id": "tabs",
+  "title": "Pestañas y espacios de trabajo",
+  "steps": [
+   "Cada lado puede tener varias pestañas. Una pestaña bloqueada mantiene su carpeta, y no se cierra por accidente.",
+   "Un espacio de trabajo recuerda los dos paneles, con todas sus pestañas, bajo un nombre. Crea uno para cada proyecto, y cambia entre ellos."
+  ]
+ },
+ {
+  "id": "archive",
+  "title": "Archivos comprimidos",
+  "steps": [
+   "Pulsa Intro sobre un archivo comprimido, por ejemplo un zip, y se abre como una carpeta. Copia archivos desde él, o hacia él, con F5.",
+   "Para crear uno nuevo, selecciona archivos y elige Crear archivo comprimido. Indica el formato, la compresión y, si quieres, una contraseña.",
+   "Extraer archivo comprimido lo descomprime todo de una vez y, si lo deseas, cada uno en su propia carpeta."
+  ]
+ },
+ {
+  "id": "search",
+  "title": "Buscar archivos",
+  "steps": [
+   "Buscar archivos busca por nombre, por el texto que contienen, por tamaño y por fecha.",
+   "También busca nombres dentro de los archivos comprimidos. Desde los resultados puedes ver un archivo o mostrarlo en su carpeta."
+  ]
+ },
+ {
+  "id": "sync",
+  "title": "Comparar y sincronizar",
+  "steps": [
+   "Abre una carpeta en cada lado, y elige Comparar y sincronizar. Bifold muestra cada diferencia, y lo que haría.",
+   "Puedes cambiar cada flecha. No pasa nada hasta que pulsas Sincronizar, y la opción habitual nunca elimina nada."
+  ]
+ },
+ {
+  "id": "rename",
+  "title": "Renombrar muchos archivos",
+  "steps": [
+   "Selecciona los archivos, y elige Renombrar varios elementos. Escribe un patrón, por ejemplo Trip y un contador, o reemplaza una parte de los nombres.",
+   "Los nombres nuevos aparecen junto a los antiguos, antes de cambiar nada."
+  ]
+ },
+ {
+  "id": "tools",
+  "title": "Más herramientas",
+  "steps": [
+   "Mostrar qué ocupa espacio suma el contenido de una carpeta, y pone primero lo más grande.",
+   "Buscar duplicados muestra archivos con el mismo contenido, para que puedas quitar los que sobran.",
+   "Las sumas de verificación demuestran que un archivo llegó sin cambios.",
+   "Y Dividir archivo corta un archivo grande en partes, que Bifold puede volver a unir."
+  ]
+ },
+ {
+  "id": "servers",
+  "title": "Conectar a un servidor",
+  "steps": [
+   "Un servidor puede ser uno de tus paneles. Elige Conectar al servidor en el menú Ir.",
+   "La primera vez, Bifold ofrece descargar rclone, el programa gratuito que hace la conexión, y lo comprueba antes de usarlo.",
+   "Para un servidor propio, elige SFTP. Escribe un nombre, la dirección del servidor y tu nombre de usuario, y después tu contraseña o un archivo de clave.",
+   "Bifold muestra la clave del servidor una vez. Compárala con la que te dio el dueño del servidor, y elige Confiar y conectar.",
+   "Para Nextcloud y servicios parecidos, elige WebDAV y escribe la dirección.",
+   "Para almacenamiento S3, escribe la clave de acceso y su secreto. También hay FTP, pero es antiguo: si puedes elegir, prefiere SFTP.",
+   "Una vez conectado, copia en los dos sentidos con F5, como siempre. Pero recuerda: eliminar en un servidor es definitivo."
+  ]
+ },
+ {
+  "id": "google",
+  "title": "Google Drive, paso a paso",
+  "steps": [
+   "Google Drive necesita un poco de preparación, una sola vez. Google limita los programas que comparten muchas personas; por eso creas un acceso gratuito solo tuyo, llamado ID de cliente. Se tarda unos diez minutos.",
+   "Elige Conectar al servidor, luego Google Drive, y ponle un nombre. Después pulsa Obtener un ID de cliente.",
+   "Bifold muestra seis pasos. Cada uno tiene un botón que abre la página correcta de Google. Inicia sesión allí con tu propia cuenta.",
+   "Paso uno: crea un proyecto. Cualquier nombre sirve. En las páginas siguientes, comprueba que ese nombre aparece arriba.",
+   "Paso dos: pulsa Habilitar, para activar la API de Google Drive.",
+   "Paso tres: elige Comenzar, escribe un nombre y tu propio correo electrónico, y elige Externo.",
+   "Paso cuatro: copia de esta ventana las dos direcciones, la página principal y la política de privacidad, y añade github.com como dominio autorizado. Después guarda.",
+   "Paso cinco: elige Publicar aplicación, y confirma. Si no, el acceso termina en una semana. Si el botón está gris, falta algo en el paso cuatro.",
+   "Paso seis: crea un cliente del tipo App de escritorio, y descarga su archivo.",
+   "De vuelta en Bifold, pulsa Cargar el archivo de Google. El ID de cliente y el secreto se rellenan solos.",
+   "Pulsa Conectar. Se abre tu navegador, e inicias sesión en Google. Bifold nunca ve tu contraseña.",
+   "Google avisa de que no ha verificado la aplicación. Es normal, porque la aplicación es tuya: elige Configuración avanzada, y continúa.",
+   "Si al principio falla, espera unos minutos e inténtalo de nuevo, porque los cambios en Google tardan un poco. Después elimina el archivo descargado, porque contiene un secreto.",
+   "Desde ahora, tu Drive se abre como una carpeta, igual que cualquier servidor. Incluso puedes copiar de una nube a otra."
+  ]
+ },
+ {
+  "id": "clouds",
+  "title": "OneDrive y Dropbox",
+  "steps": [
+   "OneDrive y Dropbox también están en la lista. Solo necesitan un nombre, y después inicias sesión en tu navegador.",
+   "Para ser sinceros: hemos probado Google Drive, pero estos dos todavía no. Si los pruebas, cuéntanos en GitHub cómo te fue."
+  ]
+ },
+ {
+  "id": "safe",
+  "title": "Nombres engañosos",
+  "steps": [
+   "Algunos archivos fingen ser otra cosa. Bifold los marca en rojo, por ejemplo invoice.pdf.exe, que es un programa y no una factura.",
+   "Y pregunta antes de abrir uno.",
+   "Comprobar nombres y tipos recorre carpetas enteras, y compara cada nombre con lo que el archivo contiene de verdad."
+  ]
+ },
+ {
+  "id": "commands",
+  "title": "Todos los comandos, y los tuyos",
+  "steps": [
+   "La paleta de comandos encuentra cualquier comando. Escribe unas letras, y pulsa Intro.",
+   "Con los complementos creas tus propios comandos: cualquier programa, abierto con los archivos seleccionados, desde un menú, una tecla o un botón.",
+   "Para ordenar los botones, haz clic derecho en la barra, desactiva Bloquear botones, y arrástralos adonde quieras."
+  ]
+ },
+ {
+  "id": "settings",
+  "title": "Ajustes, página por página",
+  "steps": [
+   "F9 abre los ajustes. En General, elige dónde empiezan los paneles, el idioma, y si Bifold busca versiones nuevas.",
+   "En Apariencia, elige el tema, el tamaño de las filas y del texto, y qué barras se ven.",
+   "En Archivos, decide qué pasa cuando un archivo ya existe, si se verifica cada copia, y si se guardan los archivos reemplazados para poder deshacer.",
+   "En Programas, elige tu editor, y otros programas para ciertos tipos de archivos.",
+   "En Atajos, haz doble clic en un comando para cambiar sus teclas.",
+   "Y tus propios comandos están en Complementos."
+  ]
+ },
+ {
+  "id": "updates",
+  "title": "Actualizaciones",
+  "steps": [
+   "Bifold pregunta una vez si puede buscar una versión nueva cada día. No envía nada sobre ti.",
+   "Cuando haya una, pulsa Actualizar. Bifold la descarga, comprueba que viene de verdad del autor, y se abre de nuevo con tus pestañas."
+  ]
+ }
+]

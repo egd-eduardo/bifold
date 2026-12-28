@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 534" width="980" height="534" role="img" aria-label="How a new version is checked and installed" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif"><title>How a new version is checked and installed</title><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2f5fd0"/></marker><marker id="b" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M10 0L0 5L10 10z" fill="#2f5fd0"/></marker></defs><rect width="100%" height="100%" fill="#fff"/>
+<rect x="30" y="15" width="470" height="58" rx="8" fill="#e6eeff" stroke="#5b83dd" stroke-width="1.5"/>
+<text x="265.0" y="40.0" font-size="15" font-weight="600" fill="#1b2333" text-anchor="middle">1. Fetch update.txt from GitHub</text>
+<text x="265.0" y="58.0" font-size="12.5" font-weight="400" fill="#5a667d" text-anchor="middle">HTTPS only, at most 64 KB</text>
+<rect x="30" y="99" width="470" height="58" rx="8" fill="#e6eeff" stroke="#5b83dd" stroke-width="1.5"/>
+<text x="265.0" y="124.0" font-size="15" font-weight="600" fill="#1b2333" text-anchor="middle">2. Check the Ed25519 signature</text>
+<text x="265.0" y="142.0" font-size="12.5" font-weight="400" fill="#5a667d" text-anchor="middle">with the public key inside Bifold</text>
+<polyline points="265,73 265,97" fill="none" stroke="#2f5fd0" stroke-width="1.8" marker-end="url(#a)"/>
+<rect x="640" y="99" width="310" height="58" rx="8" fill="#fff1dd" stroke="#e0a04a" stroke-width="1.5"/>
+<text x="795.0" y="124.0" font-size="15" font-weight="600" fill="#1b2333" text-anchor="middle">Refused</text>
+<text x="795.0" y="142.0" font-size="12.5" font-weight="400" fill="#5a667d" text-anchor="middle">nothing is used</text>
+<polyline points="500,128 638,128" fill="none" stroke="#2f5fd0" stroke-width="1.8" marker-end="url(#a)"/>
+<text x="569" y="120" font-size="12.5" font-weight="400" fill="#1b2333" text-anchor="middle">wrong</text>
+<rect x="30" y="183" width="470" height="58" rx="8" fill="#e6eeff" stroke="#5b83dd" stroke-width="1.5"/>
+<text x="265.0" y="208.0" font-size="15" font-weight="600" fill="#1b2333" text-anchor="middle">3. Compare version numbers</text>
+<text x="265.0" y="226.0" font-size="12.5" font-weight="400" fill="#5a667d" text-anchor="middle"></text>
+<polyline points="265,157 265,181" fill="none" stroke="#2f5fd0" stroke-width="1.8" marker-end="url(#a)"/>
+<rect x="640" y="183" width="310" height="58" rx="8" fill="#e7f6ec" stroke="#5fae7c" stroke-width="1.5"/>
+<text x="795.0" y="208.0" font-size="15" font-weight="600" fill="#1b2333" text-anchor="middle">Nothing happens</text>
+<text x="795.0" y="226.0" font-size="12.5" font-weight="400" fill="#5a667d" text-anchor="middle">never an older version</text>
+<polyline points="500,212 638,212" fill="none" stroke="#2f5fd0" stroke-width="1.8" marker-end="url(#a)"/>
+<text x="569" y="204" font-size="12.5" font-weight="400" fill="#1b2333" text-anchor="middle">not newer</text>
+<rect x="30" y="267" width="470" height="58" rx="8" fill="#e6eeff" stroke="#5b83dd" stroke-width="1.5"/>
+<text x="265.0" y="292.0" font-size="15" font-weight="600" fill="#1b2333" text-anchor="middle">4. The person clicks Update</text>
+<text x="265.0" y="310.0" font-size="12.5" font-weight="400" fill="#5a667d" text-anchor="middle">nothing is installed without it</text>
+<polyline points="265,241 265,265" fill="none" stroke="#2f5fd0" stroke-width="1.8" marker-end="url(#a)"/>
+<rect x="30" y="351" width="470" height="58" rx="8" fill="#e6eeff" stroke="#5b83dd" stroke-width="1.5"/>
+<text x="265.0" y="376.0" font-size="15" font-weight="600" fill="#1b2333" text-anchor="middle">5. Download, check size and SHA-256</text>
+<text x="265.0" y="394.0" font-size="12.5" font-weight="400" fill="#5a667d" text-anchor="middle">against the signed list</text>
+<polyline points="265,325 265,349" fill="none" stroke="#2f5fd0" stroke-width="1.8" marker-end="url(#a)"/>
+<rect x="640" y="351" width="310" height="58" rx="8" fill="#fff1dd" stroke="#e0a04a" stroke-width="1.5"/>
+<text x="795.0" y="376.0" font-size="15" font-weight="600" fill="#1b2333" text-anchor="middle">Refused</text>
+<text x="795.0" y="394.0" font-size="12.5" font-weight="400" fill="#5a667d" text-anchor="middle">the file is deleted</text>
+<polyline points="500,380 638,380" fill="none" stroke="#2f5fd0" stroke-width="1.8" marker-end="url(#a)"/>
+<text x="569" y="372" font-size="12.5" font-weight="400" fill="#1b2333" text-anchor="middle">different</text>
+<rect x="30" y="435" width="470" height="58" rx="8" fill="#e6eeff" stroke="#5b83dd" stroke-width="1.5"/>
+<text x="265.0" y="460.0" font-size="15" font-weight="600" fill="#1b2333" text-anchor="middle">6. Put it in the old one&#x27;s place</text>
+<text x="265.0" y="478.0" font-size="12.5" font-weight="400" fill="#5a667d" text-anchor="middle">no administrator; settings stay</text>
+<polyline points="265,409 265,433" fill="none" stroke="#2f5fd0" stroke-width="1.8" marker-end="url(#a)"/>
+</svg>

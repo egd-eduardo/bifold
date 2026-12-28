@@ -1,8 +1,21 @@
 # Tutorial: Bifold in a few minutes
 
-[![Watch the tutorial](images/tutorial/video.jpg)](https://youtu.be/S0E-MdFAGB4)
+Watch it in your language, with captions and chapters, or follow the same steps below. Mac, Windows and Linux work the same way; where a key differs, both are given. The voices are computer-generated.
 
-**[Watch the video on YouTube](https://youtu.be/S0E-MdFAGB4)** (5 minutes, with captions), [download it](https://github.com/egd-eduardo/bifold/raw/main/docs/video/bifold-tutorial.mp4) (10 MB), or follow the same steps below. Mac, Windows and Linux work the same way; where a key differs, both are given. The narration is a synthetic voice.
+<!-- videos: written by scripts/videos.py -->
+| Language | 1 minute | Everything, with chapters |
+| --- | --- | --- |
+| English | [Quick view](https://youtu.be/5EpRDHfcRAw) | [Every part, step by step](https://youtu.be/BkQuejgIXGc) |
+| Deutsch | [Kurzer Überblick](https://youtu.be/WBsN6yfq8sA) | [Alles, Schritt für Schritt](https://youtu.be/nLOu9PzWGhQ) |
+| Español | [Vista rápida](https://youtu.be/VCRCCKaICvQ) | [Todo, paso a paso](https://youtu.be/6_WFVeAKvI8) |
+| Français | [Aperçu rapide](https://youtu.be/OJXpWxIZr1E) | [Tout, étape par étape](https://youtu.be/NnsCJ66m12I) |
+| हिन्दी | [संक्षिप्त परिचय](https://youtu.be/NzKJPRNfdYs) | [सब कुछ, कदम दर कदम](https://youtu.be/ofdP5iZK4wI) |
+| 日本語 | [かんたん紹介](https://youtu.be/nlZ8EfcNeqY) | [すべてを、順を追って](https://youtu.be/gLa2Rl-IgNk) |
+| Lietuvių | [Trumpa apžvalga](https://youtu.be/ow59klh2-Wk) | [Viskas žingsnis po žingsnio](https://youtu.be/63bGiJpppho) |
+| Português | [Visão rápida](https://youtu.be/F4WcKmmJ6Wg) | [Tudo, passo a passo](https://youtu.be/YF2QNc4LaMI) |
+| Українська | [Короткий огляд](https://youtu.be/6r-ib8FBw_k) | [Усе, крок за кроком](https://youtu.be/JIx1q_4zv9E) |
+| 简体中文 | [快速了解](https://youtu.be/l63LtyEed1Q) | [全部功能，分步讲解](https://youtu.be/U8_57_ec38I) |
+<!-- /videos -->
 
 [Install](#install) · [The window](#the-window) · [Move around](#move-around) · [Copy and move](#copy-and-move) · [Undo](#undo) · [View and edit](#view-and-edit) · [Tabs](#tabs) · [Workspaces](#workspaces) · [Archives](#archives) · [Find](#find-files) · [Synchronise](#compare-and-synchronise) · [Rename](#rename-many-files) · [Servers](#servers) · [Disk space](#what-fills-the-disk) · [Buttons](#arrange-the-buttons) · [Languages](#languages) · [All keys](#keys)
 
@@ -146,7 +159,7 @@ Bifold speaks Chinese (simplified), English, French, German, Hindi, Japanese, Li
 
 ## Keys
 
-**F1** shows all keys in the app.
+In 0.7.0, **F1** shows all keys. In the next version, **F1** opens the help: every task step by step, with a search field. All keys are then on **⌘/** on a Mac, and on **Shift+F1** on Windows and Linux.
 
 | | Mac | Windows and Linux |
 |---|---|---|

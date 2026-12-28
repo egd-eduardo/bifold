@@ -108,7 +108,7 @@ final class OperationManager {
                 img.widthAnchor.constraint(equalToConstant: 36).isActive = true
                 img.heightAnchor.constraint(equalToConstant: 36).isActive = true
                 return stack([img, stack([
-                    label(t + (newer ? " · " + "newer" : ""), size: 12, weight: .semibold),
+                    label(t + (newer ? " · " + tr("newer") : ""), size: 12, weight: .semibold),
                     label("\(bytes(size)) · \(date(time))", size: 12, color: .secondaryLabelColor),
                     label((path as NSString).deletingLastPathComponent, size: 11, color: .tertiaryLabelColor),
                 ], .vertical, spacing: 2)], spacing: 12)

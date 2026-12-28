@@ -1,0 +1,197 @@
+[
+ {
+  "id": "window",
+  "title": "Das Fenster",
+  "steps": [
+   "Es gibt immer zwei Ordner nebeneinander. Der hervorgehobene Bereich ist der aktive, und von ihm gehen die Befehle aus.",
+   "Die Leiste über der Liste zeigt, wo Sie sind. Klicken Sie auf einen Teil, um dorthin zu gehen, oder auf das Laufwerkssymbol für Ihre Laufwerke und Favoriten.",
+   "Die Symbolleiste enthält die häufigsten Befehle. Lassen Sie den Zeiger auf einer Taste ruhen, um zu lesen, was sie tut.",
+   "Der Streifen in der Mitte wählt Dateien aus, und kopiert, bewegt und vergleicht zwischen beiden Seiten.",
+   "Die Tasten unten zeigen die Funktionstasten von F3 bis F8. Auf einem MacBook halten Sie die Taste fn gedrückt, oder Sie nehmen Command und die Zahl."
+  ]
+ },
+ {
+  "id": "move",
+  "title": "Sich bewegen",
+  "steps": [
+   "Die Pfeiltasten gehen nach oben und unten. Die Eingabetaste öffnet einen Ordner, und die Rücktaste geht eine Ebene höher.",
+   "Die Tabulatortaste wechselt in den anderen Bereich. Um eine Datei schnell zu finden, tippen Sie die ersten Buchstaben ihres Namens.",
+   "Um direkt zu einem Ordner zu gehen, drücken Sie Command L, oder Steuerung L, und tippen seinen Pfad ein."
+  ]
+ },
+ {
+  "id": "select",
+  "title": "Dateien auswählen",
+  "steps": [
+   "Die Leertaste wählt eine Datei aus; ein zweites Mal hebt die Auswahl auf. Die Zeile unter der Liste zählt, was Sie ausgewählt haben.",
+   "Gruppe auswählen findet Dateien nach einem Muster, zum Beispiel alle Fotos, und auch nach Größe oder Datum.",
+   "Und der Filter zeigt nur die Namen, die Ihre Eingabe enthalten."
+  ]
+ },
+ {
+  "id": "copy",
+  "title": "Kopieren, bewegen, neue Ordner",
+  "steps": [
+   "F5 kopiert die Auswahl in den anderen Bereich, und F6 bewegt sie. Sie können das Ziel ändern, und Bifold die Kopie prüfen lassen, indem es sie noch einmal liest.",
+   "F7 erstellt einen neuen Ordner. Mit einem Schrägstrich erstellen Sie mehrere Ordner ineinander.",
+   "Ist eine Datei schon vorhanden, zeigt Bifold beide, mit Größe und Datum. Behalten Sie beide, überspringen Sie, ersetzen Sie, oder ersetzen Sie nur, falls Ihre neuer ist.",
+   "Setzen Sie das Häkchen, um dieselbe Antwort für alle weiteren zu verwenden."
+  ]
+ },
+ {
+  "id": "delete",
+  "title": "Löschen",
+  "steps": [
+   "F8 legt Dateien in den Papierkorb, auch unter Windows. Endgültiges Löschen ist ein eigener Befehl, und er fragt immer nach."
+  ]
+ },
+ {
+  "id": "undo",
+  "title": "Widerrufen und Verlauf",
+  "steps": [
+   "Command Z, oder Steuerung Z, nimmt den letzten Vorgang zurück, auch nachdem Sie Bifold geschlossen haben.",
+   "Zuerst lesen Sie, was geschehen wird. Ersetzte Dateien kommen zurück, und was Sie inzwischen geändert haben, bleibt, wie es ist.",
+   "Der Verlauf der Vorgänge zeigt alles, was Sie getan haben. Dort können Sie einen früheren Schritt widerrufen, oder eine unterbrochene Kopie fortsetzen.",
+   "Manches lässt sich nicht widerrufen: endgültiges Löschen, und Änderungen auf einem Server oder in einem Archiv."
+  ]
+ },
+ {
+  "id": "view",
+  "title": "In Dateien hineinsehen",
+  "steps": [
+   "F3 zeigt, was in einer Datei steht, ohne ein anderes Programm zu öffnen. F4 öffnet sie in Ihrem Editor.",
+   "Der Vorschaubereich zeigt die Datei unter dem Cursor, neben den beiden Bereichen. Eine Taste in der Symbolleiste schaltet ihn ein und aus.",
+   "Informationen zeigt Größe, Daten und Rechte, und Sie können sie dort ändern."
+  ]
+ },
+ {
+  "id": "tabs",
+  "title": "Tabs und Arbeitsbereiche",
+  "steps": [
+   "Jede Seite kann mehrere Tabs haben. Ein gesperrter Tab behält seinen Ordner, und lässt sich nicht versehentlich schließen.",
+   "Ein Arbeitsbereich merkt sich beide Bereiche mit allen Tabs unter einem Namen. Legen Sie einen für jedes Projekt an, und wechseln Sie zwischen ihnen."
+  ]
+ },
+ {
+  "id": "archive",
+  "title": "Archive",
+  "steps": [
+   "Drücken Sie die Eingabetaste auf einem Archiv, etwa einer Zip-Datei, und es öffnet sich wie ein Ordner. Mit F5 kopieren Sie Dateien heraus oder hinein.",
+   "Für ein neues Archiv wählen Sie Dateien aus und dann Archiv erstellen. Bestimmen Sie das Format, die Kompression und, wenn Sie möchten, ein Passwort.",
+   "Archiv entpacken packt alles auf einmal aus, auf Wunsch jedes Archiv in einen eigenen Ordner."
+  ]
+ },
+ {
+  "id": "search",
+  "title": "Dateien suchen",
+  "steps": [
+   "Dateien suchen sucht nach dem Namen, nach Text in der Datei, nach Größe und nach Datum.",
+   "Die Suche findet auch Namen in Archiven. Aus den Ergebnissen können Sie eine Datei ansehen, oder sie in ihrem Ordner zeigen."
+  ]
+ },
+ {
+  "id": "sync",
+  "title": "Vergleichen und synchronisieren",
+  "steps": [
+   "Öffnen Sie auf jeder Seite einen Ordner, und wählen Sie Vergleichen und synchronisieren. Bifold zeigt jeden Unterschied, und was es tun würde.",
+   "Sie können jeden Pfeil ändern. Nichts geschieht, bis Sie Synchronisieren drücken, und die übliche Einstellung löscht niemals etwas."
+  ]
+ },
+ {
+  "id": "rename",
+  "title": "Viele Dateien umbenennen",
+  "steps": [
+   "Wählen Sie die Dateien aus, und dann Mehrere Objekte umbenennen. Tippen Sie ein Muster ein, zum Beispiel Trip und einen Zähler, oder ersetzen Sie einen Teil der Namen.",
+   "Die neuen Namen erscheinen neben den alten, bevor etwas umbenannt wird."
+  ]
+ },
+ {
+  "id": "tools",
+  "title": "Weitere Werkzeuge",
+  "steps": [
+   "Zeigen, was Platz belegt, zählt einen Ordner zusammen, und stellt die größten Objekte an den Anfang.",
+   "Duplikate suchen zeigt Dateien mit gleichem Inhalt, damit Sie die überflüssigen entfernen können.",
+   "Prüfsummen beweisen, dass eine Datei unverändert angekommen ist.",
+   "Und Datei teilen zerlegt eine große Datei in Stücke, die Bifold wieder zusammenfügen kann."
+  ]
+ },
+ {
+  "id": "servers",
+  "title": "Mit einem Server verbinden",
+  "steps": [
+   "Ein Server kann einer Ihrer Bereiche sein. Wählen Sie Mit Server verbinden im Menü Gehe zu.",
+   "Beim ersten Mal bietet Bifold an, rclone zu laden, das kostenlose Programm, das die Verbindung herstellt. Es prüft den Download, bevor es ihn verwendet.",
+   "Für einen eigenen Server wählen Sie SFTP. Geben Sie einen Namen, die Adresse des Servers und Ihren Benutzernamen ein, dann Ihr Passwort oder eine Schlüsseldatei.",
+   "Bifold zeigt den Schlüssel des Servers einmal. Vergleichen Sie ihn mit dem, den Ihnen der Betreiber des Servers genannt hat, und wählen Sie Vertrauen und verbinden.",
+   "Für Nextcloud und ähnliche Dienste wählen Sie WebDAV und geben die Adresse ein.",
+   "Für S3-Speicher geben Sie den Zugriffsschlüssel und sein Geheimnis ein. Es gibt auch FTP, aber es ist alt: Wenn Sie die Wahl haben, nehmen Sie lieber SFTP.",
+   "Nach dem Verbinden kopieren Sie mit F5 in beide Richtungen, wie immer. Aber denken Sie daran: Löschen auf einem Server ist endgültig."
+  ]
+ },
+ {
+  "id": "google",
+  "title": "Google Drive, Schritt für Schritt",
+  "steps": [
+   "Google Drive braucht einmalig ein wenig Vorbereitung. Google begrenzt Programme, die sich viele Menschen teilen. Deshalb legen Sie einen kostenlosen eigenen Zugang an, eine Client-ID. Das dauert etwa zehn Minuten.",
+   "Wählen Sie Mit Server verbinden, dann Google Drive, und vergeben Sie einen Namen. Drücken Sie danach Client-ID erhalten.",
+   "Bifold zeigt sechs Schritte. Jeder hat eine Taste, die die richtige Seite bei Google öffnet. Melden Sie sich dort mit Ihrem eigenen Konto an.",
+   "Schritt eins: Erstellen Sie ein Projekt. Jeder Name ist recht. Achten Sie auf den nächsten Seiten darauf, dass dieser Name oben steht.",
+   "Schritt zwei: Drücken Sie Aktivieren, um die Google Drive API einzuschalten.",
+   "Schritt drei: Wählen Sie Jetzt starten, geben Sie einen Namen und Ihre eigene E-Mail-Adresse ein, und wählen Sie Extern.",
+   "Schritt vier: Kopieren Sie aus diesem Fenster die beiden Adressen, Startseite und Datenschutzerklärung, und fügen Sie github.com als autorisierte Domain hinzu. Dann speichern Sie.",
+   "Schritt fünf: Wählen Sie App veröffentlichen, und bestätigen Sie. Sonst endet der Zugang nach einer Woche. Ist die Taste grau, fehlt noch etwas in Schritt vier.",
+   "Schritt sechs: Erstellen Sie einen Client vom Typ Desktop-App, und laden Sie seine Datei herunter.",
+   "Zurück in Bifold drücken Sie Datei von Google laden. Client-ID und Geheimnis werden für Sie eingetragen.",
+   "Drücken Sie Verbinden. Ihr Browser öffnet sich, und Sie melden sich bei Google an. Bifold sieht Ihr Passwort nie.",
+   "Google warnt, dass es die App nicht überprüft hat. Das ist normal, denn es ist Ihre eigene App: Wählen Sie Erweitert, und fahren Sie fort.",
+   "Klappt die Anmeldung nicht sofort, warten Sie ein paar Minuten und versuchen es noch einmal, denn neue Einstellungen brauchen bei Google etwas Zeit. Löschen Sie danach die geladene Datei, denn sie enthält ein Geheimnis.",
+   "Von nun an öffnet sich Ihr Drive als Ordner, wie jeder andere Server. Sie können sogar von einer Cloud in eine andere kopieren."
+  ]
+ },
+ {
+  "id": "clouds",
+  "title": "OneDrive und Dropbox",
+  "steps": [
+   "Auch OneDrive und Dropbox stehen in der Liste. Sie brauchen nur einen Namen, und dann melden Sie sich im Browser an.",
+   "Ganz ehrlich: Google Drive haben wir getestet, diese beiden noch nicht. Wenn Sie sie ausprobieren, schreiben Sie uns auf GitHub, wie es ging."
+  ]
+ },
+ {
+  "id": "safe",
+  "title": "Irreführende Namen",
+  "steps": [
+   "Manche Dateien geben sich als etwas anderes aus. Bifold zeigt sie rot, zum Beispiel invoice.pdf.exe: Das ist ein Programm und keine Rechnung.",
+   "Und es fragt, bevor es eine solche Datei öffnet.",
+   "Namen und Typen prüfen geht ganze Ordner durch, und vergleicht jeden Namen mit dem, was die Datei wirklich enthält."
+  ]
+ },
+ {
+  "id": "commands",
+  "title": "Alle Befehle, und Ihre eigenen",
+  "steps": [
+   "Die Befehlspalette findet jeden Befehl. Tippen Sie ein paar Buchstaben, und drücken Sie die Eingabetaste.",
+   "Mit Erweiterungen erstellen Sie eigene Befehle: ein beliebiges Programm, gestartet mit den ausgewählten Dateien, aus einem Menü, mit einem Kürzel oder einer Taste.",
+   "Um die Tasten anzuordnen, klicken Sie mit der rechten Maustaste auf die Leiste, schalten Tasten sperren aus, und ziehen sie an die gewünschte Stelle."
+  ]
+ },
+ {
+  "id": "settings",
+  "title": "Einstellungen, Seite für Seite",
+  "steps": [
+   "F9 öffnet die Einstellungen. Unter Allgemein wählen Sie, wo die Bereiche beginnen, die Sprache, und ob Bifold nach neuen Versionen sucht.",
+   "Unter Darstellung wählen Sie das Erscheinungsbild, die Größe von Zeilen und Text, und welche Leisten sichtbar sind.",
+   "Unter Dateien bestimmen Sie, was geschieht, wenn eine Datei schon vorhanden ist, ob jede Kopie geprüft wird, und ob ersetzte Dateien zum Widerrufen aufbewahrt werden.",
+   "Unter Programme wählen Sie Ihren Editor, und andere Programme für bestimmte Dateitypen.",
+   "Unter Tastenkürzel doppelklicken Sie auf einen Befehl, um seine Tasten zu ändern.",
+   "Und Ihre eigenen Befehle finden Sie unter Erweiterungen."
+  ]
+ },
+ {
+  "id": "updates",
+  "title": "Aktualisierungen",
+  "steps": [
+   "Bifold fragt einmal, ob es täglich nach einer neuen Version sehen darf. Es sendet nichts über Sie.",
+   "Gibt es eine, drücken Sie Aktualisieren. Bifold lädt sie, prüft, ob sie wirklich vom Autor stammt, und öffnet sich wieder mit Ihren Tabs."
+  ]
+ }
+]

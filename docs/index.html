@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bifold: watch the tutorial in your language</title>
+<meta name="description" content="Bifold is a free file manager with two panels for Mac, Windows and Linux. Watch the tutorial in your language.">
+<link rel="icon" href="images/icon.png">
+<style>
+:root { --bg: #f3f4f9; --card: #fff; --ink: #1c2038; --soft: #5a6080; --line: #d6d9e6; --accent: #3c48cd; --on: #fff; color-scheme: light dark }
+@media (prefers-color-scheme: dark) { :root { --bg: #15172a; --card: #1f2238; --ink: #eceefa; --soft: #a9aeca; --line: #363a58; --accent: #8f9bff; --on: #15172a } }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.5 system-ui, sans-serif }
+main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px }
+header img { width: 56px; height: 56px }
+h1 { font-size: 28px; line-height: 1.2; margin: 0 }
+header p { margin: 2px 0 0; color: var(--soft) }
+header div { flex: 1 1 260px }
+select, button { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 9px 14px; min-height: 44px; max-width: 100% }
+button { cursor: pointer }
+button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--on) }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
+.which { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0 12px }
+.screen { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #000 }
+.screen iframe, .screen .play { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 0; padding: 0 }
+.play { background: linear-gradient(#4650d7, #1a1d64); color: #fff; font-size: 22px; font-weight: 600 }
+.play span { display: block; font-size: 56px; line-height: 1.2 }
+.note { color: var(--soft); font-size: 15px }
+ol { list-style: none; margin: 8px 0 0; padding: 0; columns: 280px; column-gap: 16px }
+li { break-inside: avoid }
+li button { width: 100%; text-align: start; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 9px 4px; display: flex; gap: 12px }
+li button b { font-weight: 500; color: var(--accent); font-variant-numeric: tabular-nums; min-width: 48px }
+a { color: var(--accent) }
+nav { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 28px }
+</style>
+<main>
+<header>
+  <img src="images/icon.png" alt="">
+  <div><h1>Bifold</h1><p id="sub"></p></div>
+  <select id="language" aria-label="Language"></select>
+</header>
+<div class="which"><button id="quick"></button><button id="full"></button></div>
+<div class="screen" id="screen"></div>
+<p class="note" id="note"></p>
+<ol id="chapters"></ol>
+<nav><a id="download" href="https://github.com/egd-eduardo/bifold/releases/latest"></a><a id="guide" href="https://github.com/egd-eduardo/bifold/blob/main/docs/tutorial.md"></a><a href="https://github.com/egd-eduardo/bifold">GitHub</a></nav>
+<noscript><p><a href="https://github.com/egd-eduardo/bifold/blob/main/docs/tutorial.md">Tutorial and videos</a></p></noscript>
+</main>
+<script>
+// Written by scripts/videos.py from engine/core/help. Edit there.
+const DATA = {"en": {"name": "English", "sub": "Free file manager for Mac, Windows and Linux", "quick": "Quick view", "full": "Every part, step by step", "download": "Download Bifold", "guide": "Written guide with all keys", "note": "The voice is computer-generated. Pressing play loads the video from YouTube.", "id": {"quick": "5EpRDHfcRAw", "full": "BkQuejgIXGc"}, "chapters": [[54, "The window"], [90, "Moving around"], [107, "Selecting files"], [124, "Copy, move and new folders"], [153, "Deleting"], [162, "Undo and history"], [190, "Looking inside files"], [209, "Tabs and workspaces"], [223, "Archives"], [245, "Finding files"], [258, "Compare and synchronise"], [273, "Renaming many files"], [286, "More tools"], [307, "Connecting to a server"], [358, "Google Drive, step by step"], [462, "OneDrive and Dropbox"], [475, "Misleading names"], [493, "All commands, and your own"], [512, "Settings, page by page"], [547, "Updates"]]}, "de": {"name": "Deutsch", "sub": "Kostenloser Dateimanager für Mac, Windows und Linux", "quick": "Kurzer Überblick", "full": "Alles, Schritt für Schritt", "download": "Bifold herunterladen", "guide": "Schriftliche Anleitung mit allen Tasten (auf Englisch)", "note": "Die Stimme ist computergeneriert. Beim Abspielen wird das Video von YouTube geladen.", "id": {"quick": "WBsN6yfq8sA", "full": "nLOu9PzWGhQ"}, "chapters": [[58, "Das Fenster"], [97, "Sich bewegen"], [118, "Dateien auswählen"], [137, "Kopieren, bewegen, neue Ordner"], [169, "Löschen"], [177, "Widerrufen und Verlauf"], [207, "In Dateien hineinsehen"], [228, "Tabs und Arbeitsbereiche"], [243, "Archive"], [267, "Dateien suchen"], [281, "Vergleichen und synchronisieren"], [298, "Viele Dateien umbenennen"], [311, "Weitere Werkzeuge"], [333, "Mit einem Server verbinden"], [390, "Google Drive, Schritt für Schritt"], [503, "OneDrive und Dropbox"], [518, "Irreführende Namen"], [537, "Alle Befehle, und Ihre eigenen"], [559, "Einstellungen, Seite für Seite"], [598, "Aktualisierungen"]]}, "es": {"name": "Español", "sub": "Gestor de archivos gratuito para Mac, Windows y Linux", "quick": "Vista rápida", "full": "Todo, paso a paso", "download": "Descargar Bifold", "guide": "Guía escrita con todas las teclas (en inglés)", "note": "La voz está generada por ordenador. Al reproducirlo, el vídeo se carga desde YouTube.", "id": {"quick": "VCRCCKaICvQ", "full": "6_WFVeAKvI8"}, "chapters": [[73, "La ventana"], [120, "Moverse"], [144, "Seleccionar archivos"], [170, "Copiar, mover y carpetas nuevas"], [205, "Eliminar"], [215, "Deshacer e historial"], [251, "Ver el contenido"], [277, "Pestañas y espacios de trabajo"], [297, "Archivos comprimidos"], [329, "Buscar archivos"], [345, "Comparar y sincronizar"], [363, "Renombrar muchos archivos"], [381, "Más herramientas"], [407, "Conectar a un servidor"], [472, "Google Drive, paso a paso"], [609, "OneDrive y Dropbox"], [627, "Nombres engañosos"], [646, "Todos los comandos, y los tuyos"], [673, "Ajustes, página por página"], [715, "Actualizaciones"]]}, "fr": {"name": "Français", "sub": "Gestionnaire de fichiers gratuit pour Mac, Windows et Linux", "quick": "Aperçu rapide", "full": "Tout, étape par étape", "download": "Télécharger Bifold", "guide": "Guide écrit avec toutes les touches (en anglais)", "note": "La voix est générée par ordinateur. La lecture charge la vidéo depuis YouTube.", "id": {"quick": "OJXpWxIZr1E", "full": "NnsCJ66m12I"}, "chapters": [[63, "La fenêtre"], [102, "Se déplacer"], [122, "Sélectionner des fichiers"], [143, "Copier, déplacer, nouveaux dossiers"], [174, "Supprimer"], [183, "Annuler et historique"], [214, "Regarder dans les fichiers"], [235, "Onglets et espaces de travail"], [251, "Archives"], [277, "Chercher des fichiers"], [291, "Comparer et synchroniser"], [308, "Renommer beaucoup de fichiers"], [322, "Autres outils"], [344, "Se connecter à un serveur"], [404, "Google Drive, étape par étape"], [524, "OneDrive et Dropbox"], [541, "Noms trompeurs"], [559, "Toutes les commandes, et les vôtres"], [582, "Les réglages, page par page"], [619, "Mises à jour"]]}, "hi": {"name": "हिन्दी", "sub": "Mac, Windows और Linux के लिए मुफ़्त फ़ाइल मैनेजर", "quick": "संक्षिप्त परिचय", "full": "सब कुछ, कदम दर कदम", "download": "Bifold डाउनलोड करें", "guide": "सभी कुंजियों वाली लिखित गाइड (अंग्रेज़ी में)", "note": "यह आवाज़ कंप्यूटर से बनाई गई है। चलाने पर वीडियो YouTube से लोड होता है।", "id": {"quick": "NzKJPRNfdYs", "full": "ofdP5iZK4wI"}, "chapters": [[67, "विंडो"], [116, "इधर-उधर जाना"], [143, "फ़ाइलें चुनना"], [167, "कॉपी, ले जाना और नए फ़ोल्डर"], [206, "हटाना"], [217, "पूर्ववत और इतिहास"], [253, "फ़ाइलों के अंदर देखना"], [279, "टैब और वर्कस्पेस"], [299, "आर्काइव"], [328, "फ़ाइलें ढूँढना"], [344, "तुलना और सिंक"], [362, "कई फ़ाइलों के नाम बदलना"], [378, "और टूल"], [407, "सर्वर से कनेक्ट करना"], [473, "Google Drive, कदम दर कदम"], [606, "OneDrive और Dropbox"], [626, "भ्रामक नाम"], [649, "सभी कमांड, और आपके अपने"], [674, "सेटिंग, एक-एक पेज"], [716, "अपडेट"]]}, "ja": {"name": "日本語", "sub": "Mac、Windows、Linux で使える無料のファイルマネージャー", "quick": "かんたん紹介", "full": "すべてを、順を追って", "download": "Bifold をダウンロード", "guide": "すべてのキーを載せたガイド（英語）", "note": "音声はコンピューターで合成しています。再生すると YouTube から動画を読み込みます。", "id": {"quick": "nlZ8EfcNeqY", "full": "gLa2Rl-IgNk"}, "chapters": [[73, "ウインドウ"], [120, "移動のしかた"], [145, "ファイルの選択"], [169, "コピー、移動、新しいフォルダー"], [206, "削除"], [216, "取り消しと履歴"], [250, "ファイルの中を見る"], [275, "タブとワークスペース"], [296, "アーカイブ"], [325, "ファイルの検索"], [340, "比較と同期"], [359, "たくさんの名前を変える"], [377, "そのほかの道具"], [407, "サーバーに接続する"], [474, "Google Drive の設定手順"], [620, "OneDrive と Dropbox"], [639, "まぎらわしい名前"], [660, "すべてのコマンドと、自分のコマンド"], [685, "設定をページごとに"], [723, "アップデート"]]}, "lt": {"name": "Lietuvių", "sub": "Nemokama failų tvarkyklė „Mac“, „Windows“ ir „Linux“", "quick": "Trumpa apžvalga", "full": "Viskas žingsnis po žingsnio", "download": "Atsisiųsti „Bifold“", "guide": "Rašytinis vadovas su visais klavišais (anglų kalba)", "note": "Balsas sukurtas kompiuteriu. Paleidus vaizdo įrašas įkeliamas iš „YouTube“.", "id": {"quick": "ow59klh2-Wk", "full": "63bGiJpppho"}, "chapters": [[55, "Langas"], [92, "Judėjimas"], [114, "Failų pasirinkimas"], [134, "Kopijavimas, perkėlimas, nauji aplankai"], [164, "Šalinimas"], [171, "Anuliavimas ir istorija"], [197, "Žvilgsnis į failų vidų"], [216, "Kortelės ir darbo sritys"], [232, "Archyvai"], [255, "Failų paieška"], [267, "Palyginti ir sinchronizuoti"], [285, "Daugelio failų pervadinimas"], [298, "Kiti įrankiai"], [319, "Prisijungimas prie serverio"], [368, "„Google Drive“ žingsnis po žingsnio"], [481, "„OneDrive“ ir „Dropbox“"], [496, "Klaidinantys pavadinimai"], [514, "Visos komandos ir jūsų pačių komandos"], [535, "Nustatymai, puslapis po puslapio"], [570, "Naujinimai"]]}, "pt": {"name": "Português", "sub": "Gestor de ficheiros gratuito para Mac, Windows e Linux", "quick": "Visão rápida", "full": "Tudo, passo a passo", "download": "Transferir o Bifold", "guide": "Guia escrito com todas as teclas (em inglês)", "note": "A voz é gerada por computador. Ao reproduzir, o vídeo é carregado do YouTube.", "id": {"quick": "F4WcKmmJ6Wg", "full": "YF2QNc4LaMI"}, "chapters": [[52, "A janela"], [85, "Deslocar-se"], [103, "Selecionar ficheiros"], [120, "Copiar, mover e novas pastas"], [147, "Apagar"], [155, "Desfazer e histórico"], [179, "Ver o conteúdo dos ficheiros"], [198, "Separadores e espaços de trabalho"], [212, "Arquivos comprimidos"], [234, "Procurar ficheiros"], [246, "Comparar e sincronizar"], [260, "Mudar o nome a muitos ficheiros"], [272, "Mais ferramentas"], [292, "Ligar a um servidor"], [339, "Google Drive, passo a passo"], [441, "OneDrive e Dropbox"], [455, "Nomes enganadores"], [470, "Todos os comandos, e os seus"], [490, "Definições, página a página"], [524, "Atualizações"]]}, "uk": {"name": "Українська", "sub": "Безкоштовний файловий менеджер для Mac, Windows і Linux", "quick": "Короткий огляд", "full": "Усе, крок за кроком", "download": "Завантажити Bifold", "guide": "Письмовий посібник з усіма клавішами (англійською)", "note": "Голос створено комп’ютером. Після запуску відео завантажується з YouTube.", "id": {"quick": "6r-ib8FBw_k", "full": "JIx1q_4zv9E"}, "chapters": [[79, "Вікно"], [132, "Пересування"], [159, "Вибір файлів"], [184, "Копіювання, переміщення, нові папки"], [227, "Видалення"], [240, "Відміна та історія"], [277, "Погляд усередину файлів"], [306, "Вкладки й робочі простори"], [328, "Архіви"], [360, "Пошук файлів"], [379, "Порівняння і синхронізація"], [403, "Перейменування багатьох файлів"], [422, "Інші інструменти"], [451, "Під’єднання до сервера"], [524, "Google Drive, крок за кроком"], [686, "OneDrive і Dropbox"], [705, "Оманливі імена"], [730, "Усі команди і ваші власні"], [761, "Параметри, сторінка за сторінкою"], [812, "Оновлення"]]}, "zh": {"name": "简体中文", "sub": "适用于 Mac、Windows 和 Linux 的免费文件管理器", "quick": "快速了解", "full": "全部功能，分步讲解", "download": "下载 Bifold", "guide": "包含所有按键的书面指南（英文）", "note": "配音由计算机生成。播放时会从 YouTube 加载视频。", "id": {"quick": "l63LtyEed1Q", "full": "U8_57_ec38I"}, "chapters": [[63, "窗口"], [106, "浏览文件夹"], [126, "选择文件"], [148, "复制、移动和新建文件夹"], [180, "删除"], [189, "撤销和历史记录"], [222, "查看文件内容"], [246, "标签页和工作区"], [262, "压缩包"], [291, "查找文件"], [309, "比较与同步"], [328, "批量重命名"], [346, "更多工具"], [371, "连接服务器"], [436, "Google Drive 分步设置"], [564, "OneDrive 和 Dropbox"], [581, "有误导性的名称"], [602, "所有命令，以及您自己的命令"], [629, "逐页介绍设置"], [670, "更新"]]}};
+const by = id => document.getElementById(id), stamp = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+const known = l => { l = (l || "").toLowerCase(); return Object.keys(DATA).find(k => k === l) || Object.keys(DATA).find(k => k === l.split("-")[0]) };
+let kept = null; try { kept = localStorage.getItem("language") } catch { }
+let language = known(new URLSearchParams(location.search).get("lang")) || known(kept) || (navigator.languages || []).map(known).find(Boolean) || "en", which = "quick";
+const cover = () => {
+  const b = document.createElement("button"), i = document.createElement("span"), d = DATA[language];
+  b.className = "play"; i.textContent = "▶"; i.setAttribute("aria-hidden", "true"); b.append(i, d[which]); b.onclick = () => play(0); by("screen").replaceChildren(b);
+};
+// YouTube is asked only once somebody presses play.
+const play = at => {
+  const f = document.createElement("iframe"), d = DATA[language];
+  f.src = `https://www.youtube-nocookie.com/embed/${d.id[which]}?autoplay=1&rel=0&hl=${language}&start=${at}`;
+  f.title = "Bifold: " + d[which]; f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen"; f.allowFullscreen = true; f.referrerPolicy = "strict-origin-when-cross-origin";
+  by("screen").replaceChildren(f); by("screen").scrollIntoView({ block: "nearest" });
+};
+const show = () => {
+  const d = DATA[language]; document.documentElement.lang = language; by("language").value = language;
+  for (const k of ["sub", "download", "guide", "note"]) by(k).textContent = d[k];
+  for (const k of ["quick", "full"]) { by(k).textContent = d[k]; by(k).setAttribute("aria-pressed", String(k === which)) }
+  by("chapters").replaceChildren(...(which === "full" ? d.chapters : []).map(([s, t]) => {
+    const l = document.createElement("li"), b = document.createElement("button"), n = document.createElement("b"); n.textContent = stamp(s); b.append(n, t); b.onclick = () => play(s); l.append(b); return l }));
+  cover();
+};
+for (const k in DATA) by("language").add(new Option(DATA[k].name, k));
+by("language").onchange = e => { language = e.target.value; try { localStorage.setItem("language", language) } catch { } show() };
+for (const k of ["quick", "full"]) by(k).onclick = () => { which = k; show() };
+show();
+</script>
+</html>

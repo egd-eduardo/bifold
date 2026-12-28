@@ -102,7 +102,7 @@ enum AppMenu {
             }
         }
         NSApp.windowsMenu = add(menuTitle(tr("_Window")), [std(tr("Minimise"), #selector(NSWindow.performMiniaturize(_:)), "m"), std(tr("Zoom"), #selector(NSWindow.performZoom(_:))), .separator(), std(tr("Close"), #selector(NSWindow.performClose(_:)), "w")])
-        NSApp.helpMenu = add(menuTitle(tr("_Help")), [m.menuItem(.shortcuts)])
+        NSApp.helpMenu = add(menuTitle(tr("_Help")), [m.menuItem(.help), m.menuItem(.shortcuts)])
         NSApp.mainMenu = bar
     }
     private static func find(_ t: String, _ tag: Int, _ k: String) -> NSMenuItem {

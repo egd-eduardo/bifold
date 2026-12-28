@@ -68,7 +68,7 @@ enum Command: String, CaseIterable {
     case back, forward, up, home, goTo, places, connect, addFavourite, workspaces, refresh
     case palette, inspect, addons
     case mark, markAll, unmarkAll, invert, selectGroup, unselectGroup, filter, folderSizes
-    case toggleHidden, toggleToolbar, toggleCentre, togglePreview, find, compareFolders, compareFiles, duplicates, usage, operations, shortcuts, update, undo, redo
+    case toggleHidden, toggleToolbar, toggleCentre, togglePreview, find, compareFolders, compareFiles, duplicates, usage, operations, help, shortcuts, update, undo, redo
 
     var title: String { tr(english) }
     private var english: String {
@@ -141,6 +141,7 @@ enum Command: String, CaseIterable {
         case .duplicates: "Find Duplicates…"
         case .usage: "Show What Takes Up Space"
         case .operations: "Operation History"
+        case .help: "Bifold Help"
         case .shortcuts: "Keyboard Shortcuts"
         case .update: "Check for Updates…"
         case .undo: "Undo"
@@ -204,7 +205,8 @@ enum Command: String, CaseIterable {
         case .togglePreview: ["cmd+alt+p", "ctrl+q"]
         case .find: ["cmd+f", "alt+f7"]
         case .compareFolders: ["cmd+shift+s"]
-        case .shortcuts: ["cmd+/", "f1"]
+        case .help: ["f1"]
+        case .shortcuts: ["cmd+/"]
         case .undo: ["cmd+z", "ctrl+z"]
         case .redo: ["cmd+shift+z"]
         case .operations: ["cmd+alt+z"]

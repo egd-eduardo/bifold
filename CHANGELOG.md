@@ -1,5 +1,11 @@
 # Changelog
 
+## Not yet released
+
+- **Help on F1**: how to do everything, step by step, in ten languages and with a search field. Every topic lists its commands with your own keys. All keys are now on ⌘/ on a Mac and on Shift+F1 on Windows and Linux
+- Fixed: the word “newer” was in English in every language when a file already exists
+- An architecture review document for companies that want to assess Bifold
+
 ## 0.7.0 – 2026-12-27
 
 - **Updates from within Bifold** (Check for Updates… in the Bifold menu on a Mac, in Help on Windows and Linux): Bifold downloads the new version, checks the author’s signature, installs it and opens again with your tabs. On Linux, a version installed as a `.deb` is handed to your system, which installs it

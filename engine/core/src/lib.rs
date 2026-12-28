@@ -10,6 +10,7 @@ pub mod compare;
 pub mod criteria;
 pub mod disguise;
 pub mod error;
+pub mod help;
 pub mod history;
 pub mod i18n;
 pub mod job;

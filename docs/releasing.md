@@ -1,13 +1,14 @@
 # Releasing
 
 1. Update `version` in `Cargo.toml` and `CHANGELOG.md`. Read README.md and the roadmap once: do they still describe this version?
-2. Run all tests in [building.md](building.md) and `python3 scripts/notices.py`.
-3. `scripts/package-macos.sh`, then `scripts/package-windows.sh` for the Windows programs and ZIPs.
-4. On Windows, compile `scripts/windows-installer.iss` for each processor, install, and run `Bifold.exe --self-test pictures`.
-5. On Linux, run `scripts/package-linux.sh` for `arm64` and `amd64`, install each, and run `bifold --self-test pictures`.
-6. Open the app from the disk image and try a copy, an archive and a delete.
-7. With all files and their `.sha256` in one folder, run `swift scripts/sign-release.swift sign FOLDER X.Y.Z`. macOS asks for consent to use the key. This writes `update.txt`; without it, or if it belongs to other files, installed copies do not find or do not accept the release.
-8. Tag `vX.Y.Z`, push, and attach all files, their `.sha256` and `update.txt` to a GitHub release.
+2. Bring [the architecture review](architecture-review.md) up to date, as its last section says, and the help behind F1 (`engine/core/help`). Both have to describe this version.
+3. Run all tests in [building.md](building.md), `python3 scripts/notices.py` and `python3 scripts/vulnerabilities.py`.
+4. `scripts/package-macos.sh`, then `scripts/package-windows.sh` for the Windows programs and ZIPs.
+5. On Windows, compile `scripts/windows-installer.iss` for each processor, install, and run `Bifold.exe --self-test pictures`.
+6. On Linux, run `scripts/package-linux.sh` for `arm64` and `amd64`, install each, and run `bifold --self-test pictures`.
+7. Open the app from the disk image and try a copy, an archive and a delete.
+8. With all files and their `.sha256` in one folder, run `swift scripts/sign-release.swift sign FOLDER X.Y.Z`. macOS asks for consent to use the key. This writes `update.txt`; without it, or if it belongs to other files, installed copies do not find or do not accept the release.
+9. Tag `vX.Y.Z`, push, and attach all files, their `.sha256`, `update.txt` and the PDF of `scripts/review.py --pdf` to a GitHub release.
 
 ## The key for updates
 

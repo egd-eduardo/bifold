@@ -6,6 +6,7 @@ import Quartz
 
 let fm = FileManager.default
 let base = (NSTemporaryDirectory() as NSString).appendingPathComponent("bifold-ui-\(getpid())")
+let touring = ProcessInfo.processInfo.environment["BIFOLD_TOUR"] != nil
 let shots = CommandLine.arguments.dropFirst().first
 setenv("BIFOLD_SETTINGS", base + "/settings.json", 1)
 setenv("BIFOLD_LANGUAGE", "en", 0)
@@ -70,7 +71,7 @@ final class Test {
         guard let shots else { return }
         pump(0.35)
         let v = w.contentView!.superview!
-        for (mode, look) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+        for (mode, look) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] where mode == "light" || !touring {
             w.appearance = NSAppearance(named: look)
             pump(0.1)
             v.display()
@@ -611,6 +612,29 @@ let gone = Past.all().first
         list.selectRowIndexes([0], byExtendingSelection: false); click(button(tr("Switch On or Off"), s)!); press(); check("switched on", settings.addons[0].on)
         all(NSTableView.self, s.contentView)[0].selectRowIndexes([0], byExtendingSelection: false); pump(0.1); click(button(tr("Remove…"), s)!); sheet("remove a command"); press(); check("removed with its button", settings.addons.isEmpty && !settings.toolbar.contains(a.id)); s.close()
 
+        // Help
+        main.window.makeKeyAndOrderFront(nil); p.focus(); key("f1"); check("F1 opens the help", wait(3) { HelpWindow.current != nil })
+        if let h = HelpWindow.current {
+            let changed = Notification(name: NSControl.textDidChangeNotification), topics = (try? Engine.call("help") as? JSON)?["topics"] as? [JSON] ?? []
+            check("the help has every topic", topics.count == 20 && h.table.rows == 20, "\(h.table.rows)")
+            shot("help", h.window)
+            for (i, t) in topics.enumerated() {
+                h.table.table.selectRowIndexes([i], byExtendingSelection: false)
+                let steps = t["steps"] as? [String] ?? [], known = (t["commands"] as? [String] ?? []).filter { Command(rawValue: $0) == nil }
+                if steps.isEmpty || !steps.allSatisfy(h.text.string.contains) || !known.isEmpty { check("the help shows \(t["id"] ?? "")", false, "\(known)") }
+                if h.watch.isHidden != !(t["video"] is String) { check("the button for the video of \(t["id"] ?? "")", false) }
+            }
+            Store.shared.update { $0.shortcuts["copy"] = ["cmd+alt+9"] }
+            h.search.stringValue = "f5"; h.controlTextDidChange(changed); check("the help is searched", h.table.rows > 0 && h.table.rows < 20, "\(h.table.rows)")
+            h.search.stringValue = ""; h.controlTextDidChange(changed); h.table.table.selectRowIndexes([3], byExtendingSelection: false)
+            check("the help shows the keys as they are set", h.text.string.contains(Shortcut("cmd+alt+9")!.display)); Store.shared.update { $0.shortcuts = [:] }
+            h.search.stringValue = "qqzzqq"; h.controlTextDidChange(changed); check("nothing found in the help", h.table.rows == 0 && h.text.string.contains(tr("Nothing found. Try another word.")) && h.watch.isHidden)
+            var opened: [String] = []; let was = HelpWindow.browse; HelpWindow.browse = { opened.append($0) }
+            h.search.stringValue = "google"; h.controlTextDidChange(changed); h.watch.run(); HelpWindow.browse = was
+            let video = topics.first { $0["id"] as? String == "google" }?["video"] as? String
+            check("the video opens at the topic", opened == [video].compactMap { $0 }, "\(opened)")
+            h.window.close(); check("the help closes", HelpWindow.current == nil)
+        }
         // Palette
         main.window.makeKeyAndOrderFront(nil); p.focus(); key("cmd+shift+p"); check("the palette opens", wait(3) { Palette.current != nil })
         if let c = Palette.current {
@@ -731,7 +755,7 @@ MainActor.assumeIsolated {
     NSApp.finishLaunching()
     let t = Test()
     if let d = ProcessInfo.processInfo.environment["BIFOLD_ATLAS"] { atlas(d); exit(0) }
-    if let d = ProcessInfo.processInfo.environment["BIFOLD_DEMO"] { t.demo(d) } else { t.run() }
+    if let d = ProcessInfo.processInfo.environment["BIFOLD_TOUR"] { t.tour(d) } else if let d = ProcessInfo.processInfo.environment["BIFOLD_DEMO"] { t.demo(d) } else { t.run() }
     try? fm.removeItem(atPath: base)
     print("\(t.passed) passed, \(t.failures) failed")
     exit(t.failures == 0 ? 0 : 1)

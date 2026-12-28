@@ -22,6 +22,7 @@ The Windows and Linux apps are written in the same language as the engine, so th
 | `history` | What was done, step by step, and taking it back |
 | `addons` | The person's own commands: building the arguments, running, matching letters for the palette |
 | `disguise` | Misleading names, and what a file really contains |
+| `help` | The topics behind F1 in ten languages, their search, and the links to the chapters of the videos |
 | `view` | Paged text and hexadecimal reading |
 | `job` | Progress, pause, cancel, questions to the user |
 | `i18n` | The words of all three apps in every language |
