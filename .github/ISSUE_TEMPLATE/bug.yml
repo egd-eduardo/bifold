@@ -8,5 +8,5 @@ body:
   - type: checkboxes
     attributes: { label: Impact, options: [{ label: Files were lost or damaged }] }
   - type: input
-    attributes: { label: Bifold and system version, placeholder: Bifold 0.7.0.1 on macOS 15.2 }
+    attributes: { label: Bifold and system version, placeholder: Bifold 0.7.0.2 on macOS 15.2 }
     validations: { required: true }

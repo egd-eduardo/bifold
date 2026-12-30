@@ -71,6 +71,7 @@ The Linux app was tested on Debian 13 in a virtual machine on ARM, with X11 and 
 
 - What was done with them on a Mac or on Linux cannot be undone from Bifold, and deleting is permanent.
 - Files that only an administrator may read cannot be viewed, edited, previewed, packed or searched on a Mac or on Linux. Copy them first, which works.
+- On Windows, Bifold finishes a refused copy, move, deletion, new folder or new name by itself after the restart. Extracting and changes inside archives have to be started again.
 - On a Mac, some places stay closed even to an administrator, because macOS protects them. Bifold does not offer it there.
 - On Linux this needs `pkexec` (polkit) and a desktop that shows its password dialog.
 - On Windows, everything in Bifold and every program started from it has these rights until you close it. Files cannot be dragged into it from other programs, and network drives may be missing. If you sign in there with another person’s account, that account’s settings apply.

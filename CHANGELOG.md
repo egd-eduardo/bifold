@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.7.0.2 – not published yet
+## 0.7.0.2 – 2026-12-30
 
 - **Search results in a panel**: List All in Panel in the search window shows all files that were found in the active panel. Select, copy, move, rename and delete them there together, whichever folders they are in
 - **Administrator rights when the system refuses something**: Bifold offers to go on as administrator, and does nothing before you agree. On a Mac and on Linux, a helper does only the refused steps, after the system’s own password dialog, and ends after five minutes without use. On Windows, Bifold opens again as administrator with the same tabs. Also in the Tools menu

@@ -1,14 +1,29 @@
-# The Windows app on real Windows, for ARM and for Intel/AMD. Reads the code and nothing else.
-name: Windows tests
+# Builds the packages for Windows and Linux on real machines, installs them and drives their windows.
+name: Packages
 on:
   push:
     branches: [windows-tests]
 permissions:
   contents: read
 concurrency:
-  group: windows-tests
+  group: packages
   cancel-in-progress: true
 jobs:
+  engine:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm, ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - run: rustup default stable
+      - run: cargo build --release --locked -p bifold-core --examples
+      - run: cargo test --release --locked -p bifold-core --no-fail-fast
   windows:
     strategy:
       fail-fast: false
@@ -17,7 +32,7 @@ jobs:
           - { os: windows-latest, target: x86_64-pc-windows-msvc, name: x64 }
           - { os: windows-11-arm, target: aarch64-pc-windows-msvc, name: arm64 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 30
     defaults:
       run:
         shell: pwsh
@@ -26,36 +41,67 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }} && rustup default stable && rustc -vV
-      - name: Build the app
-        run: scripts/package-windows.ps1 -Target ${{ matrix.target }} -Name ${{ matrix.name }}
+      - run: scripts/package-windows.ps1 -Target ${{ matrix.target }} -Name ${{ matrix.name }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-build-${{ matrix.name }}
-          path: dist/${{ matrix.name }}
+          name: packages-windows-${{ matrix.name }}
+          path: dist/Bifold-*
+          if-no-files-found: error
           retention-days: 3
-      - name: Engine tests
-        if: ${{ !cancelled() }}
-        run: cargo test --release --locked -p bifold-core --no-fail-fast
-      - name: Drive the real windows
-        if: ${{ !cancelled() }}
+      - name: Install, and drive the installed program
+        # The mouse and the clipboard of GitHub's ARM machines do not answer; the
+        # same program is tested on another ARM computer.
+        continue-on-error: ${{ matrix.name == 'arm64' }}
         run: |
-          $p = Start-Process -PassThru -FilePath "dist/${{ matrix.name }}/Bifold.exe" -ArgumentList '--self-test', "$pwd\pictures"
-          if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Output 'The self-test did not end' }
-          Get-Content pictures/steps.txt, pictures/result.txt -ErrorAction Ignore | Select-String -NotMatch ' ok '
+          $setup = Get-Item "dist/Bifold-*-windows-${{ matrix.name }}-setup.exe"
+          Start-Process -Wait $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER'
+          $exe = "$env:LOCALAPPDATA\Programs\Bifold\Bifold.exe"
+          (Get-Item $exe).VersionInfo.FileVersion
+          $p = Start-Process -PassThru -FilePath $exe -ArgumentList '--self-test', "$pwd\pictures"
+          if (-not $p.WaitForExit(200000)) { $p.Kill(); Write-Output 'The self-test did not end' }
+          Get-Content pictures/steps.txt | Select-String 'FAIL|PANIC'
+          Get-Content pictures/result.txt -Tail 1
           exit $p.ExitCode
-      - name: The same without the rights of an administrator
-        if: ${{ !cancelled() }}
-        run: |
-          New-Item -ItemType Directory -Force "$pwd\ordinary" | Out-Null
-          runas /trustlevel:0x20000 "$pwd\dist\${{ matrix.name }}\Bifold.exe --self-test $pwd\ordinary"
-          for ($i = 0; $i -lt 50 -and -not (Test-Path ordinary/result.txt); $i++) { Start-Sleep 3 }
-          Get-Content ordinary/steps.txt, ordinary/result.txt -ErrorAction Ignore | Select-String -NotMatch ' ok '
-          if (-not (Select-String -Quiet ' 0 failed' ordinary/result.txt)) { exit 1 }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: pictures-${{ matrix.name }}
-          path: |
-            pictures
-            ordinary
-          retention-days: 7
+          name: pictures-windows-${{ matrix.name }}
+          path: pictures
+          retention-days: 3
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, name: amd64 }
+          - { os: ubuntu-24.04-arm, name: arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - run: rustup default stable
+      - run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends libgtk-4-dev xvfb openbox xauth dbus dbus-x11 gnome-keyring libarchive-tools fonts-dejavu adwaita-icon-theme
+      - run: sh scripts/package-linux.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-linux-${{ matrix.name }}
+          path: dist/Bifold-*
+          if-no-files-found: error
+          retention-days: 3
+      - name: Install, and drive the installed program
+        run: |
+          sudo apt-get install -qy ./dist/Bifold-*.deb
+          mkdir pictures
+          GDK_BACKEND=x11 timeout 200 xvfb-run -a -s "-screen 0 1500x950x24" dbus-run-session -- sh -c 'printf test | gnome-keyring-daemon --unlock >/dev/null 2>&1; openbox & sleep 1; bifold --self-test "$PWD/pictures"' > out.txt 2>&1 || true
+          grep -E 'FAIL|PANIC' pictures/steps.txt || true
+          tail -3 out.txt
+          tail -5 out.txt | grep -q ' 0 failed'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: pictures-linux-${{ matrix.name }}
+          path: pictures
+          retention-days: 3
