@@ -28,26 +28,31 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }} && rustup default stable && rustc -vV
       - name: Build the app
         run: scripts/package-windows.ps1 -Target ${{ matrix.target }} -Name ${{ matrix.name }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-build-${{ matrix.name }}
+          path: dist/${{ matrix.name }}
+          retention-days: 3
       - name: Engine tests
-        if: always()
+        if: ${{ !cancelled() }}
         run: cargo test --release --locked -p bifold-core --no-fail-fast
       - name: Drive the real windows
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           $p = Start-Process -PassThru -FilePath "dist/${{ matrix.name }}/Bifold.exe" -ArgumentList '--self-test', "$pwd\pictures"
           if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Output 'The self-test did not end' }
           Get-Content pictures/steps.txt, pictures/result.txt -ErrorAction Ignore | Select-String -NotMatch ' ok '
           exit $p.ExitCode
       - name: The same without the rights of an administrator
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           New-Item -ItemType Directory -Force "$pwd\ordinary" | Out-Null
           runas /trustlevel:0x20000 "$pwd\dist\${{ matrix.name }}\Bifold.exe --self-test $pwd\ordinary"
-          for ($i = 0; $i -lt 100 -and -not (Test-Path ordinary/result.txt); $i++) { Start-Sleep 3 }
+          for ($i = 0; $i -lt 50 -and -not (Test-Path ordinary/result.txt); $i++) { Start-Sleep 3 }
           Get-Content ordinary/steps.txt, ordinary/result.txt -ErrorAction Ignore | Select-String -NotMatch ' ok '
           if (-not (Select-String -Quiet ' 0 failed' ordinary/result.txt)) { exit 1 }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: pictures-${{ matrix.name }}
           path: |

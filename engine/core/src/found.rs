@@ -26,7 +26,8 @@ pub fn keep(root: &Path, paths: &[PathBuf]) -> Result<Location> {
     let mut seen = HashSet::new();
     let names: Vec<String> = paths
         .iter()
-        .filter_map(|p| p.strip_prefix(root).ok()?.to_str().map(String::from))
+        // Put together anew, so that Windows has one kind of separator in it
+        .filter_map(|p| p.strip_prefix(root).ok()?.components().collect::<PathBuf>().to_str().map(String::from))
         .filter(|n| !n.is_empty() && seen.insert(n.clone()))
         .collect();
     if names.is_empty() {

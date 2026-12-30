@@ -1378,7 +1378,7 @@ impl App {
     }
     fn paste(&self) {
         let v = unsafe {
-            if OpenClipboard(self.window.get()) == 0 {
+            if !open_clipboard() {
                 return;
             }
             let d = GetClipboardData(15);
@@ -1468,9 +1468,22 @@ fn clip_files(v: Vec<PathBuf>) {
     b.extend([0, 0]);
     set_clipboard(15, &b);
 }
+/// Only one program can have the clipboard open. Others, such as a clipboard
+/// history or a remote desktop, hold it for moments, so this waits a little.
+fn open_clipboard() -> bool {
+    let h = app().window.get();
+    for _ in 0..20 {
+        if unsafe { OpenClipboard(h) } != 0 {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    tell(h, "The clipboard is in use", "Another program is holding it. Try again in a moment");
+    false
+}
 pub fn set_clipboard(format: u32, data: &[u8]) {
     unsafe {
-        if OpenClipboard(app().window.get()) == 0 {
+        if !open_clipboard() {
             return;
         }
         EmptyClipboard();

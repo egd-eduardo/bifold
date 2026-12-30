@@ -548,7 +548,38 @@ impl Test {
         q.go(folder(&into), None);
         shows(q, &into);
         key("ctrl+v");
-        self.check("files travel over the clipboard", read(into.join("Notes.txt")) == "hello\r\n");
+        let there = read(into.join("Notes.txt")) == "hello\r\n";
+        if !there {
+            use windows_sys::Win32::System::DataExchange::{CloseClipboard, GetOpenClipboardWindow, IsClipboardFormatAvailable, OpenClipboard};
+            // Which of the two steps it was, and whether somebody holds the clipboard
+            let (holder, files, opens) = unsafe { (GetOpenClipboardWindow(), IsClipboardFormatAvailable(15), OpenClipboard(a.window.get())) };
+            let why = std::io::Error::last_os_error();
+            unsafe { CloseClipboard() };
+            self.check(&format!("clipboard: held by {holder:?}, files {files}, opens {opens}, {why}"), false);
+        }
+        self.check("files travel over the clipboard", there);
+        // Another program has it for a moment, and then for longer
+        let hold = |ms| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let t = std::thread::spawn(move || unsafe {
+                use windows_sys::Win32::System::DataExchange::{CloseClipboard, OpenClipboard};
+                let ok = OpenClipboard(std::ptr::null_mut()) != 0;
+                _ = tx.send(());
+                std::thread::sleep(std::time::Duration::from_millis(ms));
+                CloseClipboard();
+                ok
+            });
+            _ = rx.recv();
+            t
+        };
+        fs::remove_file(into.join("Notes.txt")).unwrap_or_default();
+        let t = hold(200);
+        key("ctrl+v");
+        self.check("a clipboard in use is waited for", t.join().unwrap_or(false) && wait(|| into.join("Notes.txt").exists()));
+        let t = hold(1500);
+        next(|f| f.press(0));
+        key("ctrl+v");
+        self.check("one that stays in use is told", t.join().unwrap_or(false) && SCRIPT.with_borrow(|s| s.as_ref().is_some_and(|s| s.is_empty())));
         q.go(folder(&r), None);
         shows(q, &r);
         a.activate(0);

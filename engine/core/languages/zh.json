@@ -1,4 +1,6 @@
 {
+ "Another program is holding it. Try again in a moment": "其他程序正在使用剪贴板。请稍后重试",
+ "The clipboard is in use": "剪贴板正在使用中",
  "\n…and {} more": "\n…以及另外 {} 项",
  "  (newer)": "  （较新）",
  "  (older)": "  （较旧）",
