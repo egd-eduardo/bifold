@@ -1053,21 +1053,41 @@ impl App {
         if !dest.ends_with('/') {
             dest.push('/');
         }
+        let local = !packed && !away(&from) && !away(&to);
+        let paths = p.target_paths();
+        // One item is shown with its name, to give it another or only that.
+        let one = paths.first().filter(|_| local && paths.len() == 1).cloned();
+        let own = one.as_deref().and_then(Path::file_name).unwrap_or_default().to_string_lossy().into_owned();
+        let home_of = one.as_deref().and_then(Path::parent).map(Path::to_path_buf);
+        if home_of.as_ref() == Some(&to.path) {
+            dest.clear();
+        }
+        dest += &own;
         let shown = dest.clone();
         let mut f = vec![text("To:", dest), choice("Existing items:", &["Ask", "Replace", "Replace if newer", "Keep both", "Skip"], 0)];
-        let local = !packed && !away(&from) && !away(&to);
         if local {
             f.push(check("Verify the copy", settings::with(|s| s.verify)));
         }
-        let Some(a) = form::ask(h, &title, "", f, &[verb, "Cancel"]) else { return };
+        let Some(a) = form::ask(h, &title, if moving && one.is_some() { "To rename it here, write only the new name." } else { "" }, f, &[verb, "Cancel"]) else { return };
         let options = Options { conflict: conflict(&a, 1), verify: local && a.on(2), ..Options::default() };
         let typed = a.text(0).trim().to_string();
         if typed.is_empty() {
             return;
         }
-        let base = if packed { from.path.parent().unwrap_or(&from.path).to_path_buf() } else { from.path.clone() };
+        let base = if packed { from.path.parent().unwrap_or(&from.path).to_path_buf() } else { home_of.unwrap_or_else(|| from.path.clone()) };
         let there = remote::is_remote(typed.as_ref());
         let d = if there { PathBuf::from(&typed) } else { base.join(match typed.strip_prefix("~/") { Some(r) => home().join(r), None => PathBuf::from(&typed) }) };
+        let mut d = d;
+        if let Some(s) = &one && !there {
+            let itself = |x: &Path| x == s.as_path();
+            if typed == shown && !itself(&d) {
+                d = to.path.clone();
+            } else if d == *s {
+                return;
+            } else if moving && d.parent() == s.parent() && (itself(&d) || !d.is_dir()) && !typed.ends_with('/') {
+                return self.rename_to(p, s, &d.file_name().unwrap_or_default().to_string_lossy());
+            }
+        }
         if packed && there {
             return tell(h, "Extract the files first", "Files cannot be copied directly between an archive and a server.");
         }
@@ -1075,7 +1095,6 @@ impl App {
             let x = Extract { archive: from.path.clone(), items: names.iter().filter_map(|n| child(&from, n).inner).collect(), base: from.inner.unwrap_or_default(), dest: d, password: password(&from.path), allow_huge: false };
             return self.extract(&title, x, options);
         }
-        let paths = p.target_paths();
         let pairs = if remote::is_remote(&d) {
             // A server is not asked here: what ends in "/" or is unchanged is a folder.
             let into = typed == shown || typed.ends_with('/') || paths.len() > 1;
@@ -1164,12 +1183,15 @@ impl App {
                 Err(e) => tell(&app().window, "The item could not be renamed", &e.to_string()),
             });
         }
-        let path = l.path.join(&r.name);
+        self.rename_to(p, &l.path.join(&r.name), &new);
+    }
+    fn rename_to(&self, p: &Panel, path: &Path, new: &str) {
+        let own = path.file_name().unwrap_or_default().to_string_lossy();
         // Found files keep the folder before their name.
-        let after = format!("{}{new}", &r.name[..bifold_core::found::base(&r.name)]);
-        match ops::rename(&path, &new) {
+        let after = path.strip_prefix(p.at().path).map_or(new.into(), |r| r.with_file_name(new).display().to_string());
+        match ops::rename(path, new) {
             Ok(_) => p.reload(Some(after)),
-            Err(e) => self.refused(h, &t!("“{}” could not be renamed", r.own_name()), &e, Task::Rename { path, name: new }, p.side, after),
+            Err(e) => self.refused(&self.window, &t!("“{}” could not be renamed", own), &e, Task::Rename { path: path.into(), name: new.into() }, p.side, after),
         }
     }
     fn create(&self, p: &Panel, dir: bool) {

@@ -105,7 +105,7 @@ Bifold runs with the rights of the person. When the system refuses a step or a f
 | System | How |
 | --- | --- |
 | macOS, Linux | The window keeps the person’s rights. The same program is started a second time as a helper, through `osascript` or `pkexec`, and does only the steps that were refused: copy, move, delete, rename, create, attributes, and listing a folder. The two talk over a socket in a private folder. The program accepts only a helper that runs as root, the helper only the program that started it. It ends on request, with Bifold, or after five minutes without use |
-| Windows | Bifold closes and opens again as administrator, after the consent dialog of Windows. The title says “Administrator” until it is closed. **Everything done in that window has these rights, also programs that are started from it** |
+| Windows | Bifold closes and opens again as administrator, after the consent dialog of Windows. The title says “Administrator” until it is closed. It then finishes the refused step, which it finds in a note in the temporary folder; the note’s SHA-256 checksum is part of the command that the person allowed, so a changed note is refused. **Everything done in that window has these rights, also programs that are started from it** |
 
 A person who may not become administrator gains nothing by this. In a company, the rules of the system decide (sudoers and polkit, User Account Control). While the helper runs, a program that already runs with the person’s rights and can control Bifold’s window could use it too; that is why it ends by itself. Steps done by the helper are noted in the history but cannot be undone, and what it deletes does not go to the Trash.
 

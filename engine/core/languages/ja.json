@@ -1,6 +1,9 @@
 {
+ "An administrator may be allowed to do it. Bifold then does it by itself after the restart.": "管理者なら許可される可能性があります。その場合、再起動後に Bifold が自動的に実行します。",
  "Another program is holding it. Try again in a moment": "別のプログラムが使用しています。少し待ってからもう一度お試しください",
  "The clipboard is in use": "クリップボードは使用中です",
+ "The step was not finished": "操作は完了しませんでした",
+ "To rename it here, write only the new name.": "この場所で名前を変えるには、新しい名前だけを入力してください。",
  "\n…and {} more": "\n…ほか {} 件",
  "  (newer)": "  （新しい）",
  "  (older)": "  （古い）",

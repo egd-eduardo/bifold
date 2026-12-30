@@ -4,7 +4,7 @@
   "title": "Das Fenster",
   "steps": [
    "Es gibt immer zwei Ordner nebeneinander. Der hervorgehobene Bereich ist der aktive, und von ihm gehen die Befehle aus.",
-   "Die Leiste über der Liste zeigt, wo Sie sind. Klicken Sie auf einen Teil, um dorthin zu gehen, oder auf das Laufwerkssymbol für Ihre Laufwerke und Favoriten.",
+   "Die Leiste über der Liste zeigt, wo Sie sind. Klicken Sie auf einen Teil, um dorthin zu gehen, oder auf das Laufwerkssymbol für Ihre Laufwerke und Favoriten. Wählen Sie das Laufwerk, das der andere Bereich zeigt, öffnet sich derselbe Ordner; wählen Sie es noch einmal, um zum Laufwerk selbst zu kommen.",
    "Die Symbolleiste enthält die häufigsten Befehle. Lassen Sie den Zeiger auf einer Taste ruhen, um zu lesen, was sie tut.",
    "Der Streifen in der Mitte wählt Dateien aus, und kopiert, bewegt und vergleicht zwischen beiden Seiten.",
    "Die Tasten unten zeigen die Funktionstasten von F3 bis F8. Auf einem MacBook halten Sie die Taste fn gedrückt, oder Sie nehmen Command und die Zahl."
@@ -32,7 +32,7 @@
   "id": "copy",
   "title": "Kopieren, bewegen, neue Ordner",
   "steps": [
-   "F5 kopiert die Auswahl in den anderen Bereich, und F6 bewegt sie. Sie können das Ziel ändern, und Bifold die Kopie prüfen lassen, indem es sie noch einmal liest.",
+   "F5 kopiert die Auswahl in den anderen Bereich, und F6 bewegt sie. Sie können das Ziel ändern, und Bifold die Kopie prüfen lassen, indem es sie noch einmal liest. Um ein einzelnes Element mit F6 umzubenennen, schreiben Sie nur den neuen Namen.",
    "F7 erstellt einen neuen Ordner. Mit einem Schrägstrich erstellen Sie mehrere Ordner ineinander.",
    "Ist eine Datei schon vorhanden, zeigt Bifold beide, mit Größe und Datum. Behalten Sie beide, überspringen Sie, ersetzen Sie, oder ersetzen Sie nur, falls Ihre neuer ist.",
    "Setzen Sie das Häkchen, um dieselbe Antwort für alle weiteren zu verwenden."
@@ -172,7 +172,7 @@
   "steps": [
    "Bifold arbeitet mit Ihren eigenen Rechten. Wenn das System einen Schritt verweigert oder Sie einen Ordner nicht öffnen lässt, sagt Bifold das und bietet an, als Administrator fortzufahren. Es geschieht nichts, bevor Sie zustimmen.",
    "Auf einem Mac und unter Linux fragt das System nach dem Passwort eines Administrators. Bifold selbst sieht es nie. Nur die verweigerten Schritte werden mit diesen Rechten ausgeführt, von einem kleinen Helfer. Administratorzugriff im Menü Werkzeuge beendet ihn; sonst endet er nach fünf Minuten ohne Verwendung.",
-   "Unter Windows wird Bifold geschlossen und als Administrator wieder geöffnet, mit denselben Tabs. Im Titel steht Administrator, bis Sie es schließen. Alles, was Sie dann tun, hat diese Rechte. Schließen Sie es also, wenn Sie fertig sind, und öffnen Sie es wieder normal.",
+   "Unter Windows wird Bifold geschlossen und als Administrator wieder geöffnet, mit denselben Tabs. Der abgelehnte Schritt wird dann von selbst zu Ende geführt. Im Titel steht Administrator, bis Sie es schließen. Alles, was Sie dann tun, hat diese Rechte. Schließen Sie es also, wenn Sie fertig sind, und öffnen Sie es wieder normal.",
    "Vorsicht: Was der Helfer auf einem Mac oder unter Linux getan hat, lässt sich nicht widerrufen, und was er löscht, kommt nicht in den Papierkorb."
   ]
  },

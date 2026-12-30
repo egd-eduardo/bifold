@@ -373,6 +373,30 @@ impl Test {
         next(|f| f.press(0));
         key("f2");
         self.check("renaming never replaces", l.join("Renamed").exists() && l.join("Music/song.mp3").exists());
+        for (from, to) in [("Renamed", "By F6"), ("By F6", "Renamed")] {
+            cursor_on(p, from);
+            let shown = r.join(from).display().to_string();
+            next(move |f| {
+                assert_eq!(f.value(0), shown);
+                f.set(0, to);
+                f.press(0);
+            });
+            key("f6");
+        }
+        self.check("F6 with only a name renames", l.join("Renamed/Inside").is_dir() && !l.join("By F6").exists() && !r.join("Renamed").exists());
+        let root = l.ancestors().last().expect("a drive").to_path_buf();
+        p.go_to_place(root.clone());
+        self.check("the drive of the other panel opens its folder", shows(p, &r));
+        cursor_on(p, "Notes.txt");
+        next(|f| {
+            assert_eq!(f.value(0), "Notes.txt");
+            f.press(1);
+        });
+        key("f6");
+        p.go_to_place(root.clone());
+        self.check("and then the drive itself", shows(p, &root));
+        p.go(folder(&l), None);
+        shows(p, &l);
         cursor_on(p, "Renamed");
         self.next_shot("delete", |f| f.press(1));
         key("shift+delete");

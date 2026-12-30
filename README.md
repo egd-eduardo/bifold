@@ -79,7 +79,7 @@ For companies: [architecture review document](docs/architecture-review.md).
 | F3 | View | Tab | Other panel |
 | F4 | Edit | Return | Open |
 | F5 | Copy | Backspace | Enclosing folder |
-| F6 | Move | Space, Insert | Select |
+| F6 | Move or rename | Space, Insert | Select |
 | F7 | New folder | Num + / Num − | Select / deselect group |
 | F8 | Move to Trash | ⇧F6, F2 | Rename |
 | F9 | Settings | ⌘F | Find files |

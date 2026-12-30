@@ -11,6 +11,7 @@ use crate::jobs::{self, HWND2, Show};
 use crate::panel::{folder, name_of};
 use crate::win::*;
 use crate::{addons, settings, viewer};
+use bifold_core::admin::Task;
 use bifold_core::compare::{self as cmp, Change, CompareOptions, Direction, State, Step};
 use bifold_core::criteria::Criteria;
 use bifold_core::error::Result;
@@ -507,10 +508,11 @@ pub fn batch_rename(paths: Vec<PathBuf>, r: RenameRule) {
         x.close();
         batch_rename(p.clone(), q.clone());
     });
+    let pairs: Vec<_> = v.iter().filter(|r| r.old != r.new).map(|r| (PathBuf::from(&r.path), Path::new(&r.path).with_file_name(&r.new))).collect();
     let go = act(move |x| {
         match core::batch_rename(&paths, &r) {
             Ok(_) => x.close(),
-            Err(e) => app().refused(x.window.get(), "Nothing was renamed", &e),
+            Err(e) => app().refused(x.window.get(), "Nothing was renamed", &e, &[Task::RenameAll { pairs: pairs.clone() }]),
         }
         app().refresh();
     });

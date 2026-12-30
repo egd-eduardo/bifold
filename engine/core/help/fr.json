@@ -4,7 +4,7 @@
   "title": "La fenêtre",
   "steps": [
    "Il y a toujours deux dossiers côte à côte. Le panneau en évidence est le panneau actif, et les commandes partent de lui.",
-   "La barre au-dessus de la liste montre où vous êtes. Cliquez sur une partie pour y aller, ou sur le symbole du disque pour voir vos lecteurs et vos favoris.",
+   "La barre au-dessus de la liste montre où vous êtes. Cliquez sur une partie pour y aller, ou sur le symbole du disque pour voir vos lecteurs et vos favoris. Si vous choisissez le disque affiché par l’autre panneau, le même dossier s’ouvre ; choisissez-le encore une fois pour aller au disque lui-même.",
    "La barre d’outils contient les commandes les plus utilisées. Laissez le pointeur sur un bouton pour lire ce qu’il fait.",
    "La bande du milieu sélectionne des fichiers, et copie, déplace et compare entre les deux côtés.",
    "Les boutons du bas montrent les touches de fonction, de F3 à F8. Sur un Mac portable, maintenez la touche fn, ou appuyez sur Commande et le chiffre."
@@ -32,7 +32,7 @@
   "id": "copy",
   "title": "Copier, déplacer, nouveaux dossiers",
   "steps": [
-   "F5 copie la sélection dans l’autre panneau, et F6 la déplace. Vous pouvez changer la destination, et faire vérifier la copie par Bifold, qui la relit.",
+   "F5 copie la sélection dans l’autre panneau, et F6 la déplace. Vous pouvez changer la destination, et faire vérifier la copie par Bifold, qui la relit. Pour renommer un seul élément avec F6, écrivez seulement son nouveau nom.",
    "F7 crée un nouveau dossier. Avec une barre oblique, vous créez plusieurs dossiers, les uns dans les autres.",
    "Si un fichier existe déjà, Bifold montre les deux, avec la taille et la date. Gardez les deux, ignorez, remplacez, ou remplacez seulement si le vôtre est plus récent.",
    "Cochez la case pour donner la même réponse à tous les autres."
@@ -172,7 +172,7 @@
   "steps": [
    "Bifold travaille avec vos propres droits. Si le système refuse une étape, ou ne vous laisse pas ouvrir un dossier, Bifold le dit et propose de continuer en administrateur. Rien ne se passe avant votre accord.",
    "Sur Mac et sous Linux, le système demande le mot de passe d’un administrateur. Bifold ne le voit jamais. Seules les étapes refusées sont faites avec ces droits, par un petit assistant. Accès administrateur, dans le menu Outils, y met fin ; sinon, il se termine après cinq minutes sans utilisation.",
-   "Sous Windows, Bifold se ferme et se rouvre en administrateur, avec les mêmes onglets. Son titre indique Administrateur jusqu’à sa fermeture. Tout ce que vous faites alors a ces droits : fermez-le quand vous avez fini, puis rouvrez-le normalement.",
+   "Sous Windows, Bifold se ferme et se rouvre en administrateur, avec les mêmes onglets. L’étape refusée se termine alors toute seule. Son titre indique Administrateur jusqu’à sa fermeture. Tout ce que vous faites alors a ces droits : fermez-le quand vous avez fini, puis rouvrez-le normalement.",
    "Attention : ce que l’assistant a fait sur Mac ou sous Linux ne peut pas être annulé, et ce qu’il supprime ne va pas à la Corbeille."
   ]
  },

@@ -7,12 +7,16 @@
 //! ends with Bifold, when it is told to, or after some minutes without work.
 //!
 //! On Windows the whole program starts again as administrator instead, which
-//! is what the system is made for; see the app. There, a [`Task`] only says
-//! that this would help.
+//! is what the system is made for; see the app. It finds the refused step in a
+//! note and finishes it.
 
-use crate::ops::{AttrChange, Options};
+use crate::error::{At, Error, Kind, Result};
+use crate::job::JobCtl;
+use crate::ops::{self, AttrChange, Options, Report};
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use serde_json::Value;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 
 /// One item that could not be copied or moved.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -30,6 +34,9 @@ pub enum Task {
     Transfer { items: Vec<Refused>, moving: bool, #[serde(default)] options: Options },
     /// For good: the Trash of an administrator is not the person's.
     Delete { paths: Vec<PathBuf> },
+    /// Only on Windows, where it is the same person's Recycle Bin.
+    Trash { paths: Vec<PathBuf> },
+    RenameAll { pairs: Vec<(PathBuf, PathBuf)> },
     Rename { path: PathBuf, name: String },
     MakeDir { parent: PathBuf, name: String },
     MakeFile { parent: PathBuf, name: String },
@@ -38,25 +45,113 @@ pub enum Task {
     List { path: PathBuf },
 }
 
+fn perform(ctl: &JobCtl, t: Task) -> Result<Value> {
+    let json = |v: std::result::Result<Value, serde_json::Error>| v.map_err(|e| Error::invalid(e.to_string()));
+    let report = match t {
+        Task::Transfer { items, moving, options } => {
+            let (copied, rest): (Vec<_>, Vec<_>) = items.into_iter().partition(|i| i.copied && moving);
+            let pair = |v: Vec<Refused>| v.into_iter().map(|i| (i.source, i.target)).collect::<Vec<_>>();
+            let mut r = if rest.is_empty() { Report::default() } else { ops::transfer_to(ctl, &pair(rest), &options, moving)? };
+            r.add(ops::remove_copied(ctl, &pair(copied), &options)?);
+            r
+        }
+        Task::Delete { paths } => ops::delete(ctl, &paths, true, &Options::default())?,
+        Task::Trash { paths } => ops::delete(ctl, &paths, false, &Options::default())?,
+        Task::RenameAll { pairs } => return json(serde_json::to_value(crate::tools::rename_all(pairs)?)),
+        Task::Rename { path, name } => return json(serde_json::to_value(ops::rename(&path, &name)?)),
+        Task::MakeDir { parent, name } => return json(serde_json::to_value(ops::make_dir(&parent, &name)?)),
+        Task::MakeFile { parent, name } => return json(serde_json::to_value(ops::make_file(&parent, &name)?)),
+        Task::MakeLink { parent, name, target } => return json(serde_json::to_value(ops::make_link(&parent, &name, &target)?)),
+        Task::SetAttributes { path, change } => return json(serde_json::to_value(ops::set_attributes(&path, &change)?)),
+        Task::List { path } => return json(serde_json::to_value(crate::listing::read_dir(&path)?)),
+    };
+    json(serde_json::to_value(report))
+}
+/// The path without links, as far as this account can see. Settled when
+/// the person agrees, so that a link made later leads nowhere.
+fn settled(p: &Path) -> PathBuf {
+    let Some(dir) = p.parent() else { return p.into() };
+    let real = dir.ancestors().find_map(|a| Some(a.canonicalize().ok()?.join(dir.strip_prefix(a).ok()?)));
+    match (real, p.file_name()) {
+        (Some(d), Some(n)) => plain(d).join(n),
+        _ => p.into(),
+    }
+}
+/// Windows gives such paths a beginning that few programs understand.
+fn plain(p: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    if let Some(s) = p.to_str() {
+        if let Some(r) = s.strip_prefix("\\\\?\\UNC\\") {
+            return format!("\\\\{r}").into();
+        }
+        if let Some(r) = s.strip_prefix("\\\\?\\").filter(|r| r.as_bytes().get(1) == Some(&b':')) {
+            return r.into();
+        }
+    }
+    p
+}
+fn settle(task: &Task) -> Task {
+    let mut t = task.clone();
+    match &mut t {
+        Task::Transfer { items, .. } => items.iter_mut().for_each(|i| (i.source, i.target) = (settled(&i.source), settled(&i.target))),
+        Task::Delete { paths } | Task::Trash { paths } => paths.iter_mut().for_each(|p| *p = settled(p)),
+        Task::Rename { path, .. } | Task::SetAttributes { path, .. } => *path = settled(path),
+        // The letters of network drives are unknown to an administrator.
+        #[cfg(windows)]
+        Task::MakeDir { parent, .. } | Task::MakeFile { parent, .. } => *parent = parent.canonicalize().map_or(parent.clone(), plain),
+        Task::RenameAll { pairs } => pairs.iter_mut().for_each(|(a, b)| (*a, *b) = (settled(a), settled(b))),
+        _ => {}
+    }
+    t
+}
+/// Leave these steps for the Bifold that opens again as administrator. It is
+/// told where they are and their checksum, so that nobody can slip in others.
+pub fn leave_note(tasks: &[Task]) -> Result<(PathBuf, String)> {
+    let b = serde_json::to_vec(&tasks.iter().map(settle).collect::<Vec<_>>()).map_err(|e| Error::invalid(e.to_string()))?;
+    let mut f = tempfile::Builder::new().prefix("bifold-step-").suffix(".json").tempfile()?;
+    f.write_all(&b)?;
+    let (_, path) = f.keep().map_err(|e| e.error)?;
+    Ok((path, seal(&b)))
+}
+/// What was left there, once; an error if it is not what the checksum says.
+pub fn take_note(path: &Path, sum: &str) -> Result<Vec<Task>> {
+    let b = std::fs::read(path).at(path)?;
+    if seal(&b) != sum {
+        return Err(Error::new(Kind::Unsafe, "Something changed here while Bifold was working, so this step was stopped"));
+    }
+    let _ = std::fs::remove_file(path);
+    serde_json::from_slice(&b).map_err(|e| Error::invalid(e.to_string()))
+}
+fn seal(b: &[u8]) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(b).iter().map(|b| format!("{b:02x}")).collect()
+}
+/// This Bifold has the rights itself.
+#[cfg(not(unix))]
+pub fn run_all(ctl: &JobCtl, tasks: &[Task]) -> Result<Report> {
+    let mut all = Report::default();
+    for t in tasks {
+        all.add(serde_json::from_value(perform(ctl, t.clone())?).unwrap_or_default());
+    }
+    Ok(all)
+}
+
 #[cfg(unix)]
 pub use helper::*;
 #[cfg(unix)]
 mod helper {
     use super::*;
-    use crate::error::{At, Error, Kind, Result};
-    use crate::job::{Action, Answer, JobCtl, Progress, Question};
+    use crate::job::{Action, Answer, Progress, Question};
     use crate::listing::Entry;
-    use crate::ops::{self, Report};
     use crate::{i18n, platform, t};
-    use serde_json::{Value, json};
+    use serde_json::json;
     use std::fs::{File, Metadata};
-    use std::io::{BufRead, BufReader, Write};
+    use std::io::{BufRead, BufReader};
     use std::os::fd::AsRawFd;
     #[cfg(target_os = "macos")]
     use std::os::unix::ffi::OsStringExt;
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
     use std::os::unix::net::{UnixListener, UnixStream};
-    use std::path::Path;
     use std::process::{Child, Command, Stdio};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
@@ -407,27 +502,6 @@ mod helper {
         worker.map(|w| w.join());
         Ok(())
     }
-    fn perform(ctl: &JobCtl, t: Task) -> Result<Value> {
-        let json = |v: std::result::Result<Value, serde_json::Error>| v.map_err(|e| Error::invalid(e.to_string()));
-        let report = match t {
-            Task::Transfer { items, moving, options } => {
-                let (copied, rest): (Vec<_>, Vec<_>) = items.into_iter().partition(|i| i.copied && moving);
-                let pair = |v: Vec<Refused>| v.into_iter().map(|i| (i.source, i.target)).collect::<Vec<_>>();
-                let mut r = if rest.is_empty() { Report::default() } else { ops::transfer_to(ctl, &pair(rest), &options, moving)? };
-                r.add(ops::remove_copied(ctl, &pair(copied), &options)?);
-                r
-            }
-            Task::Delete { paths } => ops::delete(ctl, &paths, true, &Options::default())?,
-            Task::Rename { path, name } => return json(serde_json::to_value(ops::rename(&path, &name)?)),
-            Task::MakeDir { parent, name } => return json(serde_json::to_value(ops::make_dir(&parent, &name)?)),
-            Task::MakeFile { parent, name } => return json(serde_json::to_value(ops::make_file(&parent, &name)?)),
-            Task::MakeLink { parent, name, target } => return json(serde_json::to_value(ops::make_link(&parent, &name, &target)?)),
-            Task::SetAttributes { path, change } => return json(serde_json::to_value(ops::set_attributes(&path, &change)?)),
-            Task::List { path } => return json(serde_json::to_value(crate::listing::read_dir(&path)?)),
-        };
-        json(serde_json::to_value(report))
-    }
-
     // With these rights, a path is not enough: a hostile program could put a
     // link in its place between two steps. So the helper holds what it made
     // open, and asks the system where that really is.
@@ -502,26 +576,6 @@ mod helper {
                 give(&b, was.uid(), was.gid());
             }
         }
-    }
-    /// The path without links, as far as this account can see. Settled when
-    /// the person agrees, so that a link made later leads nowhere.
-    fn settled(p: &Path) -> PathBuf {
-        let Some(dir) = p.parent() else { return p.into() };
-        let real = dir.ancestors().find_map(|a| Some(a.canonicalize().ok()?.join(dir.strip_prefix(a).ok()?)));
-        match (real, p.file_name()) {
-            (Some(d), Some(n)) => d.join(n),
-            _ => p.into(),
-        }
-    }
-    fn settle(task: &Task) -> Task {
-        let mut t = task.clone();
-        match &mut t {
-            Task::Transfer { items, .. } => items.iter_mut().for_each(|i| (i.source, i.target) = (settled(&i.source), settled(&i.target))),
-            Task::Delete { paths } => paths.iter_mut().for_each(|p| *p = settled(p)),
-            Task::Rename { path, .. } | Task::SetAttributes { path, .. } => *path = settled(path),
-            _ => {}
-        }
-        t
     }
 }
 #[cfg(not(unix))]

@@ -4,7 +4,7 @@
   "title": "La ventana",
   "steps": [
    "Siempre hay dos carpetas, una al lado de la otra. El panel resaltado es el activo, y los comandos parten de él.",
-   "La barra sobre la lista muestra dónde estás. Haz clic en cualquier parte para ir allí, o en el símbolo del disco para ver tus unidades y favoritos.",
+   "La barra sobre la lista muestra dónde estás. Haz clic en cualquier parte para ir allí, o en el símbolo del disco para ver tus unidades y favoritos. Si eliges la unidad que muestra el otro panel, se abre la misma carpeta; elígela otra vez para ir a la unidad.",
    "La barra de herramientas contiene los comandos más usados. Deja el puntero sobre un botón para leer qué hace.",
    "La franja del centro selecciona archivos, y copia, mueve y compara entre los dos lados.",
    "Los botones de abajo muestran las teclas de función, de F3 a F8. En un portátil Mac, mantén pulsada la tecla fn, o usa Comando y el número."
@@ -32,7 +32,7 @@
   "id": "copy",
   "title": "Copiar, mover y carpetas nuevas",
   "steps": [
-   "F5 copia la selección al otro panel, y F6 la mueve. Puedes cambiar el destino, y pedir a Bifold que verifique la copia leyéndola de nuevo.",
+   "F5 copia la selección al otro panel, y F6 la mueve. Puedes cambiar el destino, y pedir a Bifold que verifique la copia leyéndola de nuevo. Para cambiar el nombre de un solo elemento con F6, escribe solo el nombre nuevo.",
    "F7 crea una carpeta nueva. Con una barra, creas varias carpetas, una dentro de otra.",
    "Si un archivo ya existe, Bifold muestra los dos, con tamaño y fecha. Conserva ambos, omite, reemplaza, o reemplaza solo si el tuyo es más reciente.",
    "Marca la casilla para usar la misma respuesta con todos los demás."
@@ -172,7 +172,7 @@
   "steps": [
    "Bifold trabaja con tus propios derechos. Si el sistema rechaza un paso o no te deja abrir una carpeta, Bifold lo dice y ofrece continuar como administrador. No ocurre nada hasta que aceptas.",
    "En Mac y en Linux, el sistema pide la contraseña de un administrador. Bifold no la ve nunca. Solo los pasos rechazados se hacen con esos derechos, mediante un pequeño ayudante. Acceso de administrador, en el menú Herramientas, lo termina; si no, termina tras cinco minutos sin uso.",
-   "En Windows, Bifold se cierra y se abre de nuevo como administrador, con las mismas pestañas. Su título dice Administrador hasta que lo cierras. Todo lo que hagas entonces tiene esos derechos, así que ciérralo cuando termines y ábrelo otra vez de forma normal.",
+   "En Windows, Bifold se cierra y se abre de nuevo como administrador, con las mismas pestañas. El paso rechazado se termina entonces por sí solo. Su título dice Administrador hasta que lo cierras. Todo lo que hagas entonces tiene esos derechos, así que ciérralo cuando termines y ábrelo otra vez de forma normal.",
    "Cuidado: lo que hizo el ayudante en Mac o en Linux no se puede deshacer, y lo que elimina no va a la Papelera."
   ]
  },

@@ -508,6 +508,30 @@ impl Test {
         next(|f| f.press(0));
         key("f2");
         self.check("renaming never replaces", l.join("Renamed").exists() && l.join("Music\\song.mp3").exists());
+        for (from, to) in [("Renamed", "By F6"), ("By F6", "Renamed")] {
+            cursor_on(p, from);
+            let shown = r.join(from).display().to_string();
+            next(move |f| {
+                assert_eq!(f.value(0), shown);
+                f.set(0, to);
+                f.press(0);
+            });
+            key("f6");
+        }
+        self.check("F6 with only a name renames", l.join("Renamed\\Inside").is_dir() && !l.join("By F6").exists() && !r.join("Renamed").exists());
+        let root = l.ancestors().last().expect("a drive").to_path_buf();
+        p.go_to_place(root.clone());
+        self.check("the drive of the other panel opens its folder", shows(p, &r));
+        cursor_on(p, "Notes.txt");
+        next(|f| {
+            assert_eq!(f.value(0), "Notes.txt");
+            f.press(1);
+        });
+        key("f6");
+        p.go_to_place(root.clone());
+        self.check("and then the drive itself", shows(p, &root));
+        p.go(folder(&l), None);
+        shows(p, &l);
         cursor_on(p, "Renamed");
         self.next_shot("delete", |f| f.press(1));
         key("shift+delete");
@@ -743,7 +767,8 @@ impl Test {
         let (l, r) = (self.l.clone(), self.r.clone());
         let system = app::windows_dir();
         let q = &a.panels[1];
-        self.check("what the new Bifold is told", app::admin_args(7, 1, Some(Path::new("D:\\"))) == "--after 7 --side 1 \"D:\\.\"" && app::admin_args(7, 0, Some(Path::new("C:\\a b"))) == "--after 7 --side 0 \"C:\\a b\"" && app::admin_args(7, 0, None) == "--after 7 --side 0");
+        self.check("what the new Bifold is told", app::admin_args(7, 1, None, Some(Path::new("D:\\"))) == "--after 7 --side 1 \"D:\\.\"" && app::admin_args(7, 0, None, Some(Path::new("C:\\a b"))) == "--after 7 --side 0 \"C:\\a b\"" && app::admin_args(7, 0, Some(&("C:\\a b".into(), "12".into())), None) == "--after 7 --side 0 --finish \"C:\\a b\" 12");
+        self.finishes(a);
         if app::is_admin() {
             // Everything is allowed then, so that nothing is offered.
             self.check("the title says administrator", crate::win::text(a.window.get()).starts_with("Administrator: ") && a.state(Command::Admin) == (false, true));
@@ -785,6 +810,33 @@ impl Test {
         a.run(Command::Admin);
         settle();
         self.check("the command asks before anything happens", SCRIPT.with_borrow(|s| s.as_ref().is_some_and(|s| s.is_empty())));
+    }
+    /// The other half: what the new Bifold does with the note, here in folders of the test.
+    fn finishes(&mut self, a: &Rc<App>) {
+        use bifold_core::admin::{Refused, Task, leave_note};
+        let (l, r) = (self.l.clone(), self.r.clone());
+        let old = l.join("finish old.txt");
+        write(&old, "kept");
+        let gone = |p: &Path| wait(|| !p.exists());
+        let run = |t: Vec<Task>| {
+            let (file, sum) = leave_note(&t).expect("a note");
+            a.finish(&file, &sum);
+            gone(&file)
+        };
+        let one = run(vec![Task::MakeDir { parent: r.clone(), name: "finish\\deep".into() }]) && wait(|| r.join("finish\\deep").is_dir());
+        let two = run(vec![Task::Rename { path: old.clone(), name: "finish new.txt".into() }]) && gone(&old);
+        let (source, target) = (l.join("finish new.txt"), r.join("finish\\new.txt"));
+        let three = run(vec![Task::Transfer { items: vec![Refused { source: source.clone(), target: target.clone(), copied: false }], moving: true, options: Default::default() }]) && gone(&source) && wait(|| read(&target) == "kept");
+        let four = run(vec![Task::Trash { paths: vec![r.join("finish")] }]) && gone(&r.join("finish"));
+        settle();
+        self.check("the refused step is finished without asking again", one && two && three && four);
+        let (file, sum) = leave_note(&[Task::MakeDir { parent: r.clone(), name: "slipped in".into() }]).expect("a note");
+        write(&file, "[]");
+        next(|f| f.press(0));
+        a.finish(&file, &sum);
+        self.check("a note that somebody changed is refused", SCRIPT.with_borrow(|s| s.as_ref().is_some_and(|s| s.is_empty())) && !r.join("slipped in").exists());
+        let _ = fs::remove_file(file);
+        a.activate(0);
     }
     /// The file that Google gives for a client ID
     fn google(&mut self) {

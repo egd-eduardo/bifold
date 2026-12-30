@@ -196,7 +196,7 @@ fn question(owner: HWND, q: &Question) -> Answer {
 pub fn report(owner: HWND, title: &str, r: &Result<Report>) {
     match r {
         Err(e) if e.is_cancelled() => {}
-        Err(e) => app().refused(owner, title, e),
+        Err(e) => app().refused(owner, title, e, &[]),
         Ok(r) if !r.errors.is_empty() => {
             let mut t: Vec<_> = r.errors.iter().take(8).map(|e| e.to_string()).collect();
             if r.errors.len() > 8 {
@@ -205,7 +205,7 @@ pub fn report(owner: HWND, title: &str, r: &Result<Report>) {
             if r.admin.is_empty() {
                 form::tell(owner, title, &t.join("\r\n"));
             } else {
-                app().restart_as_admin(owner, title, &format!("{}\n\n{}", t.join("\n"), tr(crate::app::AGAIN)), None);
+                app().restart_as_admin(owner, title, &t.join("\n"), None, &r.admin);
             }
         }
         Ok(_) => {}

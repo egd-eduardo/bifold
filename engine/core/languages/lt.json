@@ -1,6 +1,9 @@
 {
+ "An administrator may be allowed to do it. Bifold then does it by itself after the restart.": "Galbūt administratoriui tai leidžiama. Tada, paleista iš naujo, „Bifold“ tai atliks pati.",
  "Another program is holding it. Try again in a moment": "Ją naudoja kita programa. Po akimirkos bandykite dar kartą",
  "The clipboard is in use": "Iškarpinė naudojama",
+ "The step was not finished": "Veiksmas nebuvo užbaigtas",
+ "To rename it here, write only the new name.": "Norėdami pervadinti čia, įrašykite tik naują pavadinimą.",
  "\n…and {} more": "\n… ir dar {}",
  "  (newer)": "  (naujesnis)",
  "  (older)": "  (senesnis)",

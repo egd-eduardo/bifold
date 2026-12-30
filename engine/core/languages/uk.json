@@ -1,6 +1,9 @@
 {
+ "An administrator may be allowed to do it. Bifold then does it by itself after the restart.": "Можливо, адміністраторові це дозволено. Тоді Bifold зробить це сама після перезапуску.",
  "Another program is holding it. Try again in a moment": "Його використовує інша програма. Спробуйте ще раз за мить",
  "The clipboard is in use": "Буфер обміну зайнятий",
+ "The step was not finished": "Дію не завершено",
+ "To rename it here, write only the new name.": "Щоб перейменувати тут, напишіть лише нову назву.",
  "\n…and {} more": "\n… і ще {}",
  "  (newer)": "  (новіший)",
  "  (older)": "  (старіший)",

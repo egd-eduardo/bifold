@@ -374,6 +374,16 @@ let gone = Past.all().first
         cursor("data.json"); key("f5"); sheet("copy"); field().stringValue = r + "/renamed.json"; press(); idle(); check("copy under a new name", has(r + "/renamed.json"))
         cursor("Projects"); key("f5"); sheet("copy"); press(); idle(); check("copy a folder", has(r + "/Projects/deep/two.swift"))
         cursor("appeared.txt"); key("f6"); sheet("move"); press(); idle(); check("F6 moves", has(r + "/appeared.txt") && !has(l + "/appeared.txt"))
+        for (from, to) in [("Projects", "By F6"), ("By F6", "projects"), ("projects", "Projects")] {
+            cursor(from); key("f6"); sheet("rename with F6")
+            check("F6 shows \(from) with its name", field().stringValue == r + "/" + from)
+            field().stringValue = to; press(); idle()
+        }
+        check("F6 with only a name renames", (try! fm.contentsOfDirectory(atPath: l)).contains("Projects") && !has(l + "/By F6") && has(l + "/Projects/deep"))
+        p.goToPlace("/"); check("the volume of the other panel opens its folder", wait { p.location.path == r && p.listing?.find("Notes.txt") != nil })
+        cursor("Notes.txt"); key("f6"); sheet("same folder"); check("in the same folder F6 shows only the name", field().stringValue == "Notes.txt"); press(1)
+        p.goToPlace("/"); check("and then the volume itself", wait { p.location.path == "/" })
+        p.go(Location(l)); check("back in the first folder", wait { p.location.path == l && p.listing?.find("Notes.txt") != nil })
 
         var said = ""
         OperationManager.warnOfSpace(needed: 64_000_000_000, free: 12_000_000_000, on: main.window) { said = $0 }

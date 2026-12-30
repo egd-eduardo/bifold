@@ -824,7 +824,6 @@ pub(crate) fn into_places(ctl: &JobCtl, pairs: &[(PathBuf, PathBuf)], opts: &Opt
 }
 /// The end of a move whose copies are all there: remove the originals, if the
 /// copies are still like them.
-#[cfg(unix)]
 pub(crate) fn remove_copied(ctl: &JobCtl, pairs: &[(PathBuf, PathBuf)], opts: &Options) -> Result<Report> {
     let mut run = Run::new(ctl, opts);
     for (s, d) in pairs {
@@ -896,7 +895,8 @@ fn delete_local(ctl: &JobCtl, paths: &[PathBuf], permanent: bool, opts: &Options
     }
     ctl.flush();
     if !run.refused.is_empty() {
-        run.report.admin.push(Task::Delete { paths: run.refused.into_iter().map(|r| r.source).collect() });
+        let paths = run.refused.into_iter().map(|r| r.source).collect();
+        run.report.admin.push(if permanent || cfg!(unix) { Task::Delete { paths } } else { Task::Trash { paths } });
     }
     Ok(run.report)
 }

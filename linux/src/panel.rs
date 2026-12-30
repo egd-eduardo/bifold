@@ -888,8 +888,13 @@ impl Panel {
                 if p.as_os_str().is_empty() {
                     return app().run(Command::Connect);
                 }
-                app().panels[side].go(folder(p), None);
+                app().panels[side].go_to_place(p);
             }
         });
+    }
+    pub fn go_to_place(&self, p: PathBuf) {
+        let drives: Vec<_> = crate::app::drives().into_iter().map(|d| d.1).chain(["/".into()]).collect();
+        let p = bifold_core::listing::beside(&p, &drives, &self.at(), &app().panels[1 - self.side].at()).unwrap_or(p);
+        self.go(folder(p), None);
     }
 }

@@ -398,3 +398,33 @@ fn found_files_in_a_panel_are_the_files_themselves() {
     assert_eq!(Listing::open(at.clone(), None).err().unwrap().kind, Kind::NotFound);
     assert_eq!(at.lasting(), Location { path: r.into(), inner: None, found: None });
 }
+
+#[test]
+fn a_drive_opens_where_the_other_panel_is() {
+    use bifold_core::listing::beside;
+    let r = |s: &str| if cfg!(windows) { PathBuf::from(s.replacen("/m/", "D:/", 1).replacen('/', "C:/", !s.starts_with("/m/") as usize).replace("C:/m", "D:/")) } else { PathBuf::from(s) };
+    let l = |s: &str| Location { path: r(s), inner: None, found: None };
+    let drives = [r("/"), r("/m")];
+    let go = |d: &str, here: &Location, other: &Location| beside(&r(d), &drives, here, other);
+    assert_eq!(go("/m", &l("/home"), &l("/m/films/old")), Some(r("/m/films/old")));
+    // Already there, on another drive, or on a server: the drive itself
+    assert_eq!(go("/m", &l("/m/films"), &l("/m/films")), None);
+    assert_eq!(go("/", &l("/home"), &l("/m/films")), None);
+    assert_eq!(go("/", &l("/home"), &Location { path: "remote://a/b".into(), inner: None, found: None }), None);
+    let zip = Location { inner: Some("in".into()), ..l("/m/films/a.zip") };
+    assert_eq!(go("/m", &l("/home"), &zip), Some(r("/m/films")));
+}
+#[test]
+fn a_note_for_the_administrator_is_sealed() {
+    use bifold_core::admin::{Task, leave_note, take_note};
+    let t = tmp();
+    let task = || [Task::MakeDir { parent: t.path().canonicalize().unwrap(), name: "new".into() }];
+    let (p, sum) = leave_note(&task()).unwrap();
+    assert!(matches!(&take_note(&p, &sum).unwrap()[..], [Task::MakeDir { name, .. }] if name == "new"));
+    assert!(!p.exists(), "a note is read once");
+    let (p, sum) = leave_note(&task()).unwrap();
+    let s = fs::read_to_string(&p).unwrap();
+    fs::write(&p, s.replace("new", "other")).unwrap();
+    assert!(take_note(&p, &sum).is_err());
+    fs::remove_file(p).unwrap();
+}

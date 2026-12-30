@@ -13,6 +13,7 @@ use crate::win::{self, *};
 use crate::settings::Workspace;
 use crate::{choices, palette, servers, settings, tools, updates, viewer};
 use bifold_core::addons::{Addon, Scene};
+use bifold_core::admin::{self, Task};
 use bifold_core::archive::{self, Edit, Extract, Format};
 use bifold_core::criteria::Criteria;
 use bifold_core::error::{Error, Kind, Result};
@@ -208,15 +209,16 @@ pub fn is_admin() -> bool {
     static IS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *IS.get_or_init(platform::is_admin)
 }
-/// After a refusal, because Bifold cannot do the step again by itself
-pub const AGAIN: &str = "An administrator may be allowed to do it. After the restart, do the step again.";
+/// After a refusal: for a step that the new Bifold finishes, and for others
+pub const AGAIN: [&str; 2] = ["An administrator may be allowed to do it. Bifold then does it by itself after the restart.", "An administrator may be allowed to do it. After the restart, do the step again."];
 
 impl App {
     /// Windows gives a running program no more rights, so Bifold closes and
     /// opens again. Only after a click, and Windows asks for permission itself.
-    pub fn restart_as_admin(&self, owner: HWND, title: &str, why: &str, open: Option<(usize, PathBuf)>) {
+    pub fn restart_as_admin(&self, owner: HWND, title: &str, why: &str, open: Option<(usize, PathBuf)>, rest: &[Task]) {
         let what = i18n::tr("Bifold closes and opens again with the same tabs, once Windows has your permission. Until you close it, everything is done as administrator, also by programs that you start from it. Files cannot be dragged into it from other programs, and network drives may be missing.");
-        let what = if why.is_empty() { what.to_string() } else { format!("{why}\n\n{what}") };
+        let again = if open.is_some() { String::new() } else { format!("{}\n\n", i18n::tr(AGAIN[rest.is_empty() as usize])) };
+        let what = if why.is_empty() { what.to_string() } else { format!("{why}\n\n{again}{what}") };
         if !confirm(owner, title, &what, "Restart as Administrator") {
             return;
         }
@@ -225,18 +227,48 @@ impl App {
         }
         self.save();
         let exe = std::env::current_exe().unwrap_or_default();
-        if shell("runas", &exe.display().to_string(), &admin_args(std::process::id(), open.as_ref().map_or(self.side.get(), |o| o.0), open.as_ref().map(|o| o.1.as_path())), &home()) {
+        let note = match rest {
+            [] => None,
+            rest => match admin::leave_note(rest) {
+                Ok(n) => Some(n),
+                Err(e) => return tell(owner, "Bifold could not restart as administrator", &e.to_string()),
+            },
+        };
+        if shell("runas", &exe.display().to_string(), &admin_args(std::process::id(), open.as_ref().map_or(self.side.get(), |o| o.0), note.as_ref(), open.as_ref().map(|o| o.1.as_path())), &home()) {
             // The self-test starts nothing.
             if form::SCRIPT.with_borrow(|s| s.is_none()) {
                 self.run(Command::Quit);
             }
-        } else if std::io::Error::last_os_error().raw_os_error() != Some(1223) {
-            tell(owner, "Bifold could not restart as administrator", "Nothing has changed.");
+        } else {
+            let declined = std::io::Error::last_os_error().raw_os_error() == Some(1223);
+            note.inspect(|n| _ = std::fs::remove_file(&n.0));
+            if !declined {
+                tell(owner, "Bifold could not restart as administrator", "Nothing has changed.");
+            }
         }
     }
+    /// What the Bifold without these rights was refused. The person has agreed
+    /// to it there, and to the restart, so it is not asked again.
+    pub fn finish(&self, note: &Path, sum: &str) {
+        let title = "The step was not finished";
+        let tasks = match admin::take_note(note, sum) {
+            Ok(t) => t,
+            Err(e) => return tell(self.window.get(), title, &e.to_string()),
+        };
+        let new = match &tasks[..] {
+            [Task::MakeDir { name, .. } | Task::MakeFile { name, .. } | Task::Rename { name, .. }] => name.split(['\\', '/']).next().map(String::from),
+            _ => None,
+        };
+        let side = self.side.get();
+        jobs::run("Administrator Access", Show { owner: HWND2(self.window.get()), ..Show::default() }, move |c| admin::run_all(c, &tasks), move |r| {
+            app().panels[1 - side].reload(None);
+            app().panels[side].reload(new);
+            finished(title, r);
+        });
+    }
     /// Say what did not work. When an administrator could do it, offer that.
-    pub fn refused(&self, owner: HWND, title: &str, e: &Error) {
-        if e.admin { self.restart_as_admin(owner, title, &format!("{e}\n\n{}", i18n::tr(AGAIN)), None) } else { tell(owner, title, &e.to_string()) }
+    pub fn refused(&self, owner: HWND, title: &str, e: &Error, rest: &[Task]) {
+        if e.admin { self.restart_as_admin(owner, title, &e.to_string(), None, rest) } else { tell(owner, title, &e.to_string()) }
     }
     /// Show the font and colours that the settings say now.
     pub fn dress(&self) {
@@ -715,7 +747,7 @@ impl App {
                 if far { self.on_disk() } else { tools::inspect(if v.is_empty() { vec![at.path] } else { v }) }
             }
             Palette => palette::show(),
-            Admin => self.restart_as_admin(h, "Restart as administrator?", "", None),
+            Admin => self.restart_as_admin(h, "Restart as administrator?", "", None, &[]),
             Addons => tools::addons(),
             Split => self.with_files(|v| self.split(v[0].clone())),
             Join => self.with_files(|v| {
@@ -1049,22 +1081,42 @@ impl App {
         if !dest.ends_with(mark) {
             dest.push(mark);
         }
+        let local = !packed && !away(&from) && !away(&to);
+        let paths = p.target_paths();
+        // One item is shown with its name, to give it another or only that.
+        let one = paths.first().filter(|_| local && paths.len() == 1).cloned();
+        let own = one.as_deref().and_then(Path::file_name).unwrap_or_default().to_string_lossy().into_owned();
+        let home_of = one.as_deref().and_then(Path::parent).map(Path::to_path_buf);
+        if home_of.as_ref() == Some(&to.path) {
+            dest.clear();
+        }
+        dest += &own;
         let shown = dest.clone();
         let mut f = vec![text("To:", dest), choice("Existing items:", &["Ask", "Replace", "Replace if newer", "Keep both", "Skip"], 0)];
-        let local = !packed && !away(&from) && !away(&to);
         if local {
             f.push(check("Verify the copy", settings::with(|s| s.verify)));
         }
-        let Some(a) = form::ask(h, &title, "", f, &[verb, "Cancel"]) else { return };
+        let Some(a) = form::ask(h, &title, if moving && one.is_some() { "To rename it here, write only the new name." } else { "" }, f, &[verb, "Cancel"]) else { return };
         let options = Options { conflict: conflict(&a, 1), verify: local && a.on(2), ..Options::default() };
         let typed = a.text(0).trim().trim_matches('"').to_string();
         if typed.is_empty() {
             return;
         }
-        let base = if packed { from.path.parent().unwrap_or(&from.path).to_path_buf() } else { from.path.clone() };
+        let base = if packed { from.path.parent().unwrap_or(&from.path).to_path_buf() } else { home_of.unwrap_or_else(|| from.path.clone()) };
         let there = remote::is_remote(typed.as_ref());
         // A relative path is meant from the folder that this panel shows.
         let d = if there { folder(&typed).path } else if away(&from) && !Path::new(&typed).is_absolute() { child(&folder(base), &typed).path } else { base.join(&typed) };
+        let mut d = d;
+        if let Some(s) = &one && !there {
+            let itself = |x: &Path| x.to_string_lossy().to_lowercase() == s.to_string_lossy().to_lowercase();
+            if typed == shown && !itself(&d) {
+                d = to.path.clone();
+            } else if d == *s {
+                return;
+            } else if moving && d.parent() == s.parent() && (itself(&d) || !d.is_dir()) && !typed.ends_with(['\\', '/']) {
+                return self.rename_to(p, s, &d.file_name().unwrap_or_default().to_string_lossy());
+            }
+        }
         if packed && there {
             return tell(h, "Extract the files first", "Files cannot be copied directly between an archive and a server.");
         }
@@ -1072,7 +1124,6 @@ impl App {
             let x = Extract { archive: from.path.clone(), items: names.iter().filter_map(|n| child(&from, n).inner).collect(), base: from.inner.unwrap_or_default(), dest: d, password: password(&from.path), allow_huge: false };
             return self.extract(&title, x, options);
         }
-        let paths = p.target_paths();
         let below = |d: &Path, s: &Path| child(&folder(d), &s.file_name().unwrap_or_default().to_string_lossy()).path;
         let pairs = if remote::is_remote(&d) {
             // A server is not asked here: what ends in "/" or is unchanged is a folder.
@@ -1162,11 +1213,15 @@ impl App {
                 Err(e) => tell(app().window.get(), "The item could not be renamed", &e.to_string()),
             });
         }
-        let path = l.path.join(&r.name);
-        match ops::rename(&path, &new) {
-            // Found files keep the folder before their name.
-            Ok(_) => p.reload(Some(format!("{}{new}", &r.name[..bifold_core::found::base(&r.name)]))),
-            Err(e) => self.refused(h, &t!("“{}” could not be renamed", r.own_name()), &e),
+        self.rename_to(p, &l.path.join(&r.name), &new);
+    }
+    fn rename_to(&self, p: &Panel, path: &Path, new: &str) {
+        let own = path.file_name().unwrap_or_default().to_string_lossy();
+        // Found files keep the folder before their name.
+        let after = path.strip_prefix(p.at().path).map_or(new.into(), |r| r.with_file_name(new).display().to_string());
+        match ops::rename(path, new) {
+            Ok(_) => p.reload(Some(after)),
+            Err(e) => self.refused(self.window.get(), &t!("“{}” could not be renamed", own), &e, &[Task::Rename { path: path.into(), name: new.into() }]),
         }
     }
     fn create(&self, p: &Panel, dir: bool) {
@@ -1191,7 +1246,10 @@ impl App {
         }
         match if dir { ops::make_dir(&l.path, &n) } else { ops::make_file(&l.path, &n) } {
             Ok(_) => p.reload(Some(first)),
-            Err(e) => self.refused(h, &t!("“{}” could not be created", n), &e),
+            Err(e) => {
+                let (parent, name) = (l.path, n.clone());
+                self.refused(h, &t!("“{}” could not be created", n), &e, &[if dir { Task::MakeDir { parent, name } } else { Task::MakeFile { parent, name } }])
+            }
         }
     }
     fn pack(&self, p: &Panel) {
@@ -1406,8 +1464,11 @@ impl App {
 }
 
 /// What the new Bifold is told: whom to wait for, and where to go.
-pub fn admin_args(process: u32, side: usize, open: Option<&Path>) -> String {
+pub fn admin_args(process: u32, side: usize, note: Option<&(PathBuf, String)>, open: Option<&Path>) -> String {
     let mut s = format!("--after {process} --side {side}");
+    if let Some((file, sum)) = note {
+        s += &format!(" --finish \"{}\" {sum}", file.display());
+    }
     if let Some(p) = open {
         let p = p.display().to_string();
         // A backslash before the quotation mark would take away its meaning.

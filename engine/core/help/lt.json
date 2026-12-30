@@ -4,7 +4,7 @@
   "title": "Langas",
   "steps": [
    "Visada matote du aplankus vieną šalia kito. Paryškintas skydelis yra aktyvus, ir komandos vykdomos iš jo.",
-   "Juosta virš sąrašo rodo, kur esate. Spustelėkite bet kurią jos dalį, kad ten nueitumėte, arba disko ženklą, kad pamatytumėte diskus ir mėgstamas vietas.",
+   "Juosta virš sąrašo rodo, kur esate. Spustelėkite bet kurią jos dalį, kad ten nueitumėte, arba disko ženklą, kad pamatytumėte diskus ir mėgstamas vietas. Pasirinkus diską, kurį rodo kitas skydelis, atveriamas tas pats aplankas; pasirinkite jį dar kartą, kad atvertumėte patį diską.",
    "Įrankių juostoje yra dažniausios komandos. Palaikykite žymeklį ant mygtuko ir perskaitysite, ką jis daro.",
    "Juosta viduryje pasirenka failus, taip pat kopijuoja, perkelia ir lygina abi puses.",
    "Mygtukai apačioje rodo funkcinius klavišus nuo F3 iki F8. Nešiojamajame „Mac“ laikykite nuspaustą fn klavišą arba spauskite „Command“ ir skaičių."
@@ -32,7 +32,7 @@
   "id": "copy",
   "title": "Kopijavimas, perkėlimas, nauji aplankai",
   "steps": [
-   "F5 nukopijuoja pasirinktus failus į kitą skydelį, o F6 juos perkelia. Galite pakeisti paskirties vietą ir liepti „Bifold“ patikrinti kopiją, ją perskaitant.",
+   "F5 nukopijuoja pasirinktus failus į kitą skydelį, o F6 juos perkelia. Galite pakeisti paskirties vietą ir liepti „Bifold“ patikrinti kopiją, ją perskaitant. Norėdami F6 klavišu pervadinti vieną elementą, įrašykite tik naują jo pavadinimą.",
    "F7 sukuria naują aplanką. Naudodami pasvirąjį brūkšnį, sukursite kelis aplankus vieną kitame.",
    "Jei toks failas jau yra, „Bifold“ parodo abu su dydžiu ir data. Palikite abu, praleiskite, pakeiskite arba pakeiskite tik tada, jei jūsų failas naujesnis.",
    "Pažymėkite langelį, kad tas pats atsakymas galiotų ir visiems kitiems."
@@ -172,7 +172,7 @@
   "steps": [
    "„Bifold“ dirba jūsų pačių teisėmis. Jei sistema neleidžia atlikti veiksmo ar atverti aplanko, „Bifold“ tai pasako ir siūlo tęsti kaip administratoriui. Kol nesutinkate, niekas nevyksta.",
    "„Mac“ ir „Linux“ sistemose sistema paprašo administratoriaus slaptažodžio. Pati „Bifold“ jo niekada nemato. Šiomis teisėmis mažas pagalbininkas atlieka tik tuos veiksmus, kurių sistema neleido. Prieigą baigia meniu „Įrankiai“ komanda „Administratoriaus prieiga“; kitaip ji baigiasi po penkių minučių nenaudojimo.",
-   "„Windows“ sistemoje „Bifold“ užsiveria ir vėl atsiveria administratoriaus teisėmis, su tomis pačiomis kortelėmis. Kol jos neužveriate, pavadinime rašoma „Administratorius“. Viskas, ką tada darote, daroma šiomis teisėmis, todėl baigę ją užverkite ir vėl atverkite įprastai.",
+   "„Windows“ sistemoje „Bifold“ užsiveria ir vėl atsiveria administratoriaus teisėmis, su tomis pačiomis kortelėmis. Atmestas veiksmas tada užbaigiamas savaime. Kol jos neužveriate, pavadinime rašoma „Administratorius“. Viskas, ką tada darote, daroma šiomis teisėmis, todėl baigę ją užverkite ir vėl atverkite įprastai.",
    "Atsargiai: to, ką pagalbininkas padarė „Mac“ ar „Linux“ sistemoje, anuliuoti negalima, o tai, ką jis ištrina, nepatenka į šiukšlinę."
   ]
  },

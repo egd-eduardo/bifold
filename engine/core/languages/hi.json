@@ -1,6 +1,9 @@
 {
+ "An administrator may be allowed to do it. Bifold then does it by itself after the restart.": "शायद व्यवस्थापक को इसकी अनुमति हो। फिर से शुरू होने के बाद Bifold यह चरण अपने आप कर देगा।",
  "Another program is holding it. Try again in a moment": "कोई दूसरा प्रोग्राम इसका उपयोग कर रहा है। थोड़ी देर में फिर कोशिश करें",
  "The clipboard is in use": "क्लिपबोर्ड उपयोग में है",
+ "The step was not finished": "चरण पूरा नहीं हुआ",
+ "To rename it here, write only the new name.": "यहीं नाम बदलने के लिए केवल नया नाम लिखें।",
  "\n…and {} more": "\n…और {} अन्य",
  "  (newer)": "  (नया)",
  "  (older)": "  (पुराना)",

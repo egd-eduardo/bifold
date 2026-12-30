@@ -470,6 +470,10 @@ pub fn batch_rename(paths: &[PathBuf], rule: &RenameRule) -> Result<Vec<(PathBuf
     }
     let jobs: Vec<(PathBuf, PathBuf)> =
         plan.iter().filter(|r| r.old != r.new).map(|r| (PathBuf::from(&r.path), Path::new(&r.path).with_file_name(&r.new))).collect();
+    rename_all(jobs)
+}
+/// All of them or none
+pub fn rename_all(jobs: Vec<(PathBuf, PathBuf)>) -> Result<Vec<(PathBuf, PathBuf)>> {
     jobs.iter().try_for_each(|(p, _)| ops::guard_destructive(p))?;
     let paths: Vec<&Path> = jobs.iter().map(|(p, _)| p.as_path()).collect();
     let ctl = JobCtl::silent();

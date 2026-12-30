@@ -644,19 +644,23 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         }
         let verb = tr(from.isArchive ? "Extract" : move ? tr("Move") : tr("Copy")), what = names.count == 1 ? tr("“{}”", (names[0] as NSString).lastPathComponent) : count(names.count, "item")
         let title = tr(from.isArchive ? "Extract {}" : move ? tr("Move {}") : tr("Copy {}"), what)
-        let f = field(to.path.hasSuffix("/") ? to.path : to.path + "/")
+        // One item is shown with its name, to give it another or only that.
+        let one = names.count == 1 && from.isLocal && to.isLocal ? from.child(names[0]).path as NSString : nil
+        let folder = to.path.hasSuffix("/") ? to.path : to.path + "/"
+        let shown = one.map { ($0.deletingLastPathComponent == to.path ? "" : folder) + $0.lastPathComponent } ?? folder
+        let f = field(shown)
         let conflict = popup([("ask", tr("Ask")), ("replace", tr("Replace")), ("replace_older", tr("Replace if newer")), ("keep_both", tr("Keep both")), ("skip", tr("Skip"))], settings.conflict)
         let verify = check(tr("Verify the copy"), settings.verifyCopies)
         var rows: [(String, NSView)] = [(tr("To:"), f), (tr("Existing items:"), conflict)]
         if from.isLocal && to.isLocal { rows.append(("", verify)) }
-        Sheet.show(on: window, title, content: form(rows), buttons: [verb, tr("Cancel")], width: 520, focus: f) { b in
+        Sheet.show(on: window, title, move && one != nil ? tr("To rename it here, write only the new name.") : "", content: form(rows), buttons: [verb, tr("Cancel")], width: 520, focus: f) { b in
             guard b == 0 else { return }
             // NSString would turn “//” into “/”.
             let away = f.stringValue.hasPrefix(Location.servers)
             var d = away ? f.stringValue : (f.stringValue as NSString).expandingTildeInPath
             if from.isArchive && away { self.onServer(); return }
             if !away, !d.hasPrefix("/"), from.isRemote { self.tell(tr("Type the full path"), tr("It begins with “/” on this Mac, or with “{}” on a server.", Location.servers)); return }
-            if !away, !d.hasPrefix("/") { d = (from.isArchive ? from.path as NSString : from.path as NSString).appendingPathComponent(d) }
+            if !away, !d.hasPrefix("/") { d = ((one?.deletingLastPathComponent ?? from.path) as NSString).appendingPathComponent(d) }
             let options: JSON = ["conflict": conflict.value, "verify": verify.on]
             var isDir: ObjCBool = false
             // A server is not asked here: what ends in “/” or is unchanged is a folder.
@@ -668,7 +672,12 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
                 self.job(title, "transfer_to", ["pairs": names.map { [from.child($0).path, into ? Location(d).child(($0 as NSString).lastPathComponent).path : d] }, "moving": move, "options": options])
                 return
             }
+            if let one, f.stringValue == shown, d != one as String { d = to.path }
             let exists = FileManager.default.fileExists(atPath: d, isDirectory: &isDir)
+            if let one, d == one as String { return }
+            if let one, move, !d.hasSuffix("/"), (d as NSString).deletingLastPathComponent == one.deletingLastPathComponent, !isDir.boolValue || d.lowercased() == one.lowercased {
+                return self.rename(names[0], to: (d as NSString).lastPathComponent, in: p)
+            }
             if from.isArchive { return self.extract(from, names, to: d, conflict: conflict.value) }
             let paths = names.map { from.child($0).path }
             if exists && isDir.boolValue {

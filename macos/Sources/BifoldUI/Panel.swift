@@ -551,7 +551,17 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
     }
     @objc private func openPlace(_ i: NSMenuItem) {
         focus()
-        (i.representedObject as? String).map { go(Location($0)) }
+        (i.representedObject as? String).map(goToPlace)
+    }
+    /// The volume that the other panel is on opens that panel's folder, unless
+    /// this one is already there. The engine has the same rule for the other apps.
+    func goToPlace(_ path: String) {
+        let volumes = (FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil, options: .skipHiddenVolumes) ?? []).map(\.path)
+        let to = (self === main.left ? main.right : main.left).location
+        let there = to.isArchive ? (to.path as NSString).deletingLastPathComponent : to.path
+        let its = volumes.filter { $0 == "/" || there == $0 || there.hasPrefix($0 + "/") }.max { $0.count < $1.count }
+        let same = path == its && !to.isRemote && !to.isServerList && !(there == location.path && location.isFolder)
+        go(Location(same ? there : path))
     }
     @objc func toggleFavourite() {
         guard !location.isArchive else { return }

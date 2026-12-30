@@ -120,6 +120,16 @@ pub struct Stats {
     pub hidden_by_filter: u64,
 }
 
+/// Choosing the drive that the other panel is on leads to the other panel's
+/// folder, unless this panel is already there. `None`: to the drive itself.
+pub fn beside(drive: &Path, drives: &[PathBuf], here: &Location, other: &Location) -> Option<PathBuf> {
+    // An archive is a file, and its folder is meant.
+    let at = |l: &Location| if l.inner.is_some() { l.path.parent().unwrap_or(&l.path).to_path_buf() } else { l.path.clone() };
+    let to = at(other);
+    let its = drives.iter().filter(|d| to.starts_with(d)).max_by_key(|d| d.components().count())?;
+    (its == drive && !crate::remote::is_remote(&to) && (at(here) != to || here.inner.is_some() || here.found.is_some())).then_some(to)
+}
+
 /// Case-insensitive, with runs of digits compared as numbers: `img2` < `img10`.
 pub fn natural_cmp(a: &str, b: &str) -> Ordering {
     let (x, y) = (a.as_bytes(), b.as_bytes());

@@ -1,6 +1,9 @@
 {
+ "An administrator may be allowed to do it. Bifold then does it by itself after the restart.": "管理员也许可以执行此操作。重新启动后，Bifold 会自动完成这一步。",
  "Another program is holding it. Try again in a moment": "其他程序正在使用剪贴板。请稍后重试",
  "The clipboard is in use": "剪贴板正在使用中",
+ "The step was not finished": "该步骤未完成",
+ "To rename it here, write only the new name.": "要在此处重命名，只需输入新名称。",
  "\n…and {} more": "\n…以及另外 {} 项",
  "  (newer)": "  （较新）",
  "  (older)": "  （较旧）",

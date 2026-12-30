@@ -1,6 +1,9 @@
 {
+ "An administrator may be allowed to do it. Bifold then does it by itself after the restart.": "Quizá un administrador pueda hacerlo. Bifold lo hará por sí solo después del reinicio.",
  "Another program is holding it. Try again in a moment": "Otro programa lo está utilizando. Vuelva a intentarlo en un momento",
  "The clipboard is in use": "El portapapeles está en uso",
+ "The step was not finished": "El paso no se terminó",
+ "To rename it here, write only the new name.": "Para cambiarle el nombre aquí, escribe solo el nombre nuevo.",
  "\n…and {} more": "\n… y {} más",
  "  (newer)": "  (más reciente)",
  "  (older)": "  (más antiguo)",

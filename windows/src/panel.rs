@@ -475,7 +475,7 @@ impl Panel {
         crate::app::follow(self.side);
         if !e.is_cancelled() && !matches!(e.kind, Kind::PasswordRequired | Kind::WrongPassword) {
             let (title, text) = (t!("“{}” cannot be opened", name_of(&l)), e.to_string());
-            if e.admin { app().restart_as_admin(h, &t!("“{}” may only be opened by an administrator", name_of(&l)), "", Some((self.side, l.path))) } else { form::tell(h, &title, &text) }
+            if e.admin { app().restart_as_admin(h, &t!("“{}” may only be opened by an administrator", name_of(&l)), "", Some((self.side, l.path)), &[]) } else { form::tell(h, &title, &text) }
         }
     }
     /// Notice changes made by other programs.
@@ -803,9 +803,14 @@ impl Panel {
             if p.as_os_str().is_empty() {
                 return app().run(Command::Connect);
             }
-            self.go(folder(p), None);
+            self.go_to_place(p);
             focus(self.list);
         }
+    }
+    pub fn go_to_place(&self, p: PathBuf) {
+        let drives: Vec<_> = crate::app::drives().into_iter().map(|d| d.0.into()).collect();
+        let p = bifold_core::listing::beside(&p, &drives, &self.at(), &app().panels[1 - self.side].at()).unwrap_or(p);
+        self.go(folder(p), None);
     }
     pub fn row_point(&self) -> POINT {
         let mut r = RECT { left: LVIR_LABEL as i32, ..RECT::default() };

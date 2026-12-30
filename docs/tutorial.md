@@ -45,7 +45,7 @@ There are always two folders side by side, and the highlighted panel is the one 
 
 1. Open the folder you copy from in one panel and the folder you copy to in the other.
 2. Select items with **Space**. Without a selection, the item under the cursor is used.
-3. Press **F5** to copy or **F6** to move.
+3. Press **F5** to copy or **F6** to move. To rename a single file with F6, write only its new name.
 
 **F7** makes a new folder, and **F8** moves items to the Trash or the Recycle Bin.
 
