@@ -64,6 +64,8 @@ Results for 0.7.0 on 27 December 2026: Windows 173 checks on ARM and 173 for x64
 
 Results for 0.7.0.1 on 28 December 2026: Windows 170 checks on ARM and 170 for x64 under emulation, Linux 177 on X11, 177 on Wayland and 177 for Intel/AMD under emulation, all passed. macOS 323 of 326: the other three, about Quick Look, need Bifold in front of all other programs, which was not possible that day. All 55 checks with test servers on the Mac passed.
 
+Results for 0.7.0.2 on 30 December 2026: macOS all 380. Windows 191 of 191 on Intel/AMD (GitHub) and 191 of 191, run as administrator; 195 of 195 the same day without those rights, with the build before the change of number on ARM (virtual machine). Linux 193 on X11 and 193 on Wayland on ARM, 193 on Intel/AMD (GitHub). GitHub’s Windows machine for ARM failed 28 of 194, although the same file passed in the virtual machine.
+
 **Planned, not built:** saved rules, directory tree, indexed search, similar pictures, editing and searching on servers.
 
 **Documents that claimed too much or too little.** The performance page still showed figures of 0.1.0. The history was called “History” on two systems and “Operation History” on the third. Both are corrected.

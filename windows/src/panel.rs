@@ -1,6 +1,6 @@
 //! One side of the window: tabs, path, list, filter and status.
 
-use bifold_core::{disguise, i18n, t};
+use bifold_core::{disguise, found, i18n, t};
 use crate::app::app;
 use crate::command::Command;
 use crate::form;
@@ -73,12 +73,18 @@ fn icon(name: &str, dir: bool) -> i32 {
     })
 }
 pub fn name_of(l: &Location) -> String {
+    if l.found.is_some() {
+        return t!("Search results");
+    }
     match &l.inner {
         Some(i) if !i.is_empty() => i.rsplit('/').next().unwrap_or(i).to_string(),
         _ => l.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| l.path.display().to_string()),
     }
 }
 pub fn display(l: &Location) -> String {
+    if l.found.is_some() {
+        return t!("Search results in {}", l.path.display());
+    }
     match &l.inner {
         Some(i) if !i.is_empty() => format!("{}\\{}", l.path.display(), i.replace('/', "\\")),
         _ => l.path.display().to_string(),
@@ -88,13 +94,17 @@ pub fn display(l: &Location) -> String {
 pub fn folder(p: impl Into<PathBuf>) -> Location {
     let p = p.into();
     let path = if remote::is_remote(&p) { p.to_string_lossy().replace('\\', "/").into() } else { p };
-    Location { path, inner: None }
+    Location { path, inner: None, found: None }
 }
 /// The enclosing folder, and the name to put the cursor on there.
 pub fn parent(l: &Location) -> Option<(Location, String)> {
+    // From search results to the folder that was searched
+    if l.found.is_some() {
+        return Some((folder(&l.path), String::new()));
+    }
     if let Some(i) = l.inner.as_deref().filter(|i| !i.is_empty()) {
         let (up, name) = i.rsplit_once('/').unwrap_or(("", i));
-        return Some((Location { path: l.path.clone(), inner: Some(up.into()) }, name.into()));
+        return Some((Location { path: l.path.clone(), inner: Some(up.into()), found: None }, name.into()));
     }
     // The scheme is not a folder.
     if remote::is_remote(&l.path) && l.path.components().count() < 3 {
@@ -104,7 +114,7 @@ pub fn parent(l: &Location) -> Option<(Location, String)> {
 }
 pub fn child(l: &Location, name: &str) -> Location {
     match &l.inner {
-        Some(i) => Location { path: l.path.clone(), inner: Some(if i.is_empty() { name.into() } else { format!("{i}/{name}") }) },
+        Some(i) => Location { path: l.path.clone(), inner: Some(if i.is_empty() { name.into() } else { format!("{i}/{name}") }), found: None },
         None if remote::is_remote(&l.path) => folder(remote::join(&l.path, name)),
         None => folder(l.path.join(name)),
     }
@@ -170,7 +180,7 @@ impl Panel {
     }
     pub fn state(&self) -> PanelState {
         let t = self.tabs.borrow();
-        PanelState { tabs: t.iter().map(|t| t.at.clone()).collect(), active: self.active.get(), locked: (0..t.len()).filter(|i| t[*i].locked).collect(), sort: self.sort.get().0, descending: self.sort.get().1 }
+        PanelState { tabs: t.iter().map(|t| t.at.lasting()).collect(), active: self.active.get(), locked: (0..t.len()).filter(|i| t[*i].locked).collect(), sort: self.sort.get().0, descending: self.sort.get().1 }
     }
     pub fn layout(&self, r: RECT) {
         let h = app().window.get();
@@ -259,6 +269,9 @@ impl Panel {
     }
     pub fn typed(&self, s: &str) {
         let s = s.trim().trim_matches('"');
+        if self.at().found.is_some() && s == display(&self.at()) {
+            return self.reload(None);
+        }
         if remote::is_remote(s.as_ref()) {
             return self.go(folder(if s.len() > remote::SCHEME.len() { s.trim_end_matches(['/', '\\']) } else { s }), None);
         }
@@ -273,7 +286,7 @@ impl Panel {
             return self.go(folder(p.parent().unwrap_or(&p)), name);
         }
         let inner = p.is_file().then(String::new);
-        self.go(Location { path: p, inner }, None);
+        self.go(Location { path: p, inner, found: None }, None);
     }
 
     // ------------------------------------------------------------ tabs
@@ -461,7 +474,8 @@ impl Panel {
         self.update_status();
         crate::app::follow(self.side);
         if !e.is_cancelled() && !matches!(e.kind, Kind::PasswordRequired | Kind::WrongPassword) {
-            form::tell(h, &t!("“{}” cannot be opened", name_of(&l)), &e.to_string());
+            let (title, text) = (t!("“{}” cannot be opened", name_of(&l)), e.to_string());
+            if e.admin { app().restart_as_admin(h, &t!("“{}” may only be opened by an administrator", name_of(&l)), "", Some((self.side, l.path)), &[]) } else { form::tell(h, &title, &text) }
         }
     }
     /// Notice changes made by other programs.
@@ -469,7 +483,7 @@ impl Panel {
         if let Some(old) = self.watch.take() {
             old.store(true, Ordering::Relaxed);
         }
-        if l.inner.is_some() || remote::is_remote(&l.path) {
+        if l.inner.is_some() || l.found.is_some() || remote::is_remote(&l.path) {
             return;
         }
         let stop = Arc::new(AtomicBool::new(false));
@@ -615,6 +629,9 @@ impl Panel {
         let l = self.at();
         let t = self.listing.borrow().as_ref().map(|x| {
             let s = x.stats();
+            if l.found.is_some() && s.files + s.dirs + s.hidden_by_filter == 0 {
+                return t!("None of the files found is left here");
+            }
             if s.selected_files + s.selected_dirs > 0 {
                 return t!("{} selected · {}", count(s.selected_files + s.selected_dirs, "item"), bytes(s.selected_bytes));
             }
@@ -657,11 +674,12 @@ impl Panel {
                 LVN_GETDISPINFOW => {
                     let i = &mut (*p.cast::<NMLVDISPINFOW>()).item;
                     let l = self.listing.borrow();
-                    let Some(((e, _), place)) = l.as_ref().and_then(|l| Some((l.row(i.iItem as usize)?, &l.location.path))) else { return 0 };
+                    let Some(((e, _), place, found)) = l.as_ref().and_then(|l| Some((l.row(i.iItem as usize)?, &l.location.path, l.location.found.is_some()))) else { return 0 };
                     if i.mask & LVIF_TEXT != 0 {
                         let t = match i.iSubItem {
                             0 if e.is(PARENT) => "[..]".into(),
-                            0 if e.is(DISGUISED) => format!("⚠ {}", disguise::shown(&e.name)),
+                            0 if e.is(DISGUISED) => format!("⚠ {}", disguise::shown(&if found { found::shown(&e.name) } else { e.name.clone() })),
+                            0 if found => found::shown(&e.name),
                             // Letters that Windows cannot have in names look like themselves here.
                             0 if remote::is_remote(&place) => remote::readable(&e.name),
                             0 => e.name.clone(),
@@ -672,7 +690,7 @@ impl Panel {
                         fill(i, &t);
                     }
                     if i.mask & LVIF_IMAGE != 0 {
-                        i.iImage = icon(&e.name, e.is(DIR));
+                        i.iImage = icon(e.own_name(), e.is(DIR));
                     }
                     if i.mask & LVIF_STATE != 0 {
                         i.state = if e.is(HIDDEN) { LVIS_CUT } else { 0 };
@@ -720,7 +738,7 @@ impl Panel {
                     let l = self.listing.borrow();
                     if let Some((e, _)) = l.as_ref().and_then(|l| l.row(f.iItem as usize)).filter(|r| r.0.is(DISGUISED)) {
                         let mut i = LVITEMW { cchTextMax: f.cchTextMax, pszText: f.pszText, ..std::mem::zeroed() };
-                        fill(&mut i, &disguise::reasons(&e.name).join("\r\n"));
+                        fill(&mut i, &disguise::reasons(e.own_name()).join("\r\n"));
                     }
                 }
                 // Typing jumps to a name.
@@ -785,9 +803,14 @@ impl Panel {
             if p.as_os_str().is_empty() {
                 return app().run(Command::Connect);
             }
-            self.go(folder(p), None);
+            self.go_to_place(p);
             focus(self.list);
         }
+    }
+    pub fn go_to_place(&self, p: PathBuf) {
+        let drives: Vec<_> = crate::app::drives().into_iter().map(|d| d.0.into()).collect();
+        let p = bifold_core::listing::beside(&p, &drives, &self.at(), &app().panels[1 - self.side].at()).unwrap_or(p);
+        self.go(folder(p), None);
     }
     pub fn row_point(&self) -> POINT {
         let mut r = RECT { left: LVIR_LABEL as i32, ..RECT::default() };

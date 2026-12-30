@@ -22,6 +22,9 @@ The Windows and Linux apps are written in the same language as the engine, so th
 | `history` | What was done, step by step, and taking it back |
 | `addons` | The person's own commands: building the arguments, running, matching letters for the palette |
 | `disguise` | Misleading names, and what a file really contains |
+| `found` | Search results that a panel shows like a folder |
+| `admin` | Steps the system refused, and on macOS and Linux the helper that does them with an administrator’s rights |
+| `clock` | Dates in the zone of the computer, from the system’s own functions |
 | `help` | The topics behind F1 in ten languages, their search, and the links to the chapters of the videos |
 | `view` | Paged text and hexadecimal reading |
 | `job` | Progress, pause, cancel, questions to the user |

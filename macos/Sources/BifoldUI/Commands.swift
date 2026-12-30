@@ -66,7 +66,7 @@ enum Command: String, CaseIterable {
     case pack, unpack, testArchive, openAsArchive, checksums, verifyChecksums, split, join
     case newTab, closeTab, lockTab, nextTab, previousTab, switchPanel, swapPanels, samePath, openInOther
     case back, forward, up, home, goTo, places, connect, addFavourite, workspaces, refresh
-    case palette, inspect, addons, fonts
+    case palette, admin, inspect, addons, fonts
     case mark, markAll, unmarkAll, invert, selectGroup, unselectGroup, filter, folderSizes
     case toggleHidden, toggleToolbar, toggleCentre, togglePreview, find, compareFolders, compareFiles, duplicates, usage, operations, help, shortcuts, update, undo, redo
 
@@ -122,6 +122,7 @@ enum Command: String, CaseIterable {
         case .palette: "Command Palette…"
         case .inspect: "Check Names and Types"
         case .addons: "Add-ons…"
+        case .admin: "Administrator Access…"
         case .fonts: "Fonts and Colours…"
         case .refresh: "Refresh"
         case .mark: "Select or Deselect Item"
@@ -267,6 +268,7 @@ enum Command: String, CaseIterable {
         case .inspect: "eyeglasses"
         case .addons: "puzzlepiece.extension"
         case .fonts: "textformat"
+        case .admin: "lock.shield"
         case .markAll: "checkmark.circle"
         case .unmarkAll: "circle.dashed"
         case .invert: "circle.lefthalf.filled"
@@ -336,6 +338,7 @@ enum Command: String, CaseIterable {
         case .inspect: "Find misleading names, and content that is not what the name says"
         case .fonts: "Choose the font, size and colours of the lists"
         case .addons: "Add your own commands, which run a program on the selected files"
+        case .admin: "Open folders and repeat steps that need an administrator, until you end it"
         case .markAll: "Select everything in this panel"
         case .unmarkAll: "Select nothing"
         case .invert: "Select what is not selected, and the other way round"
@@ -355,7 +358,7 @@ enum Command: String, CaseIterable {
         ("Select", [.mark, .markAll, .unmarkAll, .invert, nil, .selectGroup, .unselectGroup, nil, .filter, .folderSizes]),
         ("Go", [.back, .forward, .up, .home, .goTo, nil, .places, .connect, .addFavourite, .workspaces, nil, .switchPanel, .swapPanels, .samePath, .openInOther, nil, .nextTab, .previousTab, .lockTab]),
         ("View", [.toggleToolbar, .toggleCentre, .togglePreview, .toggleHidden, .refresh, nil, .fonts]),
-        ("Tools", [.palette, nil, .find, .duplicates, .usage, nil, .compareFolders, .compareFiles, nil, .pack, .unpack, .testArchive, nil, .checksums, .verifyChecksums, .inspect, nil, .split, .join, nil, .addons]),
+        ("Tools", [.palette, nil, .find, .duplicates, .usage, nil, .compareFolders, .compareFiles, nil, .pack, .unpack, .testArchive, nil, .checksums, .verifyChecksums, .inspect, nil, .split, .join, nil, .admin, .addons]),
     ]
 
     /// Built once per settings change; the first command to claim a key wins.

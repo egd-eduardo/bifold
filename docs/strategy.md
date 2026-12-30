@@ -19,7 +19,7 @@ Written 2026-12-25 for the work after 0.3. It says what Bifold is for, what it w
 | No tree, no custom commands | Power users of other programs miss them |
 | Little tested on other people's computers | Unknown faults |
 
-**Technical debt.** `chrono` is unmaintained. The Windows and Linux apps repeat each other in places. There is no continuous integration.
+**Technical debt.** The Windows and Linux apps repeat each other in places. There is no continuous integration.
 
 ## 2. The market
 
@@ -87,7 +87,7 @@ This can be defended because it needs an engine that owns each step of an operat
 1. Undo and a lasting history in all three apps (built)
 2. Windows: servers, dark mode, dragging out
 3. Automatic builds and tests on GitHub for all three systems
-4. Replace `chrono`
+4. Replace `chrono` (done)
 
 **Priority 2, different**
 

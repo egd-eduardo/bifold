@@ -32,7 +32,7 @@ fn main() {
     fs::write(&blob, &data).unwrap();
     drop(data);
 
-    let open = |p: &Path| Listing::open(Location { path: p.into(), inner: None }, None).unwrap();
+    let open = |p: &Path| Listing::open(Location { path: p.into(), inner: None, found: None }, None).unwrap();
     println!("| Operation ({n} files; 256 MB blob) | Median |\n|---|---|");
     timed("Open and sort folder", 5, || open(&big).len());
     let mut l = open(&big);

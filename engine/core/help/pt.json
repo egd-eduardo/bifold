@@ -4,7 +4,7 @@
   "title": "A janela",
   "steps": [
    "Há sempre duas pastas lado a lado. O painel realçado é o ativo, e é a partir dele que os comandos funcionam.",
-   "A barra acima da lista mostra onde está. Clique em qualquer parte para ir até lá, ou no símbolo do disco para ver as suas unidades e os favoritos.",
+   "A barra acima da lista mostra onde está. Clique em qualquer parte para ir até lá, ou no símbolo do disco para ver as suas unidades e os favoritos. Se escolher a unidade que o outro painel mostra, abre-se a mesma pasta; escolha-a outra vez para ir para a própria unidade.",
    "A barra de ferramentas tem os comandos mais usados. Pare o ponteiro sobre um botão para ler o que faz.",
    "A faixa do meio seleciona ficheiros, e copia, move e compara entre os dois lados.",
    "Os botões em baixo mostram as teclas de função, de F3 a F8. Num portátil Mac, mantenha a tecla fn premida, ou use Comando e o número."
@@ -32,7 +32,7 @@
   "id": "copy",
   "title": "Copiar, mover e novas pastas",
   "steps": [
-   "F5 copia a seleção para o outro painel, e F6 move-a. Pode mudar o destino, e pedir ao Bifold que verifique a cópia, lendo-a de novo.",
+   "F5 copia a seleção para o outro painel, e F6 move-a. Pode mudar o destino, e pedir ao Bifold que verifique a cópia, lendo-a de novo. Para mudar o nome de um só item com F6, escreva apenas o novo nome.",
    "F7 cria uma nova pasta. Com uma barra, cria várias pastas, umas dentro das outras.",
    "Se um ficheiro já existir, o Bifold mostra os dois, com tamanho e data. Mantenha ambos, ignore, substitua, ou substitua só se o seu for mais recente.",
    "Assinale a caixa para usar a mesma resposta em todos os outros."
@@ -86,7 +86,8 @@
   "title": "Procurar ficheiros",
   "steps": [
    "Procurar ficheiros procura pelo nome, pelo texto que contêm, pelo tamanho e pela data.",
-   "Também procura nomes dentro de arquivos comprimidos. A partir dos resultados, pode ver um ficheiro ou mostrá-lo na sua pasta."
+   "Também procura nomes dentro de arquivos comprimidos. A partir dos resultados, pode ver um ficheiro ou mostrá-lo na sua pasta.",
+   "Listar tudo no painel coloca os ficheiros encontrados no painel ativo. Aí pode selecioná-los, copiá-los, movê-los e renomeá-los em conjunto, estejam em que pastas estiverem. A pasta aparece depois de cada nome. Para pôr algo novo, abra primeiro uma pasta."
   ]
  },
  {
@@ -163,6 +164,16 @@
    "Alguns ficheiros fingem ser outra coisa. O Bifold assinala-os a vermelho, por exemplo invoice.pdf.exe, que é um programa e não uma fatura.",
    "E pergunta antes de abrir um deles.",
    "Verificar nomes e tipos percorre pastas inteiras, e compara cada nome com o que o ficheiro contém de facto."
+  ]
+ },
+ {
+  "id": "admin",
+  "title": "Quando é preciso um administrador",
+  "steps": [
+   "O Bifold trabalha com os seus próprios direitos. Se o sistema recusar um passo, ou não o deixar abrir uma pasta, o Bifold avisa e propõe continuar como administrador. Nada acontece até aceitar.",
+   "No Mac e no Linux, o sistema pede a palavra-passe de um administrador. O Bifold nunca a vê. Só os passos recusados são feitos com esses direitos, por um pequeno auxiliar. Acesso de administrador, no menu Ferramentas, termina-o; caso contrário, termina após cinco minutos sem utilização.",
+   "No Windows, o Bifold fecha e volta a abrir como administrador, com os mesmos separadores. O passo recusado é então concluído automaticamente. O título diz Administrador até o fechar. Tudo o que fizer então tem esses direitos, por isso feche-o quando terminar e abra-o de novo normalmente.",
+   "Atenção: o que o auxiliar fez no Mac ou no Linux não pode ser desfeito, e o que ele elimina não vai para o Lixo."
   ]
  },
  {

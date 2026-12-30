@@ -41,11 +41,12 @@ What follows, with effort, risk and criteria, is in the [assessment](assessment.
 ## Next
 
 - [ ] Automatic builds and tests on GitHub
-- [ ] Test on a real Intel/AMD computer with Windows, and one with Linux
+- [x] Test on Intel/AMD processors with Windows and Linux (GitHub’s machines)
+- [ ] Test on Intel/AMD computers on a desk, with Windows 10 and a full Linux desktop
 - [ ] Windows: dark mode, dragging out
 - [ ] Linux: mounting drives, Flatpak
 - [ ] Windows and Linux: screen readers, keys changed in a window
-- [ ] Replace the date library `chrono`, which is no longer maintained
+- [x] Replace the date library `chrono`, which is no longer maintained
 
 ## After that
 

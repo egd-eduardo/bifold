@@ -4,7 +4,7 @@
   "title": "The window",
   "steps": [
    "There are always two folders side by side. The highlighted panel is the active one, and commands start from there.",
-   "The bar above the list shows where you are. Click any part of it to go there, or click the disk symbol to see your drives and favourites.",
+   "The bar above the list shows where you are. Click any part of it to go there, or click the disk symbol to see your drives and favourites. If you choose the drive that the other panel shows, you get the same folder; choose it again for the drive itself.",
    "The toolbar holds the most used commands. Rest the pointer on a button to read what it does.",
    "The strip in the middle selects files, and copies, moves and compares between the two sides.",
    "The buttons at the bottom show the function keys, from F3 to F8. On a Mac laptop, hold the fn key, or press Command and the number instead."
@@ -32,7 +32,7 @@
   "id": "copy",
   "title": "Copy, move and new folders",
   "steps": [
-   "F5 copies the selection to the other panel, and F6 moves it. You can change the destination, and let Bifold verify the copy by reading it again.",
+   "F5 copies the selection to the other panel, and F6 moves it. You can change the destination, and let Bifold verify the copy by reading it again. To rename a single item with F6, write only its new name.",
    "F7 makes a new folder. With a slash, you create several folders inside each other.",
    "If a file exists already, Bifold shows both, with size and date. Keep both, skip, replace, or replace only if yours is newer.",
    "Tick the box to use the same answer for all the others."
@@ -86,7 +86,8 @@
   "title": "Finding files",
   "steps": [
    "Find Files searches by name, by the text inside, by size and by date.",
-   "It also looks inside archives, for names. From the results, you can view a file or show it in its folder."
+   "It also looks inside archives, for names. From the results, you can view a file or show it in its folder.",
+   "List All in Panel puts the files that were found into the active panel. Select, copy, move and rename them there together, whichever folders they are in. The folder is written after each name. To put something new somewhere, open a folder first."
   ]
  },
  {
@@ -163,6 +164,16 @@
    "Some files pretend to be something else. Bifold marks them in red, for example invoice.pdf.exe, which is a program and not an invoice.",
    "It also asks before opening one.",
    "Check Names and Types looks through whole folders, and compares each name with what the file really contains."
+  ]
+ },
+ {
+  "id": "admin",
+  "title": "When an administrator is needed",
+  "steps": [
+   "Bifold works with your own rights. If the system refuses a step, or does not let you open a folder, Bifold says so and offers to go on as administrator. Nothing happens until you agree.",
+   "On a Mac and on Linux, the system asks for the password of an administrator. Bifold itself never sees it. Only the steps that were refused are done with these rights, by a small helper. Administrator Access in the Tools menu ends it; otherwise it ends after five minutes without use.",
+   "On Windows, Bifold closes and opens again as administrator, with the same tabs. The step that was refused is then finished by itself. Its title says Administrator until you close it. Everything you do then has these rights, so close it when you have finished, and open it normally again.",
+   "Take care: Undo cannot take back what the helper did on a Mac or on Linux, and what it deletes does not go to the Trash."
   ]
  },
  {

@@ -86,7 +86,7 @@ fn everything(name: &str, root: &Path) {
     assert!(r.errors.is_empty(), "{:?}", r.errors);
     assert_eq!(tree(&root.join("src")), want);
     assert_eq!(names(&at(name, "src")), ["a.txt", "big", "sub/"]);
-    let l = Listing::open(Location { path: at(name, "src"), inner: None }, None).unwrap();
+    let l = Listing::open(Location { path: at(name, "src"), inner: None, found: None }, None).unwrap();
     assert_eq!(l.row(0).unwrap().0.name, "..");
     assert_eq!(measure(&q, &at(name, "src")).unwrap().1, 3_000_010);
     let back = here.path().join("back");

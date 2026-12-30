@@ -3,6 +3,7 @@
 use bifold_core::history;
 use bifold_core::i18n::tr;
 use bifold_core::t;
+use crate::app::app;
 use crate::form;
 use crate::format::{bytes, count, date};
 use crate::win::*;
@@ -195,13 +196,17 @@ fn question(owner: HWND, q: &Question) -> Answer {
 pub fn report(owner: HWND, title: &str, r: &Result<Report>) {
     match r {
         Err(e) if e.is_cancelled() => {}
-        Err(e) => form::tell(owner, title, &e.to_string()),
+        Err(e) => app().refused(owner, title, e, &[]),
         Ok(r) if !r.errors.is_empty() => {
             let mut t: Vec<_> = r.errors.iter().take(8).map(|e| e.to_string()).collect();
             if r.errors.len() > 8 {
                 t.push(t!("… and {} more", r.errors.len() - 8));
             }
-            form::tell(owner, title, &t.join("\r\n"));
+            if r.admin.is_empty() {
+                form::tell(owner, title, &t.join("\r\n"));
+            } else {
+                app().restart_as_admin(owner, title, &t.join("\n"), None, &r.admin);
+            }
         }
         Ok(_) => {}
     }

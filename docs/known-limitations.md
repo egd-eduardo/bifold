@@ -26,7 +26,7 @@ The Windows app was tested on Windows 11 on ARM, in a virtual machine at 125 % s
 
 ## Linux
 
-The Linux app was tested on Debian 13 in a virtual machine on ARM, with X11 and with Wayland. The Intel/AMD version was tested there too, through an emulator, without its server connections. **It has not run on a PC with an Intel or AMD processor, nor on Ubuntu, Fedora or a full GNOME or KDE desktop.**
+The Linux app was tested on Debian 13 in a virtual machine on ARM, with X11 and with Wayland. The Intel/AMD version was tested on GitHub’s Ubuntu 24.04 machines with X11, without its server connections. **It has not run on a PC on a desk, nor on Fedora or a full GNOME or KDE desktop.**
 
 - It needs GTK 4.12. Ubuntu 22.04 and Debian 12 are too old.
 - Not there yet: mounting and ejecting drives, the picture of what takes up space (there is a list), own programs by file type.
@@ -55,11 +55,26 @@ The Linux app was tested on Debian 13 in a virtual machine on ARM, with X11 and 
 - A replaced file comes back only if it was kept: for 30 days, up to 5 GB in all, and not on network drives. On other drives, kept files are in a hidden folder `.bifold-kept`.
 - Undoing a copy moves the copies to the Trash. On a drive without a Trash they stay, and Bifold says so.
 - After an edit that keeps both size and time of a file, Bifold cannot see that the file changed.
-- Undo was tested on macOS, on Windows 11 for ARM and on Debian 13 for ARM (X11 and Wayland). The Intel/AMD versions for Windows and Linux passed the same tests under emulation, not yet on a real Intel/AMD computer.
+- Undo was tested on macOS, on Windows 11 for ARM and on Debian 13 for ARM (X11 and Wayland). The Intel/AMD versions for Windows and Linux passed the same tests on GitHub’s machines.
 - Workspaces were tested on the same systems as undo. A workspace remembers folders, tabs, locks and the divider, not selections or filters. A folder that is gone opens the nearest one left.
 - No directory tree yet.
 - Continuing works for copies and moves on this computer, not for servers or archives. A single file that was cut off is copied again from its start.
 - Check Names and Types knows common kinds of files only. “Not recognised” is not a warning, and a file without a mark is not proven safe. It does not replace a virus scanner.
+
+## Search results in a panel
+
+- The list is as old as the search: files that are created later are not in it. Files that are gone disappear when the panel is read again.
+- Lists end with Bifold. The next time, the tab shows the folder that was searched.
+- Hits inside archives stay in the search window.
+
+## Administrator rights
+
+- What was done with them on a Mac or on Linux cannot be undone from Bifold, and deleting is permanent.
+- Files that only an administrator may read cannot be viewed, edited, previewed, packed or searched on a Mac or on Linux. Copy them first, which works.
+- On Windows, Bifold finishes a refused copy, move, deletion, new folder or new name by itself after the restart. Extracting and changes inside archives have to be started again.
+- On a Mac, some places stay closed even to an administrator, because macOS protects them. Bifold does not offer it there.
+- On Linux this needs `pkexec` (polkit) and a desktop that shows its password dialog.
+- On Windows, everything in Bifold and every program started from it has these rights until you close it. Files cannot be dragged into it from other programs, and network drives may be missing. If you sign in there with another person’s account, that account’s settings apply.
 
 ## Own commands
 

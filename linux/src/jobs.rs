@@ -153,6 +153,7 @@ pub fn report(owner: &gtk::Window, title: &str, r: &Result<Report>) {
     match r {
         Err(e) if e.is_cancelled() => {}
         Err(e) => form::tell(owner, title, &e.to_string()),
+        Ok(r) if !r.admin.is_empty() => crate::app::app().offer_rest(owner, title, r),
         Ok(r) if !r.errors.is_empty() => {
             let mut t: Vec<_> = r.errors.iter().take(8).map(|e| e.to_string()).collect();
             if r.errors.len() > 8 {

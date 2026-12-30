@@ -11,6 +11,7 @@ use crate::jobs::{self, HWND2, Show};
 use crate::panel::{folder, name_of};
 use crate::win::*;
 use crate::{addons, settings, viewer};
+use bifold_core::admin::Task;
 use bifold_core::compare::{self as cmp, Change, CompareOptions, Direction, State, Step};
 use bifold_core::criteria::Criteria;
 use bifold_core::error::Result;
@@ -230,6 +231,11 @@ fn act(f: impl Fn(&Rc<ListWindow>) + 'static) -> Act {
 fn nothing() -> Act {
     act(|_| {})
 }
+fn show_main() {
+    let a = app();
+    unsafe { SetForegroundWindow(a.window.get()) };
+    a.activate(a.side.get());
+}
 /// Show an item in the active panel.
 fn reveal(p: &Path) {
     let a = app();
@@ -262,15 +268,36 @@ pub fn find(root: PathBuf) {
     };
     let q = Query {
         roots: vec![a.text(0).trim().into()],
-        criteria: Criteria { pattern, min_size: number(7).map(|n| n << 10), max_size: number(8).map(|n| n << 10), after: number(9).map(|d| chrono::Utc::now().timestamp() - (d.min(1 << 20) as i64) * 86400), ..Criteria::default() },
+        criteria: Criteria { pattern, min_size: number(7).map(|n| n << 10), max_size: number(8).map(|n| n << 10), after: number(9).map(|d| bifold_core::clock::now() - (d.min(1 << 20) as i64) * 86400), ..Criteria::default() },
         text: a.text(2).into(), text_regex: a.on(3), text_case_sensitive: a.on(4), include_hidden: a.on(5), in_archives: a.on(6), ..Query::default()
     };
+    let (root, found) = (PathBuf::from(a.text(0).trim()), Rc::new(RefCell::new((Vec::<PathBuf>::new(), 0u64))));
+    let f = found.clone();
+    let list = act(move |x| {
+        let f = f.borrow();
+        match bifold_core::found::keep(&root, &f.0) {
+            Ok(l) => {
+                if f.1 > 0 {
+                    x.note(&t!("{} inside archives cannot be listed in a panel.", count(f.1, "result")));
+                }
+                show_main();
+                app().panel().go(l, None);
+            }
+            Err(e) => tell(x.window.get(), "The results could not be listed", &e.to_string()),
+        }
+    });
     let x = ListWindow::new("Find Files", &[("Name", 220, false), ("Folder", 380, false), ("Size", 80, true), ("Date modified", 130, false), ("Text", 260, false)], vec![
-        ("View", act(|x| if let Some(i) = x.selected().first() { viewer::show(&row_path(x, *i)) })), ("Go to File", reveal_row()),
+        ("View", act(|x| if let Some(i) = x.selected().first() { viewer::show(&row_path(x, *i)) })), ("Go to File", reveal_row()), ("List All in Panel", list),
     ], reveal_row());
+    enable(x.buttons[2].0, false);
     let y = x.clone();
     let items = Rc::new(move |v: serde_json::Value| {
         let hits: Vec<Hit> = serde_json::from_value(v).unwrap_or_default();
+        let mut f = found.borrow_mut();
+        for h in &hits {
+            if h.inner.is_some() { f.1 += 1 } else { f.0.push(h.path.clone().into()) }
+        }
+        enable(y.buttons[2].0, !f.0.is_empty());
         y.add(hits.into_iter().map(|h| {
             let p = Path::new(&h.path);
             let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
@@ -481,10 +508,11 @@ pub fn batch_rename(paths: Vec<PathBuf>, r: RenameRule) {
         x.close();
         batch_rename(p.clone(), q.clone());
     });
+    let pairs: Vec<_> = v.iter().filter(|r| r.old != r.new).map(|r| (PathBuf::from(&r.path), Path::new(&r.path).with_file_name(&r.new))).collect();
     let go = act(move |x| {
         match core::batch_rename(&paths, &r) {
             Ok(_) => x.close(),
-            Err(e) => tell(x.window.get(), "Nothing was renamed", &e.to_string()),
+            Err(e) => app().refused(x.window.get(), "Nothing was renamed", &e, &[Task::RenameAll { pairs: pairs.clone() }]),
         }
         app().refresh();
     });

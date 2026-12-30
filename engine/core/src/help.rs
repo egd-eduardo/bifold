@@ -56,6 +56,7 @@ const COMMANDS: &[(&str, &[&str])] = &[
     ("google", &["connect"]),
     ("clouds", &["connect"]),
     ("safe", &["inspect"]),
+    ("admin", &["admin"]),
     ("commands", &["palette", "addons"]),
     ("settings", &["settings", "shortcuts"]),
     ("updates", &["update"]),
@@ -122,11 +123,12 @@ mod tests {
         }
     }
     #[test]
-    fn every_video_has_every_topic() {
+    fn every_video_has_the_topics_of_its_time() {
         serde_json::from_str::<HashMap<String, Video>>(include_str!("../help/videos.json")).unwrap();
         for (l, v) in VIDEOS.iter() {
             assert!(i18n::LANGUAGES.iter().any(|x| x.code == l) && v.quick.len() == 11 && v.full.len() == 11 && v.quick != v.full, "{l}");
-            let at: Vec<u32> = COMMANDS.iter().map(|c| v.at[c.0]).collect();
+            // Written after the videos were made: such a topic has no button for them.
+            let at: Vec<u32> = COMMANDS.iter().filter(|c| c.0 != "admin").map(|c| v.at[c.0]).collect();
             assert!(at.is_sorted_by(|a, b| a < b) && at[0] > 0, "{l}: {at:?}");
         }
     }

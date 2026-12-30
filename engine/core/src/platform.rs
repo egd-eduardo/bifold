@@ -93,6 +93,74 @@ pub fn try_clone(_: &Path, _: &Path) -> bool {
     false
 }
 
+/// Whether this program has the rights of an administrator.
+pub fn is_admin() -> bool {
+    #[cfg(unix)]
+    // SAFETY: always succeeds.
+    return unsafe { libc::geteuid() } == 0;
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
+        use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+        let (mut token, mut e, mut n) = (std::ptr::null_mut(), TOKEN_ELEVATION { TokenIsElevated: 0 }, 0);
+        // SAFETY: live outputs of the sizes given; the token is closed after use.
+        unsafe {
+            if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+                return false;
+            }
+            let ok = GetTokenInformation(token, TokenElevation, (&raw mut e).cast(), size_of::<TOKEN_ELEVATION>() as u32, &mut n);
+            CloseHandle(token);
+            ok != 0 && e.TokenIsElevated != 0
+        }
+    }
+}
+/// Whether the system refused something that it allows an administrator.
+pub fn admin_could(e: &io::Error) -> bool {
+    let refused = match e.raw_os_error() {
+        #[cfg(unix)]
+        Some(libc::EACCES) => true,
+        // On a Mac this is its own protection, which holds for administrators too.
+        #[cfg(all(unix, not(target_os = "macos")))]
+        Some(libc::EPERM) => true,
+        // Access denied; elevation required
+        #[cfg(windows)]
+        Some(5 | 740) => true,
+        _ => false,
+    };
+    refused && !is_admin() && !crate::admin::serving()
+}
+/// Whether taking `p` out of its folder is not allowed to this account.
+pub fn lacks_rights(p: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        // SAFETY: a valid C string.
+        let shut = |p: &Path| cpath(p).is_ok_and(|c| check(unsafe { libc::access(c.as_ptr(), libc::W_OK) }).is_err_and(|e| admin_could(&e)));
+        // A folder that moves gets another parent, which is a change to itself.
+        p.parent().is_some_and(shut) || fs::symlink_metadata(p).is_ok_and(|m| m.is_dir()) && shut(p)
+    }
+    #[cfg(windows)]
+    {
+        let _ = p;
+        false
+    }
+}
+/// Only its owner and an administrator may change the attributes of a file.
+pub fn is_anothers(p: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        // SAFETY: always succeeds.
+        let me = unsafe { libc::geteuid() };
+        me != 0 && !crate::admin::serving() && fs::symlink_metadata(p).is_ok_and(|m| m.uid() != me)
+    }
+    #[cfg(windows)]
+    {
+        let _ = p;
+        false
+    }
+}
+
 /// Carry over permissions, timestamps and, on macOS, ACLs, tags and other
 /// extended attributes. Best effort: many destinations cannot hold them all.
 pub fn copy_metadata(from: &Path, to: &Path, meta: &Metadata) {
@@ -115,6 +183,33 @@ pub fn copy_metadata(from: &Path, to: &Path, meta: &Metadata) {
             let _ = fs::set_times(to, fs::FileTimes::new().set_modified(t));
         }
         let _ = fs::set_permissions(to, meta.permissions());
+    }
+}
+/// The same between open files, for the helper with administrator rights. A
+/// file that would run with the rights of its owner loses that: the owner
+/// may be the administrator now.
+#[cfg(unix)]
+pub(crate) fn copy_metadata_open(from: &File, to: &File, meta: &Metadata) {
+    use std::os::{fd::AsRawFd, unix::fs::PermissionsExt};
+    let mode = meta.permissions().mode() & if meta.is_dir() { 0o7777 } else { 0o1777 };
+    #[cfg(target_os = "macos")]
+    {
+        unsafe extern "C" {
+            fn fcopyfile(from: i32, to: i32, state: *mut libc::c_void, flags: u32) -> i32;
+        }
+        // Lists of access and extended attributes; the rest follows for every system.
+        // SAFETY: both descriptors are open; a null state is documented as allowed.
+        unsafe { fcopyfile(from.as_raw_fd(), to.as_raw_fd(), std::ptr::null_mut(), 0b101) };
+    }
+    let _ = from.as_raw_fd();
+    if let Ok(t) = meta.modified() {
+        let _ = to.set_times(fs::FileTimes::new().set_modified(t));
+    }
+    let _ = to.set_permissions(fs::Permissions::from_mode(mode));
+    #[cfg(target_os = "macos")]
+    if std::os::macos::fs::MetadataExt::st_flags(meta) & libc::UF_HIDDEN != 0 {
+        // SAFETY: the descriptor is open.
+        unsafe { libc::fchflags(to.as_raw_fd(), libc::UF_HIDDEN) };
     }
 }
 

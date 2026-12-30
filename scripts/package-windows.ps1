@@ -42,6 +42,6 @@ if ($iscc) {
 } else { Write-Warning 'Inno Setup 6 is not installed, so there is no installer. Get it from https://jrsoftware.org' }
 foreach ($f in $made) {
     $hash = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
-    Set-Content -NoNewline "$f.sha256" "$hash  $(Split-Path -Leaf $f)`n"
+    [IO.File]::WriteAllText("$pwd/$f.sha256", "$hash  $(Split-Path -Leaf $f)`n")
     '{0}  {1:N1} MB' -f $f, ((Get-Item $f).Length / 1MB)
 }

@@ -508,6 +508,30 @@ impl Test {
         next(|f| f.press(0));
         key("f2");
         self.check("renaming never replaces", l.join("Renamed").exists() && l.join("Music\\song.mp3").exists());
+        for (from, to) in [("Renamed", "By F6"), ("By F6", "Renamed")] {
+            cursor_on(p, from);
+            let shown = r.join(from).display().to_string();
+            next(move |f| {
+                assert_eq!(f.value(0), shown);
+                f.set(0, to);
+                f.press(0);
+            });
+            key("f6");
+        }
+        self.check("F6 with only a name renames", l.join("Renamed\\Inside").is_dir() && !l.join("By F6").exists() && !r.join("Renamed").exists());
+        let root = l.ancestors().last().expect("a drive").to_path_buf();
+        p.go_to_place(root.clone());
+        self.check("the drive of the other panel opens its folder", shows(p, &r));
+        cursor_on(p, "Notes.txt");
+        next(|f| {
+            assert_eq!(f.value(0), "Notes.txt");
+            f.press(1);
+        });
+        key("f6");
+        p.go_to_place(root.clone());
+        self.check("and then the drive itself", shows(p, &root));
+        p.go(folder(&l), None);
+        shows(p, &l);
         cursor_on(p, "Renamed");
         self.next_shot("delete", |f| f.press(1));
         key("shift+delete");
@@ -548,7 +572,38 @@ impl Test {
         q.go(folder(&into), None);
         shows(q, &into);
         key("ctrl+v");
-        self.check("files travel over the clipboard", read(into.join("Notes.txt")) == "hello\r\n");
+        let there = read(into.join("Notes.txt")) == "hello\r\n";
+        if !there {
+            use windows_sys::Win32::System::DataExchange::{CloseClipboard, GetOpenClipboardWindow, IsClipboardFormatAvailable, OpenClipboard};
+            // Which of the two steps it was, and whether somebody holds the clipboard
+            let (holder, files, opens) = unsafe { (GetOpenClipboardWindow(), IsClipboardFormatAvailable(15), OpenClipboard(a.window.get())) };
+            let why = std::io::Error::last_os_error();
+            unsafe { CloseClipboard() };
+            self.check(&format!("clipboard: held by {holder:?}, files {files}, opens {opens}, {why}"), false);
+        }
+        self.check("files travel over the clipboard", there);
+        // Another program has it for a moment, and then for longer
+        let hold = |ms| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let t = std::thread::spawn(move || unsafe {
+                use windows_sys::Win32::System::DataExchange::{CloseClipboard, OpenClipboard};
+                let ok = OpenClipboard(std::ptr::null_mut()) != 0;
+                _ = tx.send(());
+                std::thread::sleep(std::time::Duration::from_millis(ms));
+                CloseClipboard();
+                ok
+            });
+            _ = rx.recv();
+            t
+        };
+        fs::remove_file(into.join("Notes.txt")).unwrap_or_default();
+        let t = hold(200);
+        key("ctrl+v");
+        self.check("a clipboard in use is waited for", t.join().unwrap_or(false) && wait(|| into.join("Notes.txt").exists()));
+        let t = hold(1500);
+        next(|f| f.press(0));
+        key("ctrl+v");
+        self.check("one that stays in use is told", t.join().unwrap_or(false) && SCRIPT.with_borrow(|s| s.as_ref().is_some_and(|s| s.is_empty())));
         q.go(folder(&r), None);
         shows(q, &r);
         a.activate(0);
@@ -579,7 +634,7 @@ impl Test {
             };
             if kind == 0 { self.next_shot("archive", f) } else { next(f) }
             key("alt+f5");
-            let inside = Location { path: l.join(name), inner: Some(String::new()) };
+            let inside = Location { path: l.join(name), inner: Some(String::new()), found: None };
             cursor_on(p, name);
             key("return");
             self.check(&format!("{name} opens as a folder"), wait(|| p.at() == inside && !p.loading.get()) && cursor_on(p, "Projects"));
@@ -706,6 +761,83 @@ impl Test {
         settings::load();
         self.check("older toolbars get the button for servers", settings::with(|s| s.toolbar == old));
     }
+    /// What the system refuses to somebody without the rights of an administrator.
+    /// The test never gets such rights, and never asks Windows for them.
+    fn admin(&mut self, a: &Rc<App>) {
+        let (l, r) = (self.l.clone(), self.r.clone());
+        let system = app::windows_dir();
+        let q = &a.panels[1];
+        self.check("what the new Bifold is told", app::admin_args(7, 1, None, Some(Path::new("D:\\"))) == "--after 7 --side 1 \"D:\\.\"" && app::admin_args(7, 0, None, Some(Path::new("C:\\a b"))) == "--after 7 --side 0 \"C:\\a b\"" && app::admin_args(7, 0, Some(&("C:\\a b".into(), "12".into())), None) == "--after 7 --side 0 --finish \"C:\\a b\" 12");
+        self.finishes(a);
+        if app::is_admin() {
+            // Everything is allowed then, so that nothing is offered.
+            self.check("the title says administrator", crate::win::text(a.window.get()).starts_with("Administrator: ") && a.state(Command::Admin) == (false, true));
+            return;
+        }
+        self.check("the title says nothing", !crate::win::text(a.window.get()).contains("Administrator") && a.state(Command::Admin) == (true, false));
+        a.activate(1);
+        q.go(folder(&system), None);
+        shows(q, &system);
+        self.next_shot("admin-offer", |f| f.press(1));
+        next(|f| {
+            f.set(0, "bifold-self-test");
+            f.press(0);
+        });
+        // The name is asked first.
+        SCRIPT.with_borrow_mut(|s| s.as_mut().expect("the test has started").swap(0, 1));
+        key("f7");
+        settle();
+        self.check("a refused folder offers an administrator", SCRIPT.with_borrow(|s| s.as_ref().is_some_and(|s| s.is_empty())) && !system.join("bifold-self-test").exists());
+        q.go(folder(&r), None);
+        shows(q, &r);
+        a.activate(0);
+        cursor_on(&a.panels[0], "Notes.txt");
+        let to = system.display().to_string();
+        next(move |f| {
+            f.set(0, &format!("{to}\\bifold-self-test.txt"));
+            f.press(0);
+        });
+        self.next_shot("admin-copy", |f| f.press(1));
+        key("f5");
+        settle();
+        self.check("so does a refused copy", SCRIPT.with_borrow(|s| s.as_ref().is_some_and(|s| s.is_empty())) && !system.join("bifold-self-test.txt").exists());
+        let shut = system.join("System32\\config");
+        next(|f| f.press(1));
+        a.panels[0].go(folder(&shut), None);
+        settle();
+        self.check("and a closed folder, which stays closed", SCRIPT.with_borrow(|s| s.as_ref().is_some_and(|s| s.is_empty())) && shows(&a.panels[0], &l));
+        next(|f| f.press(0));
+        a.run(Command::Admin);
+        settle();
+        self.check("the command asks before anything happens", SCRIPT.with_borrow(|s| s.as_ref().is_some_and(|s| s.is_empty())));
+    }
+    /// The other half: what the new Bifold does with the note, here in folders of the test.
+    fn finishes(&mut self, a: &Rc<App>) {
+        use bifold_core::admin::{Refused, Task, leave_note};
+        let (l, r) = (self.l.clone(), self.r.clone());
+        let old = l.join("finish old.txt");
+        write(&old, "kept");
+        let gone = |p: &Path| wait(|| !p.exists());
+        let run = |t: Vec<Task>| {
+            let (file, sum) = leave_note(&t).expect("a note");
+            a.finish(&file, &sum);
+            gone(&file)
+        };
+        let one = run(vec![Task::MakeDir { parent: r.clone(), name: "finish\\deep".into() }]) && wait(|| r.join("finish\\deep").is_dir());
+        let two = run(vec![Task::Rename { path: old.clone(), name: "finish new.txt".into() }]) && gone(&old);
+        let (source, target) = (l.join("finish new.txt"), r.join("finish\\new.txt"));
+        let three = run(vec![Task::Transfer { items: vec![Refused { source: source.clone(), target: target.clone(), copied: false }], moving: true, options: Default::default() }]) && gone(&source) && wait(|| read(&target) == "kept");
+        let four = run(vec![Task::Trash { paths: vec![r.join("finish")] }]) && gone(&r.join("finish"));
+        settle();
+        self.check("the refused step is finished without asking again", one && two && three && four);
+        let (file, sum) = leave_note(&[Task::MakeDir { parent: r.clone(), name: "slipped in".into() }]).expect("a note");
+        write(&file, "[]");
+        next(|f| f.press(0));
+        a.finish(&file, &sum);
+        self.check("a note that somebody changed is refused", SCRIPT.with_borrow(|s| s.as_ref().is_some_and(|s| s.is_empty())) && !r.join("slipped in").exists());
+        let _ = fs::remove_file(file);
+        a.activate(0);
+    }
     /// The file that Google gives for a client ID
     fn google(&mut self) {
         let g = self.l.with_file_name("client_secret_test.json");
@@ -747,7 +879,7 @@ impl Test {
         self.shot("help", x.window.get());
         let first = x.topic().map(|t| t.id);
         let known = all.iter().flat_map(|t| t.commands).filter(|n| ALL.iter().any(|c| c.name() == **n)).count();
-        self.check("the help begins with the window", first == Some("window") && all.len() == 20 && known > 40);
+        self.check("the help begins with the window", first == Some("window") && all.len() == 21 && known > 40);
         let right = |t: &help::Topic| x.topic().map(|n| n.id) == Some(t.id) && t.steps.iter().all(|s| x.text().contains(s.as_str())) && (unsafe { IsWindowVisible(x.watch()) } != 0) == t.video.is_some();
         let mut good = 0;
         for t in &all {
@@ -923,7 +1055,7 @@ pub fn run(shots: Option<PathBuf>) -> i32 {
     }
     settle();
     a.activate(0);
-    let parts: [(&str, fn(&mut Test, &Rc<App>)); 12] = [("panels", Test::panels), ("tabs", Test::tabs), ("bars", Test::bars), ("files", Test::files), ("archives", Test::archives), ("tools", Test::tools), ("look", Test::look), ("place", Test::place), ("addons", Test::addons), ("pane", Test::pane), ("updates", Test::updates), ("servers", Test::servers)];
+    let parts: [(&str, fn(&mut Test, &Rc<App>)); 14] = [("panels", Test::panels), ("tabs", Test::tabs), ("bars", Test::bars), ("files", Test::files), ("archives", Test::archives), ("tools", Test::tools), ("found", Test::found), ("admin", Test::admin), ("look", Test::look), ("place", Test::place), ("addons", Test::addons), ("pane", Test::pane), ("updates", Test::updates), ("servers", Test::servers)];
     for (name, f) in parts {
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut t, &a))).is_err() {
             t.check(&format!("{name}: the program failed"), false);

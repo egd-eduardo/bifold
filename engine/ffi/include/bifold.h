@@ -13,6 +13,10 @@
 extern "C" {
 #endif
 
+/* Call first in main: -1 if this is the app; anything else is the exit code of
+ * its helper for administrator rights, which has done its work by then. */
+int32_t bf_admin_serve(void);
+
 typedef struct BfListing BfListing;
 
 /* `name` is not NUL-terminated and is valid until the listing changes. */

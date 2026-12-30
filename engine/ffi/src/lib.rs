@@ -5,10 +5,10 @@
 #![allow(clippy::missing_safety_doc)]
 
 use bifold_core::{
-    addons, archive, compare,
+    addons, admin, archive, compare,
     criteria::Criteria, disguise,
     error::{Error, Kind, Result},
-    help, history, i18n, look,
+    found, help, history, i18n, look,
     job::{Answer, Event, JobCtl},
     listing::{Listing, Location, SortKey},
     ops, platform, remote, search, store, tools, update, view,
@@ -104,6 +104,12 @@ enum Call {
     Started { exe: PathBuf, dir: PathBuf },
     /// Open this app again as soon as it has closed.
     Reopen { exe: PathBuf },
+    /// A list of files for a panel; answers with its location.
+    KeepFound { root: PathBuf, paths: Vec<PathBuf> },
+    /// Whether steps with administrator rights need no password now.
+    AdminActive,
+    /// Gives the rights back; false while something is still being done with them.
+    AdminLeave,
     Languages,
     /// The colours of the lists that follow from a look; null for the system’s.
     Look { look: look::Look },
@@ -156,6 +162,9 @@ fn call(c: Call) -> Result<Value> {
         NewAddonId => out(addons::new_id()),
         Rank { typed, items } => out(addons::rank(&typed, &items)),
         Disguise { name } => Ok(json!({ "reasons": disguise::reasons(&name), "shown": disguise::shown(&name) })),
+        KeepFound { root, paths } => out(found::keep(&root, &paths)?),
+        AdminActive => out(admin::active()),
+        AdminLeave => out(admin::leave()),
         Languages => Ok(i18n::LANGUAGES.iter().map(|l| json!({ "code": l.code, "name": l.name })).collect()),
         Look { look } => Ok(json!({ "shown": look.shown(), "offered": look.offered(), "hard_to_read": look.hard_to_read() })),
         AnswerLook { look, scheme, colours } => out(look.answered(&scheme, colours)),
@@ -209,6 +218,9 @@ enum Work {
     Connections,
     Connect { name: String, kind: String, params: serde_json::Map<String, Value>, #[serde(default)] folder: String },
     Disconnect { name: String },
+    /// Shows the password dialog of the system, unless the rights are there already.
+    AdminEnter,
+    AsAdmin { tasks: Vec<admin::Task> },
 }
 fn work(w: Work, c: &JobCtl) -> Result<Value> {
     use Work::*;
@@ -247,6 +259,11 @@ fn work(w: Work, c: &JobCtl) -> Result<Value> {
         Connections => out(remote::connections()?),
         Connect { name, kind, params, folder } => out(remote::connect(c, &name, &kind, params, &folder)?),
         Disconnect { name } => out(remote::disconnect(&name)?),
+        AdminEnter => {
+            admin::enter(c)?;
+            Ok(Value::Null)
+        },
+        AsAdmin { tasks } => out(admin::run_all(c, &tasks)?),
     }
 }
 
@@ -329,6 +346,12 @@ pub unsafe extern "C" fn bf_job_answer(id: u64, a: *const c_char) {
         Ok(a) => with_job(id, |j| j.answer(a)),
         Err(_) => with_job(id, |j| j.cancel()),
     }
+}
+
+/// Call first in `main`: -1 if this is the app, else this was its helper and the program ends with this.
+#[unsafe(no_mangle)]
+pub extern "C" fn bf_admin_serve() -> i32 {
+    shielded(|| Ok(admin::serve())).ok().flatten().unwrap_or(-1)
 }
 
 type TrashFn = extern "C" fn(*const c_char, *mut *mut c_char) -> *mut c_char;

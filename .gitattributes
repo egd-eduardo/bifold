@@ -1,1 +1,1 @@
-engine/core/tests/update/update.txt -text
+engine/core/tests/update/*.txt -text

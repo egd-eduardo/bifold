@@ -61,7 +61,7 @@ For companies: [architecture review document](docs/architecture-review.md).
 - **Archives as folders**: browse, create and edit ZIP, 7z and TAR (GZ, BZ2, XZ). Passwords for ZIP and 7z. Read RAR, CAB, ISO and more
 - **Viewer** for text in many encodings, hexadecimal, and on a Mac everything Quick Look can show
 - **Preview pane**, if you switch it on: shows the text or picture under the cursor, on a Mac also PDF, documents, sound and film
-- **Find files** by name, content, size, date and type, also inside archives by name
+- **Find files** by name, content, size, date and type, also inside archives by name; the results can be listed in a panel, to select, copy, move and rename them there together
 - **Servers and cloud storage**: SFTP, FTP, WebDAV, S3, Google Drive, OneDrive and Dropbox, with encrypted sign-in details
 - **See what fills the disk**, as a picture and a list
 - **Compare and synchronise** folders, with every change shown before anything happens
@@ -79,7 +79,7 @@ For companies: [architecture review document](docs/architecture-review.md).
 | F3 | View | Tab | Other panel |
 | F4 | Edit | Return | Open |
 | F5 | Copy | Backspace | Enclosing folder |
-| F6 | Move | Space, Insert | Select |
+| F6 | Move or rename | Space, Insert | Select |
 | F7 | New folder | Num + / Num − | Select / deselect group |
 | F8 | Move to Trash | ⇧F6, F2 | Rename |
 | F9 | Settings | ⌘F | Find files |
@@ -93,7 +93,7 @@ On Windows and Linux, use Ctrl where the table shows ⌘. Shift+Delete deletes p
 <!-- The link #promises is the privacy policy address that Bifold gives for Google’s pages: keep the heading. -->
 ## Promises
 
-No telemetry, no background service, no administrator password. Bifold uses the network only for the servers you connect to, to download [rclone](https://rclone.org) once when you first do, and to look on GitHub for a new version, daily only if you agree. It sends nothing about you or your files. Previewing a file never runs it. No paid version.
+No telemetry, no background service. An administrator password is needed only if you choose to do what the system refused you, and only the system sees it. Bifold uses the network only for the servers you connect to, to download [rclone](https://rclone.org) once when you first do, and to look on GitHub for a new version, daily only if you agree. It sends nothing about you or your files. Previewing a file never runs it. No paid version.
 
 ## Documentation
 

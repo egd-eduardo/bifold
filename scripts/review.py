@@ -162,7 +162,7 @@ if "--pdf" in sys.argv:
         sys.exit("The PDF needs pandoc and Google Chrome")
     style = """<style>@page{size:A4;margin:18mm 16mm} body{font:10.5pt/1.5 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:#1b2333;max-width:none;margin:0;padding:0}
 h1{font-size:24pt;margin:0 0 4mm} h2{font-size:15pt;margin:9mm 0 2mm;border-bottom:1px solid #ccd3e0;padding-bottom:1mm;break-after:avoid} h3{font-size:12pt;break-after:avoid}
-img{max-width:100%;max-height:205mm;display:block;margin:3mm auto} img[alt*="panels"],img[alt*="folders"],img[alt*="replacing"]{max-height:82mm} td:nth-child(2){min-width:28mm} table{border-collapse:collapse;width:100%;font-size:9pt;margin:3mm 0} td,th{border:1px solid #ccd3e0;padding:1.4mm 2mm;text-align:left;vertical-align:top;overflow-wrap:anywhere} th{background:#eef2fa}
+img{max-width:100%;max-height:205mm;display:block;margin:3mm auto} img[alt*="panels"],img[alt*="folders"],img[alt*="replacing"]{max-height:82mm} td:nth-child(2){min-width:28mm} table{border-collapse:collapse;width:100%;font-size:9pt;margin:3mm 0} td,th{border:1px solid #ccd3e0;padding:1.4mm 2mm;text-align:left;vertical-align:top;overflow-wrap:break-word} th{background:#eef2fa}
 tr,img,figure{break-inside:avoid} a{color:#2f5fd0;text-decoration:none} code{font-size:9pt} header,colgroup{display:none}</style>"""
     # Links to other files of the repository work from anywhere.
     def web(m):

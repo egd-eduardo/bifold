@@ -1,4 +1,5 @@
 import AppKit
+import CBifold
 
 @MainActor
 public final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -114,6 +115,11 @@ enum AppMenu {
 
 @MainActor
 public enum Main {
+    /// Ends the program if it was started as the helper of a running Bifold.
+    public nonisolated static func serve() {
+        let code = bf_admin_serve()
+        if code >= 0 { exit(code) }
+    }
     public static func run() {
         Language.start()
         let app = NSApplication.shared
