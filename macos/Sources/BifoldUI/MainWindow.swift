@@ -18,6 +18,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
     private let bottom = stack([], .vertical, spacing: 0)
     private(set) lazy var toolbar = ButtonBar({ [weak self] in _ = self?.run($0) }, addon: { [weak self] in self?.run($0) })
     private var splitReady = false
+    private var adminTimer: Timer?
 
     public override init() {
         window = NSWindow(contentRect: .init(x: 0, y: 0, width: 1240, height: 760), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
@@ -59,6 +60,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         c.fill(all)
         window.contentView = c
         applySettings()
+        Admin.changed = { [weak self] in self?.watchAdmin() }
         NotificationCenter.default.addObserver(self, selector: #selector(applySettings), name: Store.changed, object: nil)
     }
     public func show() {
@@ -233,7 +235,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
             case .up: active.location.parent != nil
             default: true
             }
-        }, on: { [unowned self] in $0 == .toggleHidden && settings.showHidden || $0 == .togglePreview && settings.showPreview || $0 == .lockTab && active.tab.locked }) }
+        }, on: { [unowned self] in $0 == .toggleHidden && settings.showHidden || $0 == .togglePreview && settings.showPreview || $0 == .lockTab && active.tab.locked || $0 == .admin && Admin.active }) }
     }
     func menuItem(_ c: Command) -> NSMenuItem {
         let i = NSMenuItem(title: c.title, action: #selector(menuClicked), keyEquivalent: "")
@@ -260,7 +262,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         let p = active!, loc = p.location
         if loc.isArchive { tell(tr("Extract the files first"), tr("This works on files on disk, not inside an archive.")); return }
         if loc.isRemote { onServer(); return }
-        let scene: JSON = ["files": p.targetPaths, "folder": loc.path, "other": other.location.isLocal ? other.location.path : ""]
+        let scene: JSON = ["files": p.targetPaths, "folder": loc.path, "other": other.location.isFolder ? other.location.path : ""]
         OperationManager.shared.run(a.name, "run_addon", ["addon": jsonObject(a), "scene": scene], window: window, retry: nil, outlives: true, quiet: !a.output) { [weak self] v in
             guard let self else { return }
             refresh()
@@ -304,6 +306,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         if textMeaning(c) != nil { return Sheet.current == nil || c == .markAll }
         let past = c == .undo || c == .redo ? Past.next(redo: c == .redo) : nil
         if let past { i.title = past.undoTitle }
+        if c == .admin { i.state = Admin.active ? .on : .off }
         // A shortcut meant for a panel must not act behind another window.
         guard window.isKeyWindow, Sheet.current == nil else { return false }
         if c == .toggleHidden { i.state = settings.showHidden ? .on : .off }
@@ -337,6 +340,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         case .addons: SettingsWindow.show(tab: "Add-ons")
         case .update: Updates.look(self, asked: true)
         case .palette: Palette.show(self)
+        case .admin: toggleAdmin()
         case .inspect:
             if loc.isArchive { return tell(tr("Extract the files first"), tr("This works on files on disk, not inside an archive.")) }
             if loc.isRemote { return onServer() }
@@ -362,7 +366,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         case .samePath: other.go(loc)
         case .openInOther:
             // On a file, the folder it is in; as on Windows and Linux.
-            if let r = p.cursorRow, r.isDir { other.go(r.isParent ? loc.parent?.0 ?? loc : loc.child(r.name)) } else { other.go(loc) }
+            if let r = p.cursorRow, r.isDir { other.go(r.isParent ? loc.parent?.0 ?? loc : loc.child(r.name)) } else if loc.found != nil, let r = p.cursorRow, let (l, n) = loc.child(r.name).parent { other.go(l, select: n) } else { other.go(loc) }
         case .newTab: p.newTab()
         case .closeTab: if p.tabs.count > 1 { p.closeTab(p.activeTab) } else { window.performClose(nil) }
         case .lockTab: p.toggleLock(p.activeTab)
@@ -408,7 +412,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
             let dir = loc.isArchive ? (loc.path as NSString).deletingLastPathComponent : loc.path
             NSWorkspace.shared.open([URL(fileURLWithPath: dir)], withApplicationAt: t, configuration: NSWorkspace.OpenConfiguration())
         case .copyPath:
-            let s = p.targets.isEmpty ? [loc.display] : p.targets.map { loc.child($0).display }
+            let s = p.targets.isEmpty ? [loc.lasting.display] : p.targets.map { loc.child($0).display }
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(s.joined(separator: "\n"), forType: .string)
         case .pack: needFiles(p) { PackSheet.show(self, $0, to: (self.other.location.isArchive ? loc : self.other.location).path) }
@@ -426,7 +430,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         case .compareFolders:
             guard !left.location.isRemote, !right.location.isRemote else { return onServer() }
             guard !left.location.isArchive, !right.location.isArchive else { return tell(tr("Archives cannot be compared"), tr("Open a folder in both panels first.")) }
-            guard left.location != right.location else { return tell(tr("Both panels show the same folder"), tr("Open the two folders you want to compare side by side.")) }
+            guard left.location.path != right.location.path else { return tell(tr("Both panels show the same folder"), tr("Open the two folders you want to compare side by side.")) }
             SyncWindow(left.location.path, right.location.path, self).present()
         case .compareFiles: compareFiles()
         }
@@ -442,7 +446,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         return true
     }
     /// Folder for results: the other panel, unless it shows an archive.
-    var destination: String { other.location.isLocal ? other.location.path : active.location.path }
+    var destination: String { other.location.isFolder ? other.location.path : active.location.path }
     private func needFiles(_ p: Panel, _ f: @escaping ([String]) -> Void) {
         if p.location.isArchive {
             tell(tr("Extract the files first"), tr("This works on files on disk, not inside an archive."))
@@ -458,8 +462,52 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
             then(v)
         }
     }
-    private func attempt(_ title: String, _ f: () throws -> Void) {
-        do { try f() } catch { Sheet.error(on: window, title, error) }
+    /// `asAdmin` is the same step for an administrator, offered if the system refuses it.
+    private func attempt(_ title: String, asAdmin: JSON? = nil, select: String? = nil, _ f: () throws -> Void) {
+        do { try f() } catch {
+            guard let asAdmin, (error as? EngineError)?.admin == true else { return Sheet.error(on: window, title, error) }
+            offerAdmin(title, error.localizedDescription + "\n\n" + tr("An administrator may be allowed to do it. This step cannot be undone from Bifold.")) { [weak self] in
+                self?.runAsAdmin([asAdmin]) { self?.refresh(select) }
+            }
+        }
+    }
+
+    // MARK: Administrator
+
+    /// Bifold itself never has more rights than the person. A helper gets them for single steps, after the system's password dialog.
+    func offerAdmin(_ title: String, _ message: String, on w: NSWindow? = nil, _ then: @escaping () -> Void) {
+        Sheet.show(on: w ?? window, title, message, buttons: [tr("Continue as Administrator"), tr("Cancel")], symbol: "lock.shield") {
+            if $0 == 0 { self.beginAdmin(on: w, then) }
+        }
+    }
+    func beginAdmin(on w: NSWindow? = nil, _ then: @escaping () -> Void = {}) {
+        if Admin.active { return then() }
+        OperationManager.shared.run(tr("Administrator Access"), "admin_enter", [:], window: w ?? window, retry: nil) { [weak self] v in
+            self?.watchAdmin()
+            if v != nil { then() }
+        }
+    }
+    func runAsAdmin(_ tasks: [JSON], on w: NSWindow? = nil, _ then: @escaping () -> Void) {
+        OperationManager.shared.run(tr("Administrator Access"), "as_admin", ["tasks": tasks], window: w ?? window, retry: nil) { [weak self] _ in
+            self?.watchAdmin()
+            then()
+        }
+    }
+    /// The title says so for as long as the rights last; they end by themselves.
+    func watchAdmin() {
+        let on = Admin.active
+        window.subtitle = on ? tr("Administrator access") : ""
+        updateToolbar()
+        adminTimer?.invalidate()
+        adminTimer = on ? Timer.scheduledTimer(withTimeInterval: 5, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.watchAdmin() } } : nil
+    }
+    private func toggleAdmin() {
+        if Admin.active {
+            if !Admin.leave() { tell(tr("Administrator access is still in use"), tr("Wait until the running operation has finished, or cancel it.")) }
+            watchAdmin()
+        } else {
+            offerAdmin(tr("Begin administrator access?"), tr("Bifold can then open folders that only an administrator may read, and offers to repeat steps that the system refused. It ends when you choose this command again, when you quit, or after five minutes without use.")) { [weak self] in self?.refresh() }
+        }
     }
 
     // MARK: Selection
@@ -498,7 +546,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         let l = p.location.child(r.name)
         // Folders only show what is in them; everything else starts something.
         if r.isDisguised, !r.isDir || l.isLocal && NSWorkspace.shared.isFilePackage(atPath: l.path) {
-            let d = Disguise.of(r.name)
+            let d = Disguise.of(r.ownName)
             Sheet.show(on: window, tr("“{}” may not be what it seems", d.shown), d.reasons.map { "• \($0)" }.joined(separator: "\n") + "\n\n" + tr("Open it only if you know where it came from."),
                        buttons: [tr("Cancel"), tr("Open Anyway")], symbol: "exclamationmark.shield") { if $0 == 1 { self.open(p, r, l) } }
             return
@@ -594,7 +642,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
             if from.isArchive { tell(tr("Extract the files to a folder first"), tr("Files cannot be copied directly between archives.")); return }
             return addToArchive(names.map { from.child($0).path }, other, move: move)
         }
-        let verb = tr(from.isArchive ? "Extract" : move ? tr("Move") : tr("Copy")), what = names.count == 1 ? tr("“{}”", names[0]) : count(names.count, "item")
+        let verb = tr(from.isArchive ? "Extract" : move ? tr("Move") : tr("Copy")), what = names.count == 1 ? tr("“{}”", (names[0] as NSString).lastPathComponent) : count(names.count, "item")
         let title = tr(from.isArchive ? "Extract {}" : move ? tr("Move {}") : tr("Copy {}"), what)
         let f = field(to.path.hasSuffix("/") ? to.path : to.path + "/")
         let conflict = popup([("ask", tr("Ask")), ("replace", tr("Replace")), ("replace_older", tr("Replace if newer")), ("keep_both", tr("Keep both")), ("skip", tr("Skip"))], settings.conflict)
@@ -617,7 +665,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
                 d = Location.servers + d.dropFirst(Location.servers.count).split(separator: "/").joined(separator: "/")
                 if Location(d).isServerList { self.tell(tr("Choose a server"), tr("The path begins with “{}” and the server’s name.", Location.servers)); return }
                 let into = folder || names.count > 1
-                self.job(title, "transfer_to", ["pairs": names.map { [from.child($0).path, into ? Location(d).child($0).path : d] }, "moving": move, "options": options])
+                self.job(title, "transfer_to", ["pairs": names.map { [from.child($0).path, into ? Location(d).child(($0 as NSString).lastPathComponent).path : d] }, "moving": move, "options": options])
                 return
             }
             let exists = FileManager.default.fileExists(atPath: d, isDirectory: &isDir)
@@ -639,8 +687,8 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
         guard !names.isEmpty else { beep(); return }
         if p.location.isServerList { return disconnect(names) }
         let permanently = permanently || p.location.isRemote
-        let l = p.location, what = names.count == 1 ? tr("“{}”", names[0]) : count(names.count, "item")
-        let list = names.count == 1 ? "" : names.prefix(6).map { "• \($0)" }.joined(separator: "\n") + (names.count > 6 ? tr("\n…and {} more", number(names.count - 6)) : "")
+        let l = p.location, what = names.count == 1 ? tr("“{}”", (names[0] as NSString).lastPathComponent) : count(names.count, "item")
+        let list = names.count == 1 ? "" : names.prefix(6).map { "• \(($0 as NSString).lastPathComponent)" }.joined(separator: "\n") + (names.count > 6 ? tr("\n…and {} more", number(names.count - 6)) : "")
         let go = {
             if l.isArchive {
                 self.modify(l.path, ["action": "remove", "items": names.map { l.child($0).inner! }], tr("Delete {} from archive", what))
@@ -666,12 +714,13 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
     }
     private func create(_ p: Panel, folder: Bool) {
         if p.location.isServerList { ConnectSheet.show(self); return }
+        if p.location.found != nil { tell(tr("Open a folder first"), tr("These are search results from several folders, so it is not clear where the new item should go.")); return }
         guard !p.location.isArchive else { tell(folder ? tr("Create the folder on disk first") : tr("Create the file on disk first"), tr("Then copy it into the archive.")); return }
         Sheet.prompt(on: window, folder ? tr("New Folder") : tr("New File"), folder ? tr("Use “/” to create folders inside each other.") : "", placeholder: tr("Name"), button: tr("Create")) { n in
             if p.location.isRemote {
                 return self.job(tr("Create “{}”", n), folder ? "make_dir" : "make_file", ["parent": p.location.path, "name": n]) { if $0 != nil { p.reload(select: n.components(separatedBy: "/")[0]) } }
             }
-            self.attempt(tr("“{}” could not be created", n)) {
+            self.attempt(tr("“{}” could not be created", n), asAdmin: ["do": folder ? "make_dir" : "make_file", "parent": p.location.path, "name": n], select: n.components(separatedBy: "/")[0]) {
                 try Engine.call(folder ? "make_dir" : "make_file", ["parent": p.location.path, "name": n])
                 p.reload(select: n.components(separatedBy: "/")[0])
                 if !folder { self.launch(p.location.child(n).path, edit: true) }
@@ -681,7 +730,7 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
     private func makeLink(_ p: Panel) {
         needFiles(p) { f in
             Sheet.prompt(on: self.window, tr("Make Symbolic Link"), tr("The link to “{}” is created in the other panel.", (f[0] as NSString).lastPathComponent), value: (f[0] as NSString).lastPathComponent, button: tr("Create")) { n in
-                self.attempt(tr("The link could not be created")) {
+                self.attempt(tr("The link could not be created"), asAdmin: ["do": "make_link", "parent": self.destination, "name": n, "target": f[0]]) {
                     try Engine.call("make_link", ["parent": self.destination, "name": n, "target": f[0]])
                     self.refresh()
                 }
@@ -690,15 +739,16 @@ public final class MainWindow: NSObject, NSWindowDelegate, NSSplitViewDelegate, 
     }
     func rename(_ old: String, to new: String, in p: Panel) {
         let l = p.location.child(old)
-        if let inner = l.inner { return modify(l.path, ["action": "rename", "item": inner, "new_name": new], tr("Rename “{}” in archive", old)) }
+        if let inner = l.inner { return modify(l.path, ["action": "rename", "item": inner, "new_name": new], tr("Rename “{}” in archive", (old as NSString).lastPathComponent)) }
         if l.isRemote {
             p.table.redrawRows()
             if p.location.isServerList { tell(tr("Connections keep their name"), tr("Remove the connection and add it again to give it another name.")); return }
             return job(tr("Rename “{}”", old), "rename", ["path": l.path, "name": new]) { if $0 != nil { p.reload(select: new) } }
         }
-        attempt(tr("“{}” could not be renamed", old)) {
+        let own = (old as NSString).lastPathComponent, there = String(old.dropLast(own.count)) + new
+        attempt(tr("“{}” could not be renamed", own), asAdmin: ["do": "rename", "path": l.path, "name": new], select: there) {
             try Engine.call("rename", ["path": l.path, "name": new])
-            p.reload(select: new)
+            p.reload(select: there)
         }
         p.table.redrawRows()
     }

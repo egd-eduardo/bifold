@@ -1,7 +1,6 @@
 //! Numbers and dates for people.
 
-use bifold_core::i18n;
-use chrono::{Local, TimeZone};
+use bifold_core::{clock, i18n};
 
 pub fn bytes(n: u64) -> String {
     let (mut v, mut u) = (n as f64, 0);
@@ -35,5 +34,5 @@ pub fn date(t: i64) -> String {
     if t <= 0 {
         return String::new();
     }
-    Local.timestamp_opt(t, 0).single().map(|d| d.format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default()
+    clock::local(t).map(|d| d.to_string()).unwrap_or_default()
 }

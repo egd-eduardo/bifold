@@ -8,7 +8,7 @@ use crate::jobs::{self, Show};
 use crate::rows::Rows;
 use crate::settings::{self, PanelState};
 use crate::ui::{self, class, popup};
-use bifold_core::{disguise, i18n, t};
+use bifold_core::{disguise, found, i18n, t};
 use bifold_core::criteria::Criteria;
 use bifold_core::error::{Error, Kind};
 use bifold_core::listing::{BROKEN, DIR, DISGUISED, ENCRYPTED, HIDDEN, Listing, Location, PARENT, SIZE_KNOWN, SortKey};
@@ -78,35 +78,45 @@ fn icon(name: &str, dir: bool) -> gio::Icon {
     })
 }
 pub fn name_of(l: &Location) -> String {
+    if l.found.is_some() {
+        return t!("Search results");
+    }
     match &l.inner {
         Some(i) if !i.is_empty() => i.rsplit('/').next().unwrap_or(i).to_string(),
         _ => l.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| l.path.display().to_string()),
     }
 }
 pub fn display(l: &Location) -> String {
+    if l.found.is_some() {
+        return t!("Search results in {}", l.path.display());
+    }
     match &l.inner {
         Some(i) if !i.is_empty() => format!("{}/{i}", l.path.display()),
         _ => l.path.display().to_string(),
     }
 }
 pub fn folder(p: impl Into<PathBuf>) -> Location {
-    Location { path: p.into(), inner: None }
+    Location { path: p.into(), inner: None, found: None }
 }
 /// The enclosing folder, and the name to put the cursor on there.
 pub fn parent(l: &Location) -> Option<(Location, String)> {
+    // From search results to the folder that was searched
+    if l.found.is_some() {
+        return Some((folder(&l.path), String::new()));
+    }
     // The scheme is not a folder.
     if remote::is_remote(&l.path) && l.path.components().count() < 3 {
         return None;
     }
     if let Some(i) = l.inner.as_deref().filter(|i| !i.is_empty()) {
         let (up, name) = i.rsplit_once('/').unwrap_or(("", i));
-        return Some((Location { path: l.path.clone(), inner: Some(up.into()) }, name.into()));
+        return Some((Location { path: l.path.clone(), inner: Some(up.into()), found: None }, name.into()));
     }
     Some((folder(l.path.parent()?), l.path.file_name()?.to_string_lossy().into_owned()))
 }
 pub fn child(l: &Location, name: &str) -> Location {
     match &l.inner {
-        Some(i) => Location { path: l.path.clone(), inner: Some(if i.is_empty() { name.into() } else { format!("{i}/{name}") }) },
+        Some(i) => Location { path: l.path.clone(), inner: Some(if i.is_empty() { name.into() } else { format!("{i}/{name}") }), found: None },
         None => folder(l.path.join(name)),
     }
 }
@@ -220,7 +230,7 @@ impl Panel {
             let a = me();
             // Dropped where they come from: nothing to do
             let same = a.panels[side].at();
-            let ok = !files.is_empty() && !(same.inner.is_none() && files.iter().all(|f| f.parent() == Some(&same.path)));
+            let ok = !files.is_empty() && !(same.found.is_some() && files.iter().all(|f| f.starts_with(&same.path))) && !(same.inner.is_none() && files.iter().all(|f| f.parent() == Some(&same.path)));
             if ok {
                 glib::idle_add_local_once(move || a.receive(files, &a.panels[side]));
             }
@@ -301,9 +311,11 @@ impl Panel {
         let l = self.listing.borrow();
         let Some(child) = x.child() else { return };
         let Some((e, on)) = l.as_ref().and_then(|l| l.row(x.position() as usize)) else { return };
+        let found = l.as_ref().is_some_and(|l| l.location.found.is_some());
         let text = match i {
             0 if e.is(PARENT) => "[..]".into(),
-            0 if e.is(DISGUISED) => format!("⚠ {}", disguise::shown(&e.name)),
+            0 if e.is(DISGUISED) => format!("⚠ {}", disguise::shown(&if found { found::shown(&e.name) } else { e.name.clone() })),
+            0 if found => found::shown(&e.name),
             0 => e.name.clone(),
             1 if e.is(PARENT) || e.is(DIR) && !e.is(SIZE_KNOWN) => String::new(),
             1 => bytes(e.size),
@@ -313,13 +325,13 @@ impl Panel {
             t.set_text(&text);
         }
         if let Some(p) = child.first_child().and_downcast::<gtk::Image>() {
-            p.set_from_gicon(&icon(&e.name, e.is(DIR)));
+            p.set_from_gicon(&icon(e.own_name(), e.is(DIR)));
         }
         class(&child, "bifold-faint", e.is(HIDDEN) || e.is(BROKEN));
         class(&child, "bifold-locked", e.is(ENCRYPTED));
         let odd = i == 0 && e.is(DISGUISED);
         class(&child, "bifold-odd", odd);
-        child.set_tooltip_text(odd.then(|| disguise::reasons(&e.name).join("\n")).as_deref());
+        child.set_tooltip_text(odd.then(|| disguise::reasons(e.own_name()).join("\n")).as_deref());
         // Never the row around it: while GTK builds one, asking for it frees it.
         class(&child, "bifold-marked", on);
     }
@@ -336,7 +348,7 @@ impl Panel {
     }
     pub fn state(&self) -> PanelState {
         let t = self.tabs.borrow();
-        PanelState { tabs: t.iter().map(|t| t.at.clone()).collect(), active: self.active.get(), locked: (0..t.len()).filter(|i| t[*i].locked).collect(), sort: self.sort.get().0, descending: self.sort.get().1 }
+        PanelState { tabs: t.iter().map(|t| t.at.lasting()).collect(), active: self.active.get(), locked: (0..t.len()).filter(|i| t[*i].locked).collect(), sort: self.sort.get().0, descending: self.sort.get().1 }
     }
     // ------------------------------------------------------------ places
 
@@ -403,6 +415,9 @@ impl Panel {
     }
     pub fn typed(&self, s: &str) {
         let s = s.trim();
+        if self.at().found.is_some() && s == display(&self.at()) {
+            return self.reload(None);
+        }
         let s = s.strip_prefix("file://").map_or_else(|| s.to_string(), |_| gio::File::for_uri(s).path().map_or(s.to_string(), |p| p.display().to_string()));
         if remote::is_remote(s.as_ref()) {
             return self.go(folder(s), None);
@@ -420,7 +435,7 @@ impl Panel {
             return self.go(folder(p.parent().unwrap_or(&p)), name);
         }
         let inner = p.is_file().then(String::new);
-        self.go(Location { path: p, inner }, None);
+        self.go(Location { path: p, inner, found: None }, None);
     }
 
     // ------------------------------------------------------------ tabs
@@ -627,6 +642,11 @@ impl Panel {
         self.update_status();
         crate::app::follow(self.side);
         if !e.is_cancelled() && !matches!(e.kind, Kind::PasswordRequired | Kind::WrongPassword) {
+            if e.admin {
+                let side = self.side;
+                let what = "If you continue, Bifold may read such folders until you end administrator access or have not used it for five minutes.";
+                return app().offer_admin(h, &t!("“{}” may only be opened by an administrator", name_of(&l)), what, move || app().panels[side].go(l, None));
+            }
             form::tell(h, &t!("“{}” cannot be opened", name_of(&l)), &e.to_string());
         }
     }
@@ -635,7 +655,7 @@ impl Panel {
         if let Some(old) = self.watch.take() {
             old.cancel();
         }
-        if l.inner.is_some() || remote::is_remote(&l.path) {
+        if l.inner.is_some() || l.found.is_some() || remote::is_remote(&l.path) {
             return;
         }
         let Ok(m) = gio::File::for_path(&l.path).monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE) else { return };
@@ -807,6 +827,9 @@ impl Panel {
         let l = self.at();
         let t = self.listing.borrow().as_ref().map(|x| {
             let s = x.stats();
+            if l.found.is_some() && s.files + s.dirs + s.hidden_by_filter == 0 {
+                return t!("None of the files found is left here");
+            }
             if s.selected_files + s.selected_dirs > 0 {
                 return t!("{} selected · {}", count(s.selected_files + s.selected_dirs, "item"), bytes(s.selected_bytes));
             }

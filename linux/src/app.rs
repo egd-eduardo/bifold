@@ -11,6 +11,7 @@ use crate::panel::{PASSWORDS, Panel, child, display, folder, name_of};
 use crate::preview::{self, Pane};
 use crate::ui::{self, class, popup};
 use crate::{choices, palette, servers, settings, tools, updates, viewer};
+use bifold_core::admin::{self, Task};
 use bifold_core::{disguise, history, i18n, t};
 use bifold_core::addons::{Addon, Scene};
 use bifold_core::archive::{self, Edit, Extract, Format};
@@ -77,6 +78,8 @@ pub struct App {
     /// The pane is there and has its width.
     shown: Cell<bool>,
     pub closed: Cell<bool>,
+    /// Looks now and then whether administrator access has ended.
+    watching: Cell<bool>,
     pub temp: RefCell<Vec<tempfile::TempDir>>,
 }
 
@@ -113,7 +116,7 @@ pub fn start() {
     }
     let actions = gio::SimpleActionGroup::new();
     for c in ALL.iter().copied() {
-        let toggle = matches!(c, Command::ToggleHidden | Command::ToggleToolbar | Command::ToggleCentre | Command::TogglePreview | Command::LockTab);
+        let toggle = matches!(c, Command::ToggleHidden | Command::ToggleToolbar | Command::ToggleCentre | Command::TogglePreview | Command::LockTab | Command::Admin);
         let a = if toggle { gio::SimpleAction::new_stateful(c.name(), None, &false.to_variant()) } else { gio::SimpleAction::new(c.name(), None) };
         a.connect_activate(move |_, _| run(c));
         actions.add_action(&a);
@@ -129,7 +132,7 @@ pub fn start() {
     all.append(&outer);
     all.append(&keys);
     window.set_child(Some(&all));
-    let a = Rc::new(App { window: window.clone(), panels, side: Cell::new(0), toolbar, centre, split, outer, preview, actions, own, placed: Cell::new(false), shown: Cell::new(false), closed: Cell::new(false), temp: RefCell::default() });
+    let a = Rc::new(App { window: window.clone(), panels, side: Cell::new(0), toolbar, centre, split, outer, preview, actions, own, placed: Cell::new(false), shown: Cell::new(false), closed: Cell::new(false), watching: Cell::new(false), temp: RefCell::default() });
     a.dress();
     APP.with(|x| x.set(a.clone()).ok());
 
@@ -282,7 +285,64 @@ pub fn set_clipboard(s: &str) {
     app().window.clipboard().set_text(s);
 }
 
+/// Said wherever an administrator could go on
+const PERHAPS: &str = "An administrator may be allowed to do it. This step cannot be undone from Bifold.";
+
 impl App {
+    /// Bifold itself never has more rights than the person. A helper gets them
+    /// for single steps, after the password dialog of the system.
+    pub fn offer_admin(&self, owner: &gtk::Window, title: &str, message: &str, then: impl FnOnce() + 'static) {
+        if confirm(owner, title, message, "Continue as Administrator") {
+            jobs::run("Administrator Access", Show::over(owner), admin::enter, move |r| {
+                app().update_state();
+                match r {
+                    Ok(()) => then(),
+                    r => finished("The system did not give administrator rights", r),
+                }
+            });
+        }
+    }
+    fn toggle_admin(&self) {
+        if !admin::active() {
+            return self.offer_admin(&self.window, "Begin administrator access?", "Bifold can then open folders that only an administrator may read, and offers to repeat steps that the system refused. It ends when you choose this command again, when you quit, or after five minutes without use.", || app().refresh());
+        }
+        if !admin::leave() {
+            tell(&self.window, "Administrator access is still in use", "Wait until the running operation has finished, or cancel it.");
+        }
+    }
+    /// Say what did not work. When an administrator could do it, offer that.
+    fn refused(&self, owner: &gtk::Window, title: &str, e: &Error, task: Task, side: usize, select: String) {
+        if !e.admin {
+            return tell(owner, title, &e.to_string());
+        }
+        let title = title.to_string();
+        self.offer_admin(owner, &title.clone(), &format!("{e}\n\n{}", i18n::tr(PERHAPS)), move || {
+            jobs::run("Administrator Access", Show::over(&app().window), move |c| admin::run_all(c, &[task]), move |r| {
+                app().panels[1 - side].reload(None);
+                app().panels[side].reload(Some(select));
+                finished(&title, r);
+            });
+        });
+    }
+    /// One question for everything the system refused, after the rest is done.
+    pub fn offer_rest(&self, owner: &gtk::Window, title: &str, r: &Report) {
+        let refused: Vec<_> = r.errors.iter().filter(|e| e.admin).collect();
+        let (n, others) = (refused.len() as u64, (r.errors.len() - refused.len()) as u64);
+        let mut lines: Vec<String> = refused.iter().take(8).map(|e| format!("•  {}", e.path.as_deref().map_or(e.message.as_str(), |p| p.rsplit('/').next().unwrap_or(p)))).collect();
+        if n > 8 {
+            lines.push(t!("…and {} more", n - 8));
+        }
+        let mut what = lines.join("\n");
+        if others > 0 {
+            what += &format!("\n\n{}", t!("{} could not be processed for other reasons; see Operation History.", count(others, "item")));
+        }
+        let deletes = r.admin.iter().any(|t| matches!(t, Task::Delete { .. }));
+        what += &format!("\n\n{}", i18n::tr(if deletes { "An administrator deletes them for good, not into your Trash. You can’t undo this." } else { PERHAPS }));
+        if confirm(owner, &t!("The system refused {}", count(n, "item")), &what, if deletes { "Delete as Administrator" } else { "Continue as Administrator" }) {
+            let (tasks, title) = (r.admin.clone(), title.to_string());
+            self.job("Administrator Access", move |c| admin::run_all(c, &tasks), move |r| finished(&title, r));
+        }
+    }
     pub fn panel(&self) -> &Panel {
         &self.panels[self.side.get()]
     }
@@ -313,7 +373,16 @@ impl App {
     }
     /// The title, the menus and the buttons follow the active panel.
     pub fn update_state(&self) {
-        self.window.set_title(Some(&format!("{} – Bifold", name_of(&self.panel().at()))));
+        let on = admin::active();
+        let title = format!("{} – Bifold", name_of(&self.panel().at()));
+        self.window.set_title(Some(&if on { format!("{title} ({})", i18n::tr("Administrator access")) } else { title }));
+        // The rights end by themselves, which the title has to notice.
+        if on && !self.watching.replace(true) {
+            glib::timeout_add_local_once(std::time::Duration::from_secs(5), || {
+                app().watching.set(false);
+                app().update_state();
+            });
+        }
         self.toolbar.update();
         self.centre.update();
         for c in ALL {
@@ -394,6 +463,7 @@ impl App {
             Command::Back => (p.can_go(false), false),
             Command::Forward => (p.can_go(true), false),
             Command::Up => (crate::panel::parent(&p.at()).is_some(), false),
+            Command::Admin => (true, bifold_core::admin::active()),
             Command::ToggleHidden => (true, settings::with(|s| s.show_hidden)),
             Command::ToggleToolbar => (true, settings::with(|s| s.show_toolbar)),
             Command::ToggleCentre => (true, settings::with(|s| s.show_centre)),
@@ -631,7 +701,7 @@ impl App {
             }
             CopyPath => {
                 let v: Vec<_> = p.targets().iter().map(|n| display(&child(&at, n))).collect();
-                set_clipboard(&if v.is_empty() { display(&at) } else { v.join("\n") });
+                set_clipboard(&if v.is_empty() { display(&at.lasting()) } else { v.join("\n") });
             }
             ClipCopy => self.with_files(|v| {
                 let _ = self.window.clipboard().set_content(Some(&file_provider(&v, true)));
@@ -656,6 +726,7 @@ impl App {
                 if far { self.on_disk() } else { tools::inspect(if v.is_empty() { vec![at.path] } else { v }) }
             }
             Palette => palette::show(),
+            Admin => self.toggle_admin(),
             Addons => tools::addons(),
             Split => self.with_files(|v| self.split(v[0].clone())),
             Join => self.with_files(|v| {
@@ -681,6 +752,7 @@ impl App {
             SamePath => self.other().go(at, None),
             OpenInOther => match p.row() {
                 Some(r) if r.is(DIR) => self.other().go(child(&at, &r.name), None),
+                Some(r) if at.found.is_some() => if let Some((l, n)) = crate::panel::parent(&child(&at, &r.name)) { self.other().go(l, Some(n)) },
                 _ => self.other().go(at, None),
             },
             OpenItem => self.open_item(p),
@@ -786,7 +858,7 @@ impl App {
     /// Where results go: the other panel, or this one when that shows an archive.
     fn destination(&self) -> PathBuf {
         let o = self.other().at();
-        if o.inner.is_none() && !remote::is_remote(&o.path) { o.path } else { self.panel().at().path }
+        if o.inner.is_none() && o.found.is_none() && !remote::is_remote(&o.path) { o.path } else { self.panel().at().path }
     }
     pub fn job<T: std::any::Any + Send>(&self, title: &str, work: impl FnOnce(&JobCtl) -> Result<T> + Send + 'static, done: impl FnOnce(Result<T>) + 'static) {
         jobs::run(title, Show::over(&self.window), work, move |r| {
@@ -871,7 +943,7 @@ impl App {
             return self.take_out(&l, &r.name, |f| open_file(&f));
         }
         if self.is_archive(&c.path) {
-            return p.go(Location { path: c.path, inner: Some(String::new()) }, None);
+            return p.go(Location { path: c.path, inner: Some(String::new()), found: None }, None);
         }
         if remote::is_remote(&c.path) {
             return self.fetch(&c.path, |f| open_file(&f));
@@ -938,6 +1010,13 @@ impl App {
         }
         open_in(&program, &f);
     }
+    /// Search results are no place to put something. True when this was said.
+    fn many_folders(&self, l: &Location) -> bool {
+        if l.found.is_some() {
+            tell(&self.window, "Open a folder first", "These are search results from several folders, so it is not clear where the new item should go.");
+        }
+        l.found.is_some()
+    }
     fn transfer(&self, moving: bool) {
         let (h, p) = (&self.window, self.panel());
         let names = p.targets();
@@ -945,6 +1024,9 @@ impl App {
             return;
         }
         let (from, to) = (p.at(), self.other().at());
+        if self.many_folders(&to) {
+            return;
+        }
         let away = |l: &Location| remote::is_remote(&l.path);
         if from.inner.is_some() && away(&to) || to.inner.is_some() && away(&from) {
             return tell(h, "Extract the files first", "Files cannot be copied directly between an archive and a server.");
@@ -1067,9 +1149,9 @@ impl App {
     fn rename(&self, p: &Panel) {
         let (h, l) = (&self.window, p.at());
         let Some(r) = p.row() else { return };
-        let Some(a) = form::ask(h, &t!("Rename “{}”", r.name), "", vec![text("New name:", &r.name)], &["Rename", "Cancel"]) else { return };
+        let Some(a) = form::ask(h, &t!("Rename “{}”", r.own_name()), "", vec![text("New name:", r.own_name())], &["Rename", "Cancel"]) else { return };
         let new = a.text(0).to_string();
-        if new == r.name {
+        if new == r.own_name() {
             return;
         }
         if l.inner.is_some() {
@@ -1082,13 +1164,19 @@ impl App {
                 Err(e) => tell(&app().window, "The item could not be renamed", &e.to_string()),
             });
         }
-        match ops::rename(&l.path.join(&r.name), &new) {
-            Ok(_) => p.reload(Some(new)),
-            Err(e) => tell(h, &t!("“{}” could not be renamed", r.name), &e.to_string()),
+        let path = l.path.join(&r.name);
+        // Found files keep the folder before their name.
+        let after = format!("{}{new}", &r.name[..bifold_core::found::base(&r.name)]);
+        match ops::rename(&path, &new) {
+            Ok(_) => p.reload(Some(after)),
+            Err(e) => self.refused(h, &t!("“{}” could not be renamed", r.own_name()), &e, Task::Rename { path, name: new }, p.side, after),
         }
     }
     fn create(&self, p: &Panel, dir: bool) {
         let (h, l) = (&self.window, p.at());
+        if self.many_folders(&l) {
+            return;
+        }
         if l.inner.is_some() {
             return self.on_disk();
         }
@@ -1106,7 +1194,11 @@ impl App {
         }
         match if dir { ops::make_dir(&l.path, &n) } else { ops::make_file(&l.path, &n) } {
             Ok(_) => p.reload(Some(first)),
-            Err(e) => tell(h, &t!("“{}” could not be created", n), &e.to_string()),
+            Err(e) => {
+                let (parent, name) = (l.path, n.clone());
+                let task = if dir { Task::MakeDir { parent, name } } else { Task::MakeFile { parent, name } };
+                self.refused(h, &t!("“{}” could not be created", n), &e, task, p.side, first)
+            },
         }
     }
     fn pack(&self, p: &Panel) {
@@ -1116,7 +1208,7 @@ impl App {
         }
         let v = p.target_paths();
         let Some(first) = v.first() else { return };
-        let stem = if v.len() == 1 { first.file_stem().unwrap_or_default().to_string_lossy().into_owned() } else { name_of(&p.at()).replace('/', i18n::tr("Files")) };
+        let stem = if v.len() == 1 { first.file_stem().unwrap_or_default().to_string_lossy().into_owned() } else { name_of(&folder(p.at().path)).replace('/', i18n::tr("Files")) };
         const KINDS: [(&str, &str, Format); 5] = [("ZIP", "zip", Format::Zip), ("7z", "7z", Format::SevenZ), ("TAR + GZ", "tar.gz", Format::TarGz), ("TAR + XZ", "tar.xz", Format::TarXz), ("TAR", "tar", Format::Tar)];
         let f = vec![
             text("Archive:", self.destination().join(stem).display().to_string()), choice("Type:", &KINDS.map(|k| k.0), 0), choice("Compression:", &["None", "Fast", "Normal", "Best"], 2),
@@ -1335,6 +1427,9 @@ impl App {
             return;
         }
         let l = p.at();
+        if self.many_folders(&l) {
+            return;
+        }
         if let Some(inner) = l.inner {
             return self.modify(l.path, Edit::Add { sources: v, inner });
         }
@@ -1363,7 +1458,7 @@ pub fn password(p: &Path) -> Option<String> {
     PASSWORDS.with_borrow(|m| m.get(p).cloned())
 }
 fn what(names: &[String]) -> String {
-    if let [n] = names { t!("“{}”", n) } else { count(names.len() as u64, "item") }
+    if let [n] = names { t!("“{}”", &n[bifold_core::found::base(n)..]) } else { count(names.len() as u64, "item") }
 }
 /// Show what went wrong, whatever kind of result the work had.
 pub fn finished<T: std::any::Any>(title: &str, r: Result<T>) {

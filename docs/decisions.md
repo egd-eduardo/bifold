@@ -43,7 +43,7 @@ Windows cannot store every name that a server can have. Such characters are move
 
 A checksum beside a download proves nothing once somebody can change both, so the list of files is signed with a key that GitHub never sees. The format is minisign’s, checked with its own small library (MIT, no dependencies). Sparkle and WinSparkle are proven, but each covers one system, and none covers Linux; one piece of the engine serves all three. The system’s own `curl` does the download, which brings its certificates and proxies and no TLS library of ours.
 
-Bifold asks once before it ever looks by itself, because even that tells GitHub an internet address. Installing always waits for a click. Bifold never asks for an administrator password, so a `.deb` goes to the system. If the key is lost, everybody has to install one version by hand.
+Bifold asks once before it ever looks by itself, because even that tells GitHub an internet address. Installing always waits for a click. Bifold installs nothing as administrator, so a `.deb` goes to the system. If the key is lost, everybody has to install one version by hand.
 
 ## English text as the key for translations
 
@@ -68,6 +68,18 @@ One JSON file, readable and editable: tabs, workspaces and commands are lists wi
 ## Colours that stay readable
 
 People choose five colours; the engine derives the others, such as text on the cursor, and moves them towards white or black until they can be read. It does so for all three systems, which only draw.
+
+## Administrator rights only for what was refused
+
+A file manager that always runs as administrator turns every slip into damage to the system. So Bifold keeps the person’s rights and offers more only after a refusal.
+
+On a Mac and on Linux, a program cannot gain rights later, and a graphical program should not run as root (Wayland does not even allow it by default). A small helper does the refused steps instead: the same program, started through the system’s own password dialog, so there is nothing more to install or sign. A permanent service (`SMAppService`, a polkit action of our own) would need a signature from Apple or a file that only a package can install, and would stay on the computer.
+
+On Windows, restarting as administrator is what people know from other programs, and all of Bifold works at once. The price is that everything then has these rights, so the title says it, and there is no way to remember the choice.
+
+## Search results are the files themselves
+
+The list in the panel keeps only paths, below the folder that was searched. Every command of a panel works on them without a special case, and a renamed or moved file is the real one. The list lives in memory: written to disk, it would soon be wrong. A command that needs one folder, such as New Folder or Paste, says so instead of guessing.
 
 ## Donations
 

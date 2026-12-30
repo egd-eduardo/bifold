@@ -4,6 +4,9 @@ import AppKit
 import Quartz
 @testable import BifoldUI
 
+// As the app does: this program is its own helper in the tests.
+Main.serve()
+
 let fm = FileManager.default
 let base = (NSTemporaryDirectory() as NSString).appendingPathComponent("bifold-ui-\(getpid())")
 let touring = ProcessInfo.processInfo.environment["BIFOLD_TOUR"] != nil
@@ -198,6 +201,7 @@ let gone = Past.all().first
     func run() {
         setUp()
         if ProcessInfo.processInfo.environment["BIFOLD_TEST_TRASH"] != nil { return trash() }
+        if ProcessInfo.processInfo.environment["BIFOLD_FOUND"] != nil { foundChecks(); return adminChecks() }
         if ProcessInfo.processInfo.environment["BIFOLD_ADDONS"] != nil { return addonChecks() }
         if ProcessInfo.processInfo.environment["BIFOLD_PREVIEW"] != nil { paneChecks(); return previewChecks() }
         if let r = ProcessInfo.processInfo.environment["BIFOLD_RCLONE"] { return servers(r) }
@@ -412,6 +416,8 @@ let gone = Past.all().first
         main.run(.swapPanels); check("swap", wait { p.location.path == self.r && q.location.path == self.l }); main.run(.swapPanels); wait { p.location.path == self.l }; pump(0.2)
         main.left.focus()
 
+        foundChecks()
+        adminChecks()
         undoChecks()
         workspaceChecks()
         addonChecks()
@@ -450,6 +456,53 @@ let gone = Past.all().first
         let x = External.arguments("-g \"%1\" --dir=%P %N 100%%", path: "/a b/c;rm.txt", panel: "/p q"); check("program arguments", x == ["-g", "/a b/c;rm.txt", "--dir=/p q", "c;rm.txt", "100%"], "\(x)")
         write(base + "/tool.sh", "#!/bin/sh\nprintf '%s|%s' \"$1\" \"$2\" > \"$2/out.txt\"\n"); try! fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: base + "/tool.sh")
         try? External.run(Association(program: base + "/tool.sh", arguments: "%N %P"), l + "/Notes.txt", panel: r); check("external program runs", wait(3) { (self.read(self.r + "/out.txt") ?? "") == "Notes.txt|" + self.r })
+    }
+    /// Search results as a panel of their own.
+    func foundChecks() {
+        let p = main.left!, q = main.right!
+        for f in ["one/a.dat", "one/deep/b.dat", "two/a.dat", "two/c.dat", "two/rest.txt"] { write(l + "/hunt/" + f, f) }
+        try! fm.createDirectory(atPath: r + "/caught", withIntermediateDirectories: true)
+        go(p, l); go(q, r + "/caught"); p.focus()
+        let s = SearchWindow(l + "/hunt", main); s.present(); check("nothing to list before a search", !s.list.isEnabled)
+        s.fill(name: "*.dat", text: ""); s.toggle(); check("search by name", wait(4) { s.resultCount == 4 } && s.list.isEnabled); pump(0.2); shot("search-list", s.window)
+        s.list.performClick(nil); check("the results are in the active panel", wait { p.location.found != nil && p.listing?.count == 5 } && p.isActive, "\(p.location) \(p.listing?.count ?? -1)"); s.window.close()
+        check("its tab and path say what it is", p.location.name == tr("Search results") && main.window.title == tr("Search results") && p.location.parent?.0.path == l + "/hunt")
+        pump(0.2); shot("found", main.window)
+        let c = p.table.tableColumns.firstIndex { $0.identifier.rawValue == "name" }!
+        check("a row shows the name and then the folder", (p.table.view(atColumn: c, row: p.listing!.find("one/deep/b.dat")!, makeIfNecessary: true) as? FileCell)?.textField?.stringValue == "b.dat  —  one/deep")
+        check("nothing is dropped between folders", p.dropFolder(nil) == nil)
+        main.run(.newFile); sheet("new file among results"); press(); check("no file is made there", Sheet.current == nil)
+        cursor("two/c.dat"); main.run(.openInOther); check("the other panel shows where a file is", wait { q.location.path == self.l + "/hunt/two" && q.cursorRow?.name == "c.dat" }); go(q, r + "/caught"); p.focus()
+        cursor("two/c.dat"); main.rename("two/c.dat", to: "see.dat", in: p); check("renaming keeps it in the list", wait { p.listing?.find("two/see.dat") != nil } && p.cursorRow?.name == "two/see.dat" && has(l + "/hunt/two/see.dat"))
+        main.saveSession(); check("the session keeps only the folder", settings.left.tabs[p.activeTab] == Location(l + "/hunt"))
+        // Two of the same name must not replace each other, whatever is set.
+        let before = settings.conflict; Store.shared.update { $0.conflict = "replace" }
+        main.run(.markAll); key("f6"); sheet("move all"); press(); check("the same name twice asks", wait(3) { all(NSButton.self, Sheet.current?.window.contentView).contains { $0.title == tr("Keep Both") } })
+        all(NSButton.self, Sheet.current?.window.contentView).first { $0.title == tr("Keep Both") }?.performClick(nil); idle()
+        check("all were moved", (try! fm.contentsOfDirectory(atPath: r + "/caught")).count == 4 && has(l + "/hunt/two/rest.txt"), "\(try! fm.contentsOfDirectory(atPath: r + "/caught"))")
+        check("moved files leave the list", wait { p.listing?.count == 1 }); Store.shared.update { $0.conflict = before }
+        main.run(.undo); sheet("undo"); press(); idle(); check("Undo brings them back into it", wait { p.listing?.count == 5 })
+        main.run(.back); check("Back leaves the results", wait { p.location == Location(self.l) }); main.run(.forward); check("Forward returns to them", wait { p.location.found != nil && p.listing?.count == 5 })
+        go(p, l); go(q, r); try? fm.removeItem(atPath: l + "/hunt"); try? fm.removeItem(atPath: r + "/caught")
+    }
+    /// The helper runs without rights here, so what is refused is allowed in between.
+    func adminChecks() {
+        let p = main.left!, q = main.right!, shut = l + "/shut"
+        setenv("BIFOLD_ADMIN_TEST", Bundle.main.executablePath!, 1)
+        func mode(_ m: Int) { try! fm.setAttributes([.posixPermissions: m], ofItemAtPath: shut) }
+        func offers() -> Bool { all(NSButton.self, Sheet.current?.window.contentView).contains { $0.title == tr("Continue as Administrator") } }
+        try! fm.createDirectory(atPath: shut, withIntermediateDirectories: true); write(shut + "/in.txt", "in"); write(r + "/give.txt", "give")
+        go(p, r); go(q, shut); mode(0o555); p.focus(); cursor("give.txt")
+        key("f5"); sheet("copy"); press(); check("a refused copy offers an administrator", wait(4) { offers() }); if let w = Sheet.current?.window { pump(0.2); shot("admin-offer", w) }
+        press(1); check("Cancel leaves it", !has(shut + "/give.txt") && !Admin.active)
+        cursor("give.txt"); key("f5"); sheet("copy"); press(); wait(4) { offers() }; mode(0o755); press(); idle()
+        check("the helper copies", wait(4) { self.has(shut + "/give.txt") } && Admin.active); check("the title says so", wait { self.main.window.subtitle == tr("Administrator access") })
+        let i = main.menuItem(.admin); _ = main.validateMenuItem(i); check("so does the menu", i.state == .on)
+        mode(0o555); q.focus(); key("f7"); sheet("new folder"); all(NSTextField.self, Sheet.current?.window.contentView).first { $0.isEditable }?.stringValue = "made"; press(); check("so does a refused folder", wait(3) { offers() }); mode(0o755); press(); idle(); check("and it is made", wait(3) { self.has(shut + "/made") })
+        main.run(.admin); check("the rights are given back", wait(3) { !Admin.active } && main.window.subtitle.isEmpty)
+        go(p, l); go(q, r); p.focus(); mode(0); cursor("shut"); main.run(.openItem); check("a closed folder offers it too", wait(3) { offers() } && p.location.path == l); mode(0o755); press(); check("and opens then", wait(4) { p.location.path == shut && p.listing != nil })
+        main.run(.admin); wait(3) { !Admin.active }; unsetenv("BIFOLD_ADMIN_TEST")
+        go(p, l); try? fm.removeItem(atPath: shut); try? fm.removeItem(atPath: r + "/give.txt"); p.focus()
     }
     /// Moves and renames only: they need no Trash.
     func undoChecks() {
@@ -616,7 +669,7 @@ let gone = Past.all().first
         main.window.makeKeyAndOrderFront(nil); p.focus(); key("f1"); check("F1 opens the help", wait(3) { HelpWindow.current != nil })
         if let h = HelpWindow.current {
             let changed = Notification(name: NSControl.textDidChangeNotification), topics = (try? Engine.call("help") as? JSON)?["topics"] as? [JSON] ?? []
-            check("the help has every topic", topics.count == 20 && h.table.rows == 20, "\(h.table.rows)")
+            check("the help has every topic", topics.count == 21 && h.table.rows == 21, "\(h.table.rows)")
             shot("help", h.window)
             for (i, t) in topics.enumerated() {
                 h.table.table.selectRowIndexes([i], byExtendingSelection: false)

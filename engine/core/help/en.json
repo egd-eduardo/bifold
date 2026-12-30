@@ -86,7 +86,8 @@
   "title": "Finding files",
   "steps": [
    "Find Files searches by name, by the text inside, by size and by date.",
-   "It also looks inside archives, for names. From the results, you can view a file or show it in its folder."
+   "It also looks inside archives, for names. From the results, you can view a file or show it in its folder.",
+   "List All in Panel puts the files that were found into the active panel. Select, copy, move and rename them there together, whichever folders they are in. The folder is written after each name. To put something new somewhere, open a folder first."
   ]
  },
  {
@@ -163,6 +164,16 @@
    "Some files pretend to be something else. Bifold marks them in red, for example invoice.pdf.exe, which is a program and not an invoice.",
    "It also asks before opening one.",
    "Check Names and Types looks through whole folders, and compares each name with what the file really contains."
+  ]
+ },
+ {
+  "id": "admin",
+  "title": "When an administrator is needed",
+  "steps": [
+   "Bifold works with your own rights. If the system refuses a step, or does not let you open a folder, Bifold says so and offers to go on as administrator. Nothing happens until you agree.",
+   "On a Mac and on Linux, the system asks for the password of an administrator. Bifold itself never sees it. Only the steps that were refused are done with these rights, by a small helper. Administrator Access in the Tools menu ends it; otherwise it ends after five minutes without use.",
+   "On Windows, Bifold closes and opens again as administrator, with the same tabs. Its title says Administrator until you close it. Everything you do then has these rights, so close it when you have finished, and open it normally again.",
+   "Take care: Undo cannot take back what the helper did on a Mac or on Linux, and what it deletes does not go to the Trash."
   ]
  },
  {

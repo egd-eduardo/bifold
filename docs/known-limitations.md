@@ -61,6 +61,20 @@ The Linux app was tested on Debian 13 in a virtual machine on ARM, with X11 and 
 - Continuing works for copies and moves on this computer, not for servers or archives. A single file that was cut off is copied again from its start.
 - Check Names and Types knows common kinds of files only. “Not recognised” is not a warning, and a file without a mark is not proven safe. It does not replace a virus scanner.
 
+## Search results in a panel
+
+- The list is as old as the search: files that are created later are not in it. Files that are gone disappear when the panel is read again.
+- Lists end with Bifold. The next time, the tab shows the folder that was searched.
+- Hits inside archives stay in the search window.
+
+## Administrator rights
+
+- What was done with them on a Mac or on Linux cannot be undone from Bifold, and deleting is permanent.
+- Files that only an administrator may read cannot be viewed, edited, previewed, packed or searched on a Mac or on Linux. Copy them first, which works.
+- On a Mac, some places stay closed even to an administrator, because macOS protects them. Bifold does not offer it there.
+- On Linux this needs `pkexec` (polkit) and a desktop that shows its password dialog.
+- On Windows, everything in Bifold and every program started from it has these rights until you close it. Files cannot be dragged into it from other programs, and network drives may be missing. If you sign in there with another person’s account, that account’s settings apply.
+
 ## Own commands
 
 - Bifold cannot undo what another program does, and does not limit it: it runs with your rights.

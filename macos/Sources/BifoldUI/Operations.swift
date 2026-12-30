@@ -53,7 +53,7 @@ final class OperationManager {
         o.row.widthAnchor.constraint(equalTo: strip.widthAnchor).isActive = true
         strip.isHidden = false
     }
-    private func finish(_ o: Operation, _ r: Result<Any, EngineError>, _ window: NSWindow, _ retry: ((EngineError) -> Bool)?, _ then: (Any?) -> Void) {
+    private func finish(_ o: Operation, _ r: Result<Any, EngineError>, _ window: NSWindow, _ retry: ((EngineError) -> Bool)?, _ then: @escaping (Any?) -> Void) {
         active.removeAll { $0 === o }
         questions.removeAll { $0.0 === o }
         o.row.removeFromSuperview()
@@ -78,9 +78,26 @@ final class OperationManager {
             let more = Past.all().first.map { $0.canContinue && !o.outlives && $0.time >= Int64(o.started.timeIntervalSince1970) - 1 } ?? false
             Sheet.show(on: window, tr("{} did not finish", o.title), e.localizedDescription + (more ? "\n\n" + tr("When the cause is gone, you can continue it from Operation History.") : ""), buttons: ["OK"], symbol: "exclamationmark.triangle") { _ in }
         } else if !o.errors.isEmpty {
+            let tasks = (value as? JSON)?["admin"] as? [JSON] ?? []
+            if !tasks.isEmpty { return offerAdmin(o, tasks, window, then) }
             let list = o.errors.prefix(8).map { "• \($0.path.map { ($0 as NSString).lastPathComponent + ": " } ?? "")\($0.message)" }
             Sheet.show(on: window, tr("{} could not be processed", count(o.errors.count, "item")),
                        list.joined(separator: "\n") + (o.errors.count > 8 ? "\n" + tr("…and more in Operation History") : ""), buttons: ["OK"], symbol: "exclamationmark.triangle") { _ in }
+        }
+    }
+
+    /// One question for everything the system refused, after the rest is done.
+    private func offerAdmin(_ o: Operation, _ tasks: [JSON], _ window: NSWindow, _ then: @escaping (Any?) -> Void) {
+        let refused = o.errors.filter(\.admin), others = o.errors.count - refused.count, deletes = tasks.contains { $0["do"] as? String == "delete" }
+        let list = refused.prefix(8).map { "• \((($0.path ?? "") as NSString).lastPathComponent)" }.joined(separator: "\n") + (refused.count > 8 ? "\n" + tr("…and {} more", number(refused.count - 8)) : "")
+        let more = others > 0 ? "\n\n" + tr("{} could not be processed for other reasons; see Operation History.", count(others, "item")) : ""
+        let what = deletes ? tr("An administrator deletes them for good, not into your Trash. You can’t undo this.") : tr("An administrator may be allowed to do it. This step cannot be undone from Bifold.")
+        Sheet.show(on: window, tr("The system refused {}", count(refused.count, "item")), list + more + "\n\n" + what, buttons: [deletes ? tr("Delete as Administrator") : tr("Continue as Administrator"), tr("Cancel")], destructive: deletes, symbol: "lock.shield") {
+            guard $0 == 0 else { return }
+            self.run(tr("{} as administrator", o.title), "as_admin", ["tasks": tasks], window: window, retry: nil) { v in
+                Admin.changed()
+                then(v)
+            }
         }
     }
 
@@ -175,6 +192,14 @@ final class OperationRow: NSView {
         f.maximumUnitCount = 2
         return f
     }()
+}
+
+/// Whether the helper with the rights of an administrator is running.
+enum Admin {
+    /// The main window shows it.
+    @MainActor static var changed: () -> Void = {}
+    static var active: Bool { (try? Engine.call("admin_active")) as? Bool ?? false }
+    static func leave() -> Bool { (try? Engine.call("admin_leave")) as? Bool ?? false }
 }
 
 /// Something that was done, as the engine remembers it.

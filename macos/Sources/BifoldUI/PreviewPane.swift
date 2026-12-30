@@ -56,7 +56,7 @@ final class PreviewPane: NSView {
         (seen, path) = (key, at.display)
         token += 1
         pending?.cancel()
-        name.stringValue = row.isDisguised ? Disguise.of(row.name).shown : row.name
+        name.stringValue = row.isDisguised ? Disguise.of(row.ownName).shown : row.ownName
         name.textColor = row.isDisguised ? .systemRed : .labelColor
         name.toolTip = name.stringValue
         info.stringValue = [row.isDir && !row.sizeKnown ? nil : bytes(row.size), date(row.mtime)].compactMap { $0 }.joined(separator: " · ")

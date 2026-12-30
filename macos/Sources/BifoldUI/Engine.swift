@@ -7,14 +7,17 @@ public struct EngineError: LocalizedError {
     public let kind: String
     public let message: String
     public let path: String?
+    /// Refused to this account, but an administrator may do it.
+    public let admin: Bool
     init(_ any: Any?) {
         let d = any as? JSON ?? [:]
         kind = d["kind"] as? String ?? "io"
         message = d["message"] as? String ?? tr("Unknown error")
         path = d["path"] as? String
+        admin = d["admin"] as? Bool ?? false
     }
     init(kind: String = "io", message: String) {
-        (self.kind, self.message, self.path) = (kind, message, nil)
+        (self.kind, self.message, self.path, admin) = (kind, message, nil, false)
     }
     public var errorDescription: String? { path.map { "\(message)\n\($0)" } ?? message }
     var needsPassword: Bool { kind == "password_required" || kind == "wrong_password" }
@@ -136,6 +139,8 @@ public final class Job {
 public struct Location: Sendable, Codable, Equatable {
     public var path: String
     public var inner: String?
+    /// Search results: a list of files below `path`, kept by the engine until Bifold quits.
+    public var found: Int?
     public init(_ path: String, inner: String? = nil) { (self.path, self.inner) = (path, inner) }
 
     static let servers = "remote://"
@@ -143,15 +148,21 @@ public struct Location: Sendable, Codable, Equatable {
     /// On a server, or the list of servers itself.
     var isRemote: Bool { path.hasPrefix(Self.servers) }
     var isServerList: Bool { path == Self.servers }
-    /// An ordinary folder on this Mac.
+    /// Its items are files on this Mac.
     var isLocal: Bool { !isArchive && !isRemote }
+    /// An ordinary folder on this Mac, which files can be put into.
+    var isFolder: Bool { isLocal && found == nil }
+    /// What to remember for the next start.
+    var lasting: Location { Location(path, inner: inner) }
     var name: String {
         if isServerList { return tr("Servers") }
+        if found != nil { return tr("Search results") }
         if let inner, !inner.isEmpty { return (inner as NSString).lastPathComponent }
         return path == "/" ? FileManager.default.displayName(atPath: "/") : (path as NSString).lastPathComponent
     }
     /// The enclosing folder and the name of this one in it.
     var parent: (Location, String)? {
+        if found != nil { return (Location(path), "") }
         if let inner {
             if inner.isEmpty { return (Location((path as NSString).deletingLastPathComponent), (path as NSString).lastPathComponent) }
             return (Location(path, inner: (inner as NSString).deletingLastPathComponent), (inner as NSString).lastPathComponent)
@@ -167,7 +178,7 @@ public struct Location: Sendable, Codable, Equatable {
         if let inner { return Location(path, inner: inner.isEmpty ? name : "\(inner)/\(name)") }
         return Location(path == "/" || isServerList ? "\(path)\(name)" : "\(path)/\(name)")
     }
-    var display: String { inner.map { $0.isEmpty ? path : "\(path)/\($0)" } ?? path }
+    var display: String { found != nil ? tr("Search results in {}", path) : inner.map { $0.isEmpty ? path : "\(path)/\($0)" } ?? path }
 }
 
 struct Row {
@@ -180,6 +191,8 @@ struct Row {
     var sizeKnown: Bool { has(BF_SIZE_KNOWN) }
     /// The name was made to mislead.
     var isDisguised: Bool { has(BF_DISGUISED) }
+    /// Found files have the folder they are in before their name.
+    var ownName: String { name.contains("/") ? (name as NSString).lastPathComponent : name }
     var ext: String { isDir ? "" : (name as NSString).pathExtension }
 }
 private let BF_DIR = 1, BF_SYMLINK = 2, BF_HIDDEN = 4, BF_PARENT = 16, BF_SIZE_KNOWN = 128, BF_DISGUISED = 512

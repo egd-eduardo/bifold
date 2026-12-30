@@ -5,11 +5,14 @@
 //! [`job::JobCtl`] that carries progress out and pause/cancel/answers in.
 
 pub mod addons;
+pub mod admin;
 pub mod archive;
+pub mod clock;
 pub mod compare;
 pub mod criteria;
 pub mod disguise;
 pub mod error;
+pub mod found;
 pub mod help;
 pub mod history;
 pub mod i18n;

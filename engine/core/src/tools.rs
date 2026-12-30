@@ -1,11 +1,10 @@
 //! Checksums, splitting and joining, duplicate finding, batch renaming.
 
-use crate::t;
+use crate::{clock, t};
 use crate::error::{At, Error, Kind, Result};
 use crate::job::JobCtl;
 use crate::ops::{self, read_full, split_ext, validate_name};
 use crate::platform;
-use chrono::{Local, TimeZone};
 use ignore::WalkBuilder;
 use regex::RegexBuilder;
 use serde::{Deserialize, Serialize};
@@ -362,7 +361,8 @@ fn expand(t: &str, stem: &str, ext: &str, path: &Path, counter: &str) -> String 
     let mut out = String::new();
     let mut rest = t;
     let mtime = fs::symlink_metadata(path).map(|m| ops::mtime_secs(&m)).unwrap_or(0);
-    let date = |f: &str| Local.timestamp_opt(mtime, 0).earliest().map(|d| d.format(f).to_string()).unwrap_or_default();
+    let when = clock::local(mtime);
+    let two = |part: fn(&clock::Time) -> u32| when.as_ref().map(|t| format!("{:02}", part(t))).unwrap_or_default();
     while let Some(i) = rest.find('[') {
         out.push_str(&rest[..i]);
         let Some(j) = rest[i..].find(']') else { break };
@@ -372,12 +372,12 @@ fn expand(t: &str, stem: &str, ext: &str, path: &Path, counter: &str) -> String 
             "E" => out.push_str(ext),
             "C" => out.push_str(counter),
             "P" => out.push_str(&path.parent().and_then(|p| p.file_name()).unwrap_or_default().to_string_lossy()),
-            "Y" => out.push_str(&date("%Y")),
-            "M" => out.push_str(&date("%m")),
-            "D" => out.push_str(&date("%d")),
-            "h" => out.push_str(&date("%H")),
-            "m" => out.push_str(&date("%M")),
-            "s" => out.push_str(&date("%S")),
+            "Y" => out.push_str(&when.map(|t| format!("{:04}", t.year)).unwrap_or_default()),
+            "M" => out.push_str(&two(|t| t.month)),
+            "D" => out.push_str(&two(|t| t.day)),
+            "h" => out.push_str(&two(|t| t.hour)),
+            "m" => out.push_str(&two(|t| t.minute)),
+            "s" => out.push_str(&two(|t| t.second)),
             _ => match token.strip_prefix('N').and_then(range) {
                 Some((a, b)) => out.extend(stem.chars().skip(a - 1).take(b.saturating_sub(a - 1))),
                 None => out.push_str(&rest[i..=i + j]), // not ours; keep literally
@@ -474,6 +474,7 @@ pub fn batch_rename(paths: &[PathBuf], rule: &RenameRule) -> Result<Vec<(PathBuf
     let paths: Vec<&Path> = jobs.iter().map(|(p, _)| p.as_path()).collect();
     let ctl = JobCtl::silent();
     crate::history::record(&ctl, || crate::history::describe(crate::history::What::Rename, &paths, paths.first().and_then(|p| p.parent())), || in_two_passes(&ctl, &jobs), |_| None)?;
+    jobs.iter().for_each(|(from, to)| crate::found::renamed(from, to));
     Ok(jobs)
 }
 fn in_two_passes(ctl: &JobCtl, jobs: &[(PathBuf, PathBuf)]) -> Result<()> {

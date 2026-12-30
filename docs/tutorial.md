@@ -93,7 +93,7 @@ Press **Return** on a ZIP, 7z or TAR file, and it opens like any folder. Copy fi
 
 ## Find files
 
-**⌘F** or **Ctrl+F** searches by name, by the text inside, by size and by date. From the results you can go straight to a file in its folder.
+**⌘F** or **Ctrl+F** searches by name, by the text inside, by size and by date. From the results you can go straight to a file in its folder. **List All in Panel** shows them all in the active panel, where you can select, copy, move and rename them together.
 
 ![Find Files](images/tutorial/find.jpg)
 

@@ -55,6 +55,12 @@ fn main() {
         }
         first = args.next();
     }
+    // Opened again as administrator
+    let mut side = 0;
+    if first.as_deref() == Some("--side".as_ref()) {
+        side = args.next().is_some_and(|s| s == "1") as usize;
+        first = args.next();
+    }
     let first = first.map(|a| if std::path::Path::new(&a).exists() { std::path::absolute(&a).map_or(a, Into::into) } else { a });
     let pictures = args.next().and_then(|p| std::path::absolute(p).ok());
     // Windows looks for programs and libraries in the current folder, which may be anyone's.
@@ -67,6 +73,9 @@ fn main() {
     let first_time = !settings::file().exists();
     settings::load();
     app::start();
+    if side == 1 {
+        app::app().activate(1);
+    }
     if let Some(p) = first {
         app::app().panel().typed(&p.to_string_lossy());
     }

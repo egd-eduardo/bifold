@@ -86,7 +86,8 @@
   "title": "Buscar archivos",
   "steps": [
    "Buscar archivos busca por nombre, por el texto que contienen, por tamaño y por fecha.",
-   "También busca nombres dentro de los archivos comprimidos. Desde los resultados puedes ver un archivo o mostrarlo en su carpeta."
+   "También busca nombres dentro de los archivos comprimidos. Desde los resultados puedes ver un archivo o mostrarlo en su carpeta.",
+   "Mostrar todo en el panel pone los archivos encontrados en el panel activo. Allí puedes seleccionarlos, copiarlos, moverlos y cambiarles el nombre a la vez, estén en las carpetas que estén. La carpeta aparece después de cada nombre. Para poner algo nuevo, abre primero una carpeta."
   ]
  },
  {
@@ -163,6 +164,16 @@
    "Algunos archivos fingen ser otra cosa. Bifold los marca en rojo, por ejemplo invoice.pdf.exe, que es un programa y no una factura.",
    "Y pregunta antes de abrir uno.",
    "Comprobar nombres y tipos recorre carpetas enteras, y compara cada nombre con lo que el archivo contiene de verdad."
+  ]
+ },
+ {
+  "id": "admin",
+  "title": "Cuando hace falta un administrador",
+  "steps": [
+   "Bifold trabaja con tus propios derechos. Si el sistema rechaza un paso o no te deja abrir una carpeta, Bifold lo dice y ofrece continuar como administrador. No ocurre nada hasta que aceptas.",
+   "En Mac y en Linux, el sistema pide la contraseña de un administrador. Bifold no la ve nunca. Solo los pasos rechazados se hacen con esos derechos, mediante un pequeño ayudante. Acceso de administrador, en el menú Herramientas, lo termina; si no, termina tras cinco minutos sin uso.",
+   "En Windows, Bifold se cierra y se abre de nuevo como administrador, con las mismas pestañas. Su título dice Administrador hasta que lo cierras. Todo lo que hagas entonces tiene esos derechos, así que ciérralo cuando termines y ábrelo otra vez de forma normal.",
+   "Cuidado: lo que hizo el ayudante en Mac o en Linux no se puede deshacer, y lo que elimina no va a la Papelera."
   ]
  },
  {

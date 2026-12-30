@@ -86,7 +86,8 @@
   "title": "Dateien suchen",
   "steps": [
    "Dateien suchen sucht nach dem Namen, nach Text in der Datei, nach Größe und nach Datum.",
-   "Die Suche findet auch Namen in Archiven. Aus den Ergebnissen können Sie eine Datei ansehen, oder sie in ihrem Ordner zeigen."
+   "Die Suche findet auch Namen in Archiven. Aus den Ergebnissen können Sie eine Datei ansehen, oder sie in ihrem Ordner zeigen.",
+   "Alle im Bereich auflisten zeigt die gefundenen Dateien im aktiven Bereich. Dort können Sie sie zusammen auswählen, kopieren, bewegen und umbenennen, egal in welchen Ordnern sie liegen. Der Ordner steht hinter jedem Namen. Um etwas Neues abzulegen, öffnen Sie zuerst einen Ordner."
   ]
  },
  {
@@ -163,6 +164,16 @@
    "Manche Dateien geben sich als etwas anderes aus. Bifold zeigt sie rot, zum Beispiel invoice.pdf.exe: Das ist ein Programm und keine Rechnung.",
    "Und es fragt, bevor es eine solche Datei öffnet.",
    "Namen und Typen prüfen geht ganze Ordner durch, und vergleicht jeden Namen mit dem, was die Datei wirklich enthält."
+  ]
+ },
+ {
+  "id": "admin",
+  "title": "Wenn ein Administrator nötig ist",
+  "steps": [
+   "Bifold arbeitet mit Ihren eigenen Rechten. Wenn das System einen Schritt verweigert oder Sie einen Ordner nicht öffnen lässt, sagt Bifold das und bietet an, als Administrator fortzufahren. Es geschieht nichts, bevor Sie zustimmen.",
+   "Auf einem Mac und unter Linux fragt das System nach dem Passwort eines Administrators. Bifold selbst sieht es nie. Nur die verweigerten Schritte werden mit diesen Rechten ausgeführt, von einem kleinen Helfer. Administratorzugriff im Menü Werkzeuge beendet ihn; sonst endet er nach fünf Minuten ohne Verwendung.",
+   "Unter Windows wird Bifold geschlossen und als Administrator wieder geöffnet, mit denselben Tabs. Im Titel steht Administrator, bis Sie es schließen. Alles, was Sie dann tun, hat diese Rechte. Schließen Sie es also, wenn Sie fertig sind, und öffnen Sie es wieder normal.",
+   "Vorsicht: Was der Helfer auf einem Mac oder unter Linux getan hat, lässt sich nicht widerrufen, und was er löscht, kommt nicht in den Papierkorb."
   ]
  },
  {

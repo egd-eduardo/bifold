@@ -207,6 +207,11 @@ fn act(f: impl Fn(&Rc<ListWindow>) + 'static) -> Act {
 fn nothing() -> Act {
     act(|_| {})
 }
+fn show_main() {
+    let a = app();
+    a.window.present();
+    a.activate(a.side.get());
+}
 /// Show an item in the active panel.
 fn reveal(p: &Path) {
     let a = app();
@@ -239,15 +244,36 @@ pub fn find(root: PathBuf) {
     };
     let q = Query {
         roots: vec![a.text(0).trim().into()],
-        criteria: Criteria { pattern, min_size: number(7).map(|n| n << 10), max_size: number(8).map(|n| n << 10), after: number(9).map(|d| chrono::Utc::now().timestamp() - (d.min(1 << 20) as i64) * 86400), ..Criteria::default() },
+        criteria: Criteria { pattern, min_size: number(7).map(|n| n << 10), max_size: number(8).map(|n| n << 10), after: number(9).map(|d| bifold_core::clock::now() - (d.min(1 << 20) as i64) * 86400), ..Criteria::default() },
         text: a.text(2).into(), text_regex: a.on(3), text_case_sensitive: a.on(4), include_hidden: a.on(5), in_archives: a.on(6), ..Query::default()
     };
+    let (root, found) = (PathBuf::from(a.text(0).trim()), Rc::new(RefCell::new((Vec::<PathBuf>::new(), 0u64))));
+    let f = found.clone();
+    let list = act(move |x| {
+        let f = f.borrow();
+        match bifold_core::found::keep(&root, &f.0) {
+            Ok(l) => {
+                if f.1 > 0 {
+                    x.note(&t!("{} inside archives cannot be listed in a panel.", count(f.1, "result")));
+                }
+                show_main();
+                app().panel().go(l, None);
+            }
+            Err(e) => tell(&x.window, "The results could not be listed", &e.to_string()),
+        }
+    });
     let x = ListWindow::new("Find Files", &[("Name", 220, false), ("Folder", 380, false), ("Size", 80, true), ("Date modified", 160, false), ("Text", 260, false)], vec![
-        ("View", act(|x| if let Some(i) = x.selected().first() { viewer::show(&row_path(x, *i)) })), ("Go to File", reveal_row()),
+        ("View", act(|x| if let Some(i) = x.selected().first() { viewer::show(&row_path(x, *i)) })), ("Go to File", reveal_row()), ("List All in Panel", list),
     ], reveal_row());
+    x.buttons[2].0.set_sensitive(false);
     let y = x.clone();
     let items = Rc::new(move |v: serde_json::Value| {
         let hits: Vec<Hit> = serde_json::from_value(v).unwrap_or_default();
+        let mut f = found.borrow_mut();
+        for h in &hits {
+            if h.inner.is_some() { f.1 += 1 } else { f.0.push(h.path.clone().into()) }
+        }
+        y.buttons[2].0.set_sensitive(!f.0.is_empty());
         y.add(hits.into_iter().map(|h| {
             let p = Path::new(&h.path);
             let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();

@@ -37,6 +37,7 @@ addFavourite
 workspaces
 refresh
 palette
+admin
 inspect
 addons
 fonts

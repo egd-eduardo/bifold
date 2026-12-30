@@ -492,7 +492,7 @@ struct Item {
     mtime: i64,
 }
 fn item(v: &Value) -> Item {
-    let mtime = v["ModTime"].as_str().and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok()).map_or(0, |t| t.timestamp());
+    let mtime = v["ModTime"].as_str().and_then(crate::clock::parse).unwrap_or(0);
     Item { rel: v["Path"].as_str().unwrap_or("").into(), dir: v["IsDir"].as_bool().unwrap_or(false), size: v["Size"].as_i64().unwrap_or(-1), mtime }
 }
 fn list_in(ctl: &JobCtl, fs: String, rel: &str, recurse: bool) -> Result<Vec<Item>> {

@@ -45,7 +45,7 @@ What follows, with effort, risk and criteria, is in the [assessment](assessment.
 - [ ] Windows: dark mode, dragging out
 - [ ] Linux: mounting drives, Flatpak
 - [ ] Windows and Linux: screen readers, keys changed in a window
-- [ ] Replace the date library `chrono`, which is no longer maintained
+- [x] Replace the date library `chrono`, which is no longer maintained
 
 ## After that
 

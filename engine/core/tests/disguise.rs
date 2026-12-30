@@ -26,7 +26,7 @@ fn a_listing_marks_them() {
     let t = tmp();
     put(t.path(), "photo.jpg.exe", "x");
     put(t.path(), "photo.jpg", "x");
-    let l = listing::Listing::open(listing::Location { path: t.path().into(), inner: None }, None).unwrap();
+    let l = listing::Listing::open(listing::Location { path: t.path().into(), inner: None, found: None }, None).unwrap();
     let marked: Vec<_> = (0..l.len()).filter_map(|i| l.row(i)).filter(|r| r.0.is(listing::DISGUISED)).map(|r| r.0.name.clone()).collect();
     assert_eq!(marked, ["photo.jpg.exe"]);
 }

@@ -20,6 +20,10 @@ mod peek;
 
 #[cfg(target_os = "linux")]
 fn main() {
+    // As the helper with the rights of an administrator, nothing else happens.
+    if let Some(code) = bifold_core::admin::serve() {
+        std::process::exit(code);
+    }
     let mut args = std::env::args_os().skip(1);
     let first = args.next();
     if first.as_deref() == Some("--version".as_ref()) {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0.2 – not published yet
+
+- **Search results in a panel**: List All in Panel in the search window shows all files that were found in the active panel. Select, copy, move, rename and delete them there together, whichever folders they are in
+- **Administrator rights when the system refuses something**: Bifold offers to go on as administrator, and does nothing before you agree. On a Mac and on Linux, a helper does only the refused steps, after the system’s own password dialog, and ends after five minutes without use. On Windows, Bifold opens again as administrator with the same tabs. Also in the Tools menu
+- **Safer**: the date library chrono, which is no longer maintained, is gone together with everything it needed; the systems’ own functions do its work. The helper with administrator rights works on open files, so that a link put in the way leads nowhere, and never leaves a program that runs with the rights of its owner
+- Two files with the same name from different folders no longer replace each other when “Replace” is set for existing files; Bifold asks
+
 ## 0.7.0.1 – 2026-12-28
 
 - **Fonts and colours** (View › Fonts and Colours…): the font, its size and the colours of the lists, the preview pane and the viewer. Five ready-made schemes, among them dark blue and orange, or your own colours. Bifold warns when text would be hard to read

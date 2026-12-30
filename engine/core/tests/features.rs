@@ -7,7 +7,7 @@ use search::Query;
 use tools::*;
 
 fn open(p: &Path) -> Listing {
-    Listing::open(Location { path: p.into(), inner: None }, None).unwrap()
+    Listing::open(Location { path: p.into(), inner: None, found: None }, None).unwrap()
 }
 fn rows(l: &Listing) -> Vec<String> {
     (0..l.len()).map(|i| l.row(i).unwrap().0.name.clone()).collect()
@@ -347,4 +347,54 @@ fn usage_reports_folders_it_cannot_read() {
     let u = bifold_core::usage::usage(&JobCtl::silent(), t.path()).unwrap();
     fs::set_permissions(t.path().join("shut"), fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!((u.unreadable, u.items.len()), (1, 1));
+}
+
+#[test]
+fn found_files_in_a_panel_are_the_files_themselves() {
+    let t = tmp();
+    let r = t.path();
+    let all: Vec<PathBuf> = ["b/img10.png", "a/deep/img2.png", ".hidden/x.png", "top.txt", "folder/in.txt"].iter().map(|f| put(r, f, f)).collect();
+    let mut hits = all[..4].to_vec();
+    hits.extend([r.join("folder"), all[4].clone(), all[0].clone(), "/elsewhere/z".into(), r.to_path_buf()]);
+    let at = found::keep(r, &hits).unwrap();
+    let mut l = Listing::open(at.clone(), None).unwrap();
+    let sep = |s: &str| s.replace('/', std::path::MAIN_SEPARATOR_STR);
+    // Sorted by their own names; each once; hidden ones too, as they were searched for.
+    assert_eq!(rows(&l), ["..", "folder", "a/deep/img2.png", "b/img10.png", "folder/in.txt", "top.txt", ".hidden/x.png"].map(sep));
+    assert_eq!(l.find_prefix("img", 0), l.find(&sep("a/deep/img2.png")));
+    assert_eq!(found::shown(&sep("a/deep/img2.png")), sep("img2.png  —  a/deep"));
+    assert_eq!(found::shown("top.txt"), "top.txt");
+    // A filter looks at the name, not at the folder.
+    l.set_filter(pat("img*"), false).unwrap();
+    assert_eq!(l.stats().files, 2);
+    l.set_filter(Criteria::default(), false).unwrap();
+
+    // Moving them all: what is in a folder goes with it, and the list empties.
+    l.select_all(true);
+    let paths: Vec<PathBuf> = l.selected_names().iter().map(|n| at.path.join(n)).collect();
+    assert_eq!(paths.len(), 6);
+    let dest = r.join("out");
+    fs::create_dir(&dest).unwrap();
+    let done = ops::move_items(&JobCtl::silent(), &paths, &dest, &ops::Options::default()).unwrap();
+    assert!(done.errors.is_empty(), "{done:?}");
+    assert_eq!(tree(&dest).iter().filter(|p| p.contains('=')).count(), 5);
+    assert_eq!(get(dest.join("folder/in.txt")), "folder/in.txt");
+    l.reload(None).unwrap();
+    assert_eq!(rows(&l), [".."]);
+
+    // Renamed ones stay in the list, also in a renamed folder.
+    let (x, y) = (put(r, "n/x.txt", ""), put(r, "n/y.txt", ""));
+    let mut l = Listing::open(found::keep(r, &[x.clone(), y]).unwrap(), None).unwrap();
+    ops::rename(&x, "z.txt").unwrap();
+    l.reload(None).unwrap();
+    assert_eq!(rows(&l), ["..", "n/y.txt", "n/z.txt"].map(sep));
+    ops::rename(&r.join("n"), "m").unwrap();
+    l.reload(None).unwrap();
+    assert_eq!(rows(&l), ["..", "m/y.txt", "m/z.txt"].map(sep));
+
+    assert!(found::keep(r, &[]).is_err());
+    // Only so many are kept; settings never remember one.
+    (0..25).for_each(|_| _ = found::keep(r, &[r.join("m")]).unwrap());
+    assert_eq!(Listing::open(at.clone(), None).err().unwrap().kind, Kind::NotFound);
+    assert_eq!(at.lasting(), Location { path: r.into(), inner: None, found: None });
 }

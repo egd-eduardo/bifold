@@ -49,7 +49,7 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
         super.init(nibName: nil, bundle: nil)
     }
     required init?(coder: NSCoder) { nil }
-    var state: PanelState { PanelState(tabs: tabs.map(\.location), active: activeTab, locked: tabs.indices.filter { tabs[$0].locked }) }
+    var state: PanelState { PanelState(tabs: tabs.map(\.location.lasting), active: activeTab, locked: tabs.indices.filter { tabs[$0].locked }) }
 
     // MARK: View
 
@@ -264,7 +264,7 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
             (target.filter, target.dirSizes) = ("", [:])
             closeFilter()
         }
-        message.stringValue = n.count <= 1 && target.filter.isEmpty ? (n.count == 0 ? tr("This folder is empty") : "") : ""
+        message.stringValue = n.count <= 1 && target.filter.isEmpty ? (l.found != nil ? tr("None of the files found is left here") : n.count == 0 ? tr("This folder is empty") : "") : ""
         pathBar.set(l)
         table.reloadData()
         showSort()
@@ -287,12 +287,15 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
             }
             return
         }
+        if e.admin, l.isLocal, !reload, tab.listing != nil {
+            return main.offerAdmin(tr("“{}” may only be opened by an administrator", l.name), tr("If you continue, Bifold may read such folders until you end administrator access or have not used it for five minutes.")) { [weak self] in self?.load(l, select: select) }
+        }
         // The folder went away underneath us: move to the nearest one left.
         if reload || tab.listing == nil {
             if e.kind == "not_found", !tab.locked, !l.isRemote, let (p, _) = l.parent { return load(p) }
             tab.location = l
             pathBar.set(l)
-            message.stringValue = e.kind == "permission_denied"
+            message.stringValue = e.admin ? tr("Only an administrator may read this folder.\nChoose Tools › Administrator Access to open it.") : e.kind == "permission_denied"
                 && !l.isRemote ? tr("Bifold is not allowed to read this folder.\nYou can allow it in System Settings › Privacy & Security › Files and Folders or Full Disk Access.") : e.message
             tab.listing = nil
             table.reloadData()
@@ -305,7 +308,7 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
     /// The kernel tells us about changes; nothing is polled. Watching starts
     /// before a folder is read, so nothing that changes meanwhile is missed.
     private func watcher(for l: Location) -> DispatchSourceFileSystemObject? {
-        guard l.isLocal else { return nil }
+        guard l.isFolder else { return nil }
         let fd = open(l.path, O_EVTONLY)
         guard fd >= 0 else { return nil }
         let w = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename, .delete, .attrib], queue: .main)
@@ -364,7 +367,7 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
         let id = c.identifier.rawValue
         let v = t.makeView(withIdentifier: c.identifier, owner: nil) as? FileCell ?? FileCell(id: c.identifier, withIcon: id == "name", right: id == "size")
         let s: String = switch id {
-        case "name": r.isParent ? tr("Enclosing Folder") : r.isDisguised ? Disguise.of(r.name).shown : r.name
+        case "name": r.isParent ? tr("Enclosing Folder") : (r.isDisguised ? Disguise.of(r.ownName).shown : r.ownName) + (r.name.contains("/") ? "  —  " + (r.name as NSString).deletingLastPathComponent : "")
         case "ext": r.ext
         case "size": r.isParent ? "" : r.sizeKnown ? bytes(r.size) : "–"
         case "modified": r.isParent ? "" : date(r.mtime)
@@ -372,7 +375,7 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
         default: r.isParent ? "" : permissions(r.mode)
         }
         v.set(s, icon: id == "name" ? Icons.icon(for: r, in: location) : nil, link: id == "name" && r.isLink, dim: r.isHidden || r.isParent, secondary: id != "name", size: settings.fontSize,
-              warning: id == "name" && r.isDisguised ? tr("Misleading name") + "\n" + Disguise.of(r.name).reasons.joined(separator: "\n") : nil,
+              warning: id == "name" && r.isDisguised ? tr("Misleading name") + "\n" + Disguise.of(r.ownName).reasons.joined(separator: "\n") : nil,
               marked: r.selected, cursor: row == table.selectedRow, active: isActive)
         if id == "name" { v.setAccessibilityLabel((r.selected ? tr("Selected: {}", s) : s) + (r.isDisguised ? ", " + tr("Misleading name") : "")) }
         return v
@@ -461,7 +464,7 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
     func dropFolder(_ row: Int?) -> String? {
         guard !location.isArchive, !location.isServerList else { return nil }
         if let row, let r = listing?[row], r.isDir { return r.isParent ? location.parent?.0.path : location.child(r.name).path }
-        return location.path
+        return location.found == nil ? location.path : nil
     }
     func tableView(_ t: NSTableView, validateDrop i: NSDraggingInfo, proposedRow row: Int, proposedDropOperation o: NSTableView.DropOperation) -> NSDragOperation {
         let onFolder = o == .on && listing?[row]?.isDir == true
@@ -488,7 +491,10 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
     }
     func drop(_ urls: [URL], on row: Int?, move: Bool) {
         if location.isArchive { return main.addToArchive(urls.map(\.path), self) }
-        guard let d = dropFolder(row) else { return }
+        guard let d = dropFolder(row) else {
+            if location.found != nil { main.tell(tr("Open a folder first"), tr("These are search results from several folders, so it is not clear where the new item should go.")) }
+            return
+        }
         main.transfer(urls.map(\.path), to: d, move: move)
     }
 
@@ -601,12 +607,13 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
         guard let r = cursorRow, !r.isParent, let c = table.tableColumns.firstIndex(where: { $0.identifier.rawValue == "name" }),
               let f = (table.view(atColumn: c, row: table.selectedRow, makeIfNecessary: true) as? FileCell)?.textField else { return }
         renameTarget = r.name
+        f.stringValue = r.ownName
         f.isEditable = true
         f.isBezeled = true
         f.drawsBackground = true
         f.delegate = self
         main.window.makeFirstResponder(f)
-        let stem = r.isDir ? r.name : (r.name as NSString).deletingPathExtension
+        let stem = r.isDir ? r.ownName : (r.ownName as NSString).deletingPathExtension
         f.currentEditor()?.selectedRange = NSRange(location: 0, length: (stem as NSString).length)
     }
     func controlTextDidEndEditing(_ n: Notification) {
@@ -616,7 +623,7 @@ final class Panel: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
         f.drawsBackground = false
         let (old, new) = (renameTarget, f.stringValue)
         renameTarget = nil
-        guard let old, !new.isEmpty, new != old else { return table.redrawRows() }
+        guard let old, !new.isEmpty, new != (old as NSString).lastPathComponent else { return table.redrawRows() }
         main.rename(old, to: new, in: self)
     }
 

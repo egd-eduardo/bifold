@@ -11,6 +11,7 @@
 //!   the source is confirmed unchanged.
 
 use crate::t;
+use crate::admin::{self, Refused, Task};
 use crate::error::{At, Error, Kind, Result};
 use crate::history::{self, What};
 use crate::job::{Action, JobCtl, Question};
@@ -28,7 +29,7 @@ const CHUNK: usize = 1 << 20;
 /// How many cross-volume moves may share one full drive flush.
 const MOVE_BATCH: usize = 256;
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Conflict {
     #[default]
@@ -39,7 +40,7 @@ pub enum Conflict {
     Skip,
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Options {
     pub conflict: Conflict,
@@ -52,6 +53,9 @@ pub struct Options {
     /// What an earlier attempt has done; see [`history::resume`].
     #[serde(skip)]
     pub done: Option<std::sync::Arc<history::Done>>,
+    /// Collect what needs an administrator instead of asking about each.
+    #[serde(skip)]
+    pub collect: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -59,6 +63,17 @@ pub struct Report {
     pub done: u64,
     pub skipped: u64,
     pub errors: Vec<Error>,
+    /// What an administrator could still do; also counted in `errors`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub admin: Vec<Task>,
+}
+impl Report {
+    pub(crate) fn add(&mut self, o: Report) {
+        self.done += o.done;
+        self.skipped += o.skipped;
+        self.errors.extend(o.errors);
+        self.admin.extend(o.admin);
+    }
 }
 
 pub fn mtime_secs(m: &Metadata) -> i64 {
@@ -212,12 +227,13 @@ pub(crate) struct Run<'a> {
     pub report: Report,
     skip_all_errors: bool,
     pending: Vec<Moved>,
+    refused: Vec<Refused>,
     buf: Vec<u8>,
 }
 
 impl<'a> Run<'a> {
     pub(crate) fn new(ctl: &'a JobCtl, opts: &Options) -> Self {
-        Self { ctl, opts: opts.clone(), report: Report::default(), skip_all_errors: opts.skip_errors, pending: vec![], buf: vec![] }
+        Self { ctl, opts: opts.clone(), report: Report::default(), skip_all_errors: opts.skip_errors, pending: vec![], refused: vec![], buf: vec![] }
     }
 
     fn decide(&mut self, src: &Path, sm: &Metadata, dst: &Path) -> Result<Decision> {
@@ -272,7 +288,9 @@ impl<'a> Run<'a> {
                 Err(e) if e.is_cancelled() => return Err(e),
                 Err(e) => e.at(src),
             };
-            if !self.skip_all_errors {
+            if e.admin && self.opts.collect {
+                self.refused.push(Refused { source: src.into(), target: dst.into(), copied: false });
+            } else if !self.skip_all_errors {
                 let a = self.ctl.ask(Question {
                     kind: "error",
                     source: lossy(src),
@@ -385,7 +403,9 @@ impl<'a> Run<'a> {
         if created {
             // Last, because adding children changes the folder's timestamp and
             // a read-only folder could not have been filled.
-            if let Ok(m) = fs::symlink_metadata(src) {
+            if admin::serving() {
+                admin::finish_dir(src, &dst);
+            } else if let Ok(m) = fs::symlink_metadata(src) {
                 platform::copy_metadata(src, &dst, &m);
             }
         }
@@ -414,11 +434,13 @@ impl<'a> Run<'a> {
         if same_file(src, dst) {
             let p = free_name(dst, true);
             fs::create_dir(&p).at(&p)?;
+            admin::hand_over(&p);
             self.ctl.made_from(&p, Some(src));
             return Ok(Some((p, true)));
         }
         match fs::create_dir(dst) {
             Ok(()) => {
+                admin::hand_over(dst);
                 self.ctl.made(dst);
                 Ok(Some((dst.into(), true)))
             }
@@ -432,6 +454,7 @@ impl<'a> Run<'a> {
                 match self.decide(src, &sm, dst)? {
                     Decision::Rename(p) => {
                         fs::create_dir(&p).at(&p)?;
+                        admin::hand_over(&p);
                         self.ctl.made_from(&p, Some(src));
                         Ok(Some((p, true)))
                     }
@@ -467,6 +490,8 @@ impl<'a> Run<'a> {
         if ft.is_symlink() {
             let to = fs::read_link(src).at(src)?;
             platform::create_symlink(&to, tmp.path()).at(&target)?;
+            admin::in_place(tmp.path())?;
+            admin::hand_over(tmp.path());
         } else {
             self.copy_data(src, meta, tmp.path(), &target)?;
         }
@@ -511,17 +536,19 @@ impl<'a> Run<'a> {
     }
 
     fn copy_data(&mut self, src: &Path, meta: &Metadata, tmp: &Path, dst: &Path) -> Result<()> {
-        if platform::try_clone(src, tmp) {
+        if !admin::serving() && platform::try_clone(src, tmp) {
             self.ctl.tick(0, meta.len());
             return Ok(());
         }
-        let mut input = File::open(src).at(src)?;
+        let mut input = if admin::serving() { admin::open_same(src, meta)? } else { File::open(src).at(src)? };
         let mut create = OpenOptions::new();
         create.write(true).create_new(true);
         // Private until the original's permissions are applied at the end.
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut create, 0o600);
         let mut out = create.open(tmp).at(dst)?;
+        // Before anything is written to it
+        admin::in_place(tmp)?;
         self.buf.resize(CHUNK, 0);
         let mut copied = 0u64;
         let sparse = platform::space_used(meta) < meta.len();
@@ -561,6 +588,12 @@ impl<'a> Run<'a> {
             }
             Ok(())
         })();
+        #[cfg(unix)]
+        if r.is_ok() && admin::serving() {
+            platform::copy_metadata_open(&input, &out, meta);
+            admin::hand_over_open(&out);
+            return Ok(());
+        }
         drop(out);
         if let Err(e) = r {
             self.ctl.rewind(copied);
@@ -579,8 +612,8 @@ impl<'a> Run<'a> {
         }
         let mut all = true;
         for m in batch {
-            let (src, dst) = (m.src.clone(), m.dst.clone());
-            all &= self
+            let (src, dst, before) = (m.src.clone(), m.dst.clone(), self.refused.len());
+            let gone = self
                 .guarded(&src, &dst, |s| {
                     let now = fs::symlink_metadata(&m.src).at(&m.src)?;
                     if now.len() != m.meta.len() || now.modified().ok() != m.meta.modified().ok() {
@@ -591,6 +624,8 @@ impl<'a> Run<'a> {
                     Ok(())
                 })?
                 .is_some();
+            self.refused[before..].iter_mut().for_each(|r| r.copied = true);
+            all &= gone;
         }
         Ok(all)
     }
@@ -706,6 +741,9 @@ pub(crate) fn run_transfer(ctl: &JobCtl, pairs: &[(PathBuf, PathBuf)], opts: &Op
     ctl.flush();
     result?;
     released.or_else(|e| if e.is_cancelled() { Ok(false) } else { Err(e) })?;
+    if !run.refused.is_empty() {
+        run.report.admin.push(Task::Transfer { items: run.refused, moving, options: opts.clone() });
+    }
     Ok(run.report)
 }
 #[cfg(unix)]
@@ -728,11 +766,11 @@ fn pairs_into(sources: &[PathBuf], dest_dir: &Path) -> Result<Vec<(PathBuf, Path
 }
 
 pub fn copy(ctl: &JobCtl, sources: &[PathBuf], dest_dir: &Path, opts: &Options) -> Result<Report> {
-    recorded(ctl, &pairs_into(sources, dest_dir)?, opts, false)
+    recorded(ctl, &pairs_into(&crate::found::outermost(sources), dest_dir)?, opts, false)
 }
 pub fn move_items(ctl: &JobCtl, sources: &[PathBuf], dest_dir: &Path, opts: &Options) -> Result<Report> {
     sources.iter().try_for_each(|s| guard_destructive(s))?;
-    recorded(ctl, &pairs_into(sources, dest_dir)?, opts, true)
+    recorded(ctl, &pairs_into(&crate::found::outermost(sources), dest_dir)?, opts, true)
 }
 /// Copy or move each source to an exact new path (rename on the way, sync).
 pub fn transfer_to(ctl: &JobCtl, pairs: &[(PathBuf, PathBuf)], opts: &Options, moving: bool) -> Result<Report> {
@@ -743,10 +781,16 @@ pub fn transfer_to(ctl: &JobCtl, pairs: &[(PathBuf, PathBuf)], opts: &Options, m
 }
 /// A transfer that people asked for, as opposed to a part of something else.
 fn recorded(ctl: &JobCtl, pairs: &[(PathBuf, PathBuf)], opts: &Options, moving: bool) -> Result<Report> {
-    let work = || into_places(ctl, pairs, opts, moving);
     if opts.private {
-        return work();
+        return into_places(ctl, pairs, opts, moving);
     }
+    let mut opts = Options { collect: true, ..opts.clone() };
+    // Found files of the same name from several folders must not replace each other unasked.
+    let mut names = std::collections::HashSet::new();
+    if matches!(opts.conflict, Conflict::Replace | Conflict::ReplaceOlder) && !pairs.iter().all(|(_, d)| names.insert(lossy(d).to_lowercase())) {
+        opts.conflict = Conflict::Ask;
+    }
+    let work = || into_places(ctl, pairs, &opts, moving);
     let entry = || {
         let sources: Vec<&Path> = pairs.iter().map(|(s, _)| s.as_path()).collect();
         let mut e = history::describe(if moving { What::Move } else { What::Copy }, &sources, pairs.first().and_then(|(_, d)| d.parent()));
@@ -758,12 +802,42 @@ fn recorded(ctl: &JobCtl, pairs: &[(PathBuf, PathBuf)], opts: &Options, moving: 
 }
 
 pub(crate) fn into_places(ctl: &JobCtl, pairs: &[(PathBuf, PathBuf)], opts: &Options, moving: bool) -> Result<Report> {
-    for (_, d) in pairs {
-        if let Some(p) = d.parent().filter(|_| !is_remote(d)) {
-            history::make_dirs(ctl, p)?;
+    let (mut open, mut items, mut errors) = (vec![], vec![], vec![]);
+    for (s, d) in pairs {
+        match d.parent().filter(|_| !is_remote(d)).map_or(Ok(()), |p| history::make_dirs(ctl, p)) {
+            Err(e) if e.admin && opts.collect => {
+                items.push(Refused { source: s.clone(), target: d.clone(), copied: false });
+                errors.push(e);
+            }
+            r => {
+                r?;
+                open.push((s.clone(), d.clone()));
+            }
         }
     }
-    run_transfer(ctl, pairs, opts, moving)
+    let mut r = if open.is_empty() { Report::default() } else { run_transfer(ctl, &open, opts, moving)? };
+    if !items.is_empty() {
+        r.errors.extend(errors);
+        r.admin.push(Task::Transfer { items, moving, options: opts.clone() });
+    }
+    Ok(r)
+}
+/// The end of a move whose copies are all there: remove the originals, if the
+/// copies are still like them.
+#[cfg(unix)]
+pub(crate) fn remove_copied(ctl: &JobCtl, pairs: &[(PathBuf, PathBuf)], opts: &Options) -> Result<Report> {
+    let mut run = Run::new(ctl, opts);
+    for (s, d) in pairs {
+        run.guarded(s, d, |_| {
+            let link = fs::symlink_metadata(s).at(s)?.file_type().is_symlink();
+            let same = if link { fs::read_link(s).ok() == fs::read_link(d).ok() } else { same_content(ctl, s, d)? };
+            if !same {
+                return Err(Error::new(Kind::Unsafe, "The original changed while it was being moved, so it was kept").at(s));
+            }
+            fs::remove_file(s).at(s)
+        })?.is_some().then(|| run.report.done += 1);
+    }
+    Ok(run.report)
 }
 
 /// Refuse to delete or move a volume, the home folder or a top-level system folder.
@@ -796,6 +870,7 @@ pub fn delete(ctl: &JobCtl, paths: &[PathBuf], permanent: bool, opts: &Options) 
         // The user was shown that this is permanent, or it does not happen.
         return if permanent && paths.iter().all(|p| is_remote(p)) { remote::delete(ctl, paths, opts) } else { Err(Error::invalid("Items on a server can only be deleted permanently")) };
     }
+    let paths = &crate::found::outermost(paths);
     paths.iter().try_for_each(|p| guard_destructive(p))?;
     let entry = || history::describe(if permanent { What::Delete } else { What::Trash }, &paths.iter().map(PathBuf::as_path).collect::<Vec<_>>(), None);
     history::record(ctl, entry, || delete_local(ctl, paths, permanent, opts), |r| Some(r))
@@ -803,14 +878,14 @@ pub fn delete(ctl: &JobCtl, paths: &[PathBuf], permanent: bool, opts: &Options) 
 fn delete_local(ctl: &JobCtl, paths: &[PathBuf], permanent: bool, opts: &Options) -> Result<Report> {
     ctl.totals(paths.len() as u64, 0);
     ctl.phase(if permanent { "Deleting" } else { "Moving to Trash" });
-    let mut run = Run::new(ctl, opts);
+    let mut run = Run::new(ctl, &Options { collect: true, ..opts.clone() });
     for p in paths {
         ctl.current(&lossy(p));
         let ok = run.guarded(p, p, |s| {
             if permanent {
                 return remove_tree(s.ctl, p);
             }
-            let at = platform::trash(p)?;
+            let at = platform::trash(p).map_err(|e| Error { admin: platform::lacks_rights(p), ..e })?;
             s.ctl.trashed(p, at);
             Ok(())
         })?;
@@ -820,6 +895,9 @@ fn delete_local(ctl: &JobCtl, paths: &[PathBuf], permanent: bool, opts: &Options
         ctl.tick(1, 0);
     }
     ctl.flush();
+    if !run.refused.is_empty() {
+        run.report.admin.push(Task::Delete { paths: run.refused.into_iter().map(|r| r.source).collect() });
+    }
     Ok(run.report)
 }
 fn remove_tree(ctl: &JobCtl, p: &Path) -> Result<()> {
@@ -861,6 +939,7 @@ pub fn rename(path: &Path, new_name: &str) -> Result<PathBuf> {
         ctl.moved(path, &target);
         Ok(())
     }, |_| None)?;
+    crate::found::renamed(path, &target);
     Ok(target)
 }
 
@@ -887,7 +966,7 @@ pub fn make_file(parent: &Path, name: &str) -> Result<PathBuf> {
     let p = parent.join(name);
     let ctl = JobCtl::silent();
     history::record(&ctl, || history::describe(What::NewFile, &[&p], Some(parent)), || {
-        File::create_new(&p).at(&p)?;
+        admin::hand_over_open(&File::create_new(&p).at(&p)?);
         ctl.wrote(&p);
         Ok(())
     }, |_| None)?;
@@ -899,13 +978,14 @@ pub fn make_link(parent: &Path, name: &str, target: &Path) -> Result<PathBuf> {
     let ctl = JobCtl::silent();
     history::record(&ctl, || history::describe(What::NewFile, &[&p], Some(parent)), || {
         platform::create_symlink(target, &p).at(&p)?;
+        admin::hand_over(&p);
         ctl.wrote(&p);
         Ok(())
     }, |_| None)?;
     Ok(p)
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AttrChange {
     pub mode: Option<u32>,
@@ -913,6 +993,9 @@ pub struct AttrChange {
     pub hidden: Option<bool>,
 }
 pub fn set_attributes(path: &Path, c: &AttrChange) -> Result<()> {
+    change_attributes(path, c).map_err(|e| Error { admin: e.admin || platform::is_anothers(path), ..e })
+}
+fn change_attributes(path: &Path, c: &AttrChange) -> Result<()> {
     if let Some(t) = c.mtime {
         platform::set_mtime(path, t).at(path)?;
     }

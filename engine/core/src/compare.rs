@@ -208,9 +208,7 @@ fn apply(ctl: &JobCtl, left: &Path, right: &Path, steps: &[Step], permanent: boo
     }
     let opts = Options { conflict: Conflict::Replace, ..Options::default() };
     let mut merge = |r: Report| {
-        report.done += r.done;
-        report.skipped += r.skipped;
-        report.errors.extend(r.errors);
+        report.add(r);
     };
     to_right.extend::<Vec<(PathBuf, PathBuf)>>(to_left);
     if !to_right.is_empty() {

@@ -966,6 +966,7 @@ pub(crate) fn make_dirs(ctl: &JobCtl, dir: &Path) -> Result<()> {
         make_dirs(ctl, p)?;
     }
     fs::create_dir(dir).at(dir)?;
+    crate::admin::hand_over(dir);
     ctl.made(dir);
     Ok(())
 }

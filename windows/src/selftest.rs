@@ -579,7 +579,7 @@ impl Test {
             };
             if kind == 0 { self.next_shot("archive", f) } else { next(f) }
             key("alt+f5");
-            let inside = Location { path: l.join(name), inner: Some(String::new()) };
+            let inside = Location { path: l.join(name), inner: Some(String::new()), found: None };
             cursor_on(p, name);
             key("return");
             self.check(&format!("{name} opens as a folder"), wait(|| p.at() == inside && !p.loading.get()) && cursor_on(p, "Projects"));
@@ -706,6 +706,55 @@ impl Test {
         settings::load();
         self.check("older toolbars get the button for servers", settings::with(|s| s.toolbar == old));
     }
+    /// What the system refuses to somebody without the rights of an administrator.
+    /// The test never gets such rights, and never asks Windows for them.
+    fn admin(&mut self, a: &Rc<App>) {
+        let (l, r) = (self.l.clone(), self.r.clone());
+        let system = app::windows_dir();
+        let q = &a.panels[1];
+        self.check("what the new Bifold is told", app::admin_args(7, 1, Some(Path::new("D:\\"))) == "--after 7 --side 1 \"D:\\.\"" && app::admin_args(7, 0, Some(Path::new("C:\\a b"))) == "--after 7 --side 0 \"C:\\a b\"" && app::admin_args(7, 0, None) == "--after 7 --side 0");
+        if app::is_admin() {
+            // Everything is allowed then, so that nothing is offered.
+            self.check("the title says administrator", crate::win::text(a.window.get()).starts_with("Administrator: ") && a.state(Command::Admin) == (false, true));
+            return;
+        }
+        self.check("the title says nothing", !crate::win::text(a.window.get()).contains("Administrator") && a.state(Command::Admin) == (true, false));
+        a.activate(1);
+        q.go(folder(&system), None);
+        shows(q, &system);
+        self.next_shot("admin-offer", |f| f.press(1));
+        next(|f| {
+            f.set(0, "bifold-self-test");
+            f.press(0);
+        });
+        // The name is asked first.
+        SCRIPT.with_borrow_mut(|s| s.as_mut().expect("the test has started").swap(0, 1));
+        key("f7");
+        settle();
+        self.check("a refused folder offers an administrator", SCRIPT.with_borrow(|s| s.as_ref().is_some_and(|s| s.is_empty())) && !system.join("bifold-self-test").exists());
+        q.go(folder(&r), None);
+        shows(q, &r);
+        a.activate(0);
+        cursor_on(&a.panels[0], "Notes.txt");
+        let to = system.display().to_string();
+        next(move |f| {
+            f.set(0, &format!("{to}\\bifold-self-test.txt"));
+            f.press(0);
+        });
+        self.next_shot("admin-copy", |f| f.press(1));
+        key("f5");
+        settle();
+        self.check("so does a refused copy", SCRIPT.with_borrow(|s| s.as_ref().is_some_and(|s| s.is_empty())) && !system.join("bifold-self-test.txt").exists());
+        let shut = system.join("System32\\config");
+        next(|f| f.press(1));
+        a.panels[0].go(folder(&shut), None);
+        settle();
+        self.check("and a closed folder, which stays closed", SCRIPT.with_borrow(|s| s.as_ref().is_some_and(|s| s.is_empty())) && shows(&a.panels[0], &l));
+        next(|f| f.press(0));
+        a.run(Command::Admin);
+        settle();
+        self.check("the command asks before anything happens", SCRIPT.with_borrow(|s| s.as_ref().is_some_and(|s| s.is_empty())));
+    }
     /// The file that Google gives for a client ID
     fn google(&mut self) {
         let g = self.l.with_file_name("client_secret_test.json");
@@ -747,7 +796,7 @@ impl Test {
         self.shot("help", x.window.get());
         let first = x.topic().map(|t| t.id);
         let known = all.iter().flat_map(|t| t.commands).filter(|n| ALL.iter().any(|c| c.name() == **n)).count();
-        self.check("the help begins with the window", first == Some("window") && all.len() == 20 && known > 40);
+        self.check("the help begins with the window", first == Some("window") && all.len() == 21 && known > 40);
         let right = |t: &help::Topic| x.topic().map(|n| n.id) == Some(t.id) && t.steps.iter().all(|s| x.text().contains(s.as_str())) && (unsafe { IsWindowVisible(x.watch()) } != 0) == t.video.is_some();
         let mut good = 0;
         for t in &all {
@@ -923,7 +972,7 @@ pub fn run(shots: Option<PathBuf>) -> i32 {
     }
     settle();
     a.activate(0);
-    let parts: [(&str, fn(&mut Test, &Rc<App>)); 12] = [("panels", Test::panels), ("tabs", Test::tabs), ("bars", Test::bars), ("files", Test::files), ("archives", Test::archives), ("tools", Test::tools), ("look", Test::look), ("place", Test::place), ("addons", Test::addons), ("pane", Test::pane), ("updates", Test::updates), ("servers", Test::servers)];
+    let parts: [(&str, fn(&mut Test, &Rc<App>)); 14] = [("panels", Test::panels), ("tabs", Test::tabs), ("bars", Test::bars), ("files", Test::files), ("archives", Test::archives), ("tools", Test::tools), ("found", Test::found), ("admin", Test::admin), ("look", Test::look), ("place", Test::place), ("addons", Test::addons), ("pane", Test::pane), ("updates", Test::updates), ("servers", Test::servers)];
     for (name, f) in parts {
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut t, &a))).is_err() {
             t.check(&format!("{name}: the program failed"), false);

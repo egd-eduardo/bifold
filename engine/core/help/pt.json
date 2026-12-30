@@ -86,7 +86,8 @@
   "title": "Procurar ficheiros",
   "steps": [
    "Procurar ficheiros procura pelo nome, pelo texto que contêm, pelo tamanho e pela data.",
-   "Também procura nomes dentro de arquivos comprimidos. A partir dos resultados, pode ver um ficheiro ou mostrá-lo na sua pasta."
+   "Também procura nomes dentro de arquivos comprimidos. A partir dos resultados, pode ver um ficheiro ou mostrá-lo na sua pasta.",
+   "Listar tudo no painel coloca os ficheiros encontrados no painel ativo. Aí pode selecioná-los, copiá-los, movê-los e renomeá-los em conjunto, estejam em que pastas estiverem. A pasta aparece depois de cada nome. Para pôr algo novo, abra primeiro uma pasta."
   ]
  },
  {
@@ -163,6 +164,16 @@
    "Alguns ficheiros fingem ser outra coisa. O Bifold assinala-os a vermelho, por exemplo invoice.pdf.exe, que é um programa e não uma fatura.",
    "E pergunta antes de abrir um deles.",
    "Verificar nomes e tipos percorre pastas inteiras, e compara cada nome com o que o ficheiro contém de facto."
+  ]
+ },
+ {
+  "id": "admin",
+  "title": "Quando é preciso um administrador",
+  "steps": [
+   "O Bifold trabalha com os seus próprios direitos. Se o sistema recusar um passo, ou não o deixar abrir uma pasta, o Bifold avisa e propõe continuar como administrador. Nada acontece até aceitar.",
+   "No Mac e no Linux, o sistema pede a palavra-passe de um administrador. O Bifold nunca a vê. Só os passos recusados são feitos com esses direitos, por um pequeno auxiliar. Acesso de administrador, no menu Ferramentas, termina-o; caso contrário, termina após cinco minutos sem utilização.",
+   "No Windows, o Bifold fecha e volta a abrir como administrador, com os mesmos separadores. O título diz Administrador até o fechar. Tudo o que fizer então tem esses direitos, por isso feche-o quando terminar e abra-o de novo normalmente.",
+   "Atenção: o que o auxiliar fez no Mac ou no Linux não pode ser desfeito, e o que ele elimina não vai para o Lixo."
   ]
  },
  {

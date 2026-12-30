@@ -27,6 +27,9 @@ final class SearchWindow: ToolWindow {
     private let table = TextTable([.init(title: tr("Name"), width: 220), .init(title: tr("Folder"), width: 330), .init(title: tr("Size"), width: 80, right: true), .init(title: tr("Date Modified"), width: 150), .init(title: tr("Match"), width: 320)])
     private var hits: [JSON] = []
     private var job: Job?
+    /// The folder the results are from
+    private var searched = ""
+    private(set) lazy var list = ActionButton(tr("List All in Panel")) { [weak self] in self?.listAll() }
     private lazy var go = ActionButton(tr("Search")) { [weak self] in self?.toggle() }
 
     init(_ path: String, _ m: MainWindow) {
@@ -40,7 +43,9 @@ final class SearchWindow: ToolWindow {
         go.keyEquivalent = "\r"
         let show = ActionButton(tr("Show in Panel")) { [weak self] in self.map { $0.reveal($0.table.table.selectedRow) } }
         let view = ActionButton(tr("View")) { [weak self] in self?.view() }
-        v.fill(column([f, table, stack([status, spacer(), view, show, go])]))
+        list.toolTip = tr("Shows the files found in the active panel, where you can select, copy, move and rename them together")
+        list.isEnabled = false
+        v.fill(column([f, table, stack([status, spacer(), view, show, list, go])]))
         table.text = { [weak self] r, c in
             guard let h = self?.hits[r], let p = h["path"] as? String else { return "" }
             let inner = h["inner"] as? String
@@ -62,11 +67,13 @@ final class SearchWindow: ToolWindow {
         c["max_size"] = Int(max.stringValue).map { $0 * 1000 }
         c["after"] = Int(days.stringValue).map { Int(Date().timeIntervalSince1970) - $0 * 86400 }
         hits = []
+        list.isEnabled = false
         table.rows = 0
+        searched = (root.stringValue as NSString).expandingTildeInPath
         go.title = tr("Stop")
         status.stringValue = tr("Searching…")
         Store.shared.update(notify: false) { ($0.searchHidden, $0.searchArchives) = (hidden.on, archives.on) }
-        let q: JSON = ["roots": [(root.stringValue as NSString).expandingTildeInPath], "criteria": c, "text": text.stringValue, "text_regex": regex.on, "text_case_sensitive": exact.on,
+        let q: JSON = ["roots": [searched], "criteria": c, "text": text.stringValue, "text_regex": regex.on, "text_case_sensitive": exact.on,
                        "include_hidden": hidden.on, "in_archives": archives.on, "max_results": settings.searchLimit]
         job = Job("search", ["query": q]) { [weak self] r in
             guard let self else { return }
@@ -86,6 +93,7 @@ final class SearchWindow: ToolWindow {
             let s = table.table.selectedRowIndexes
             table.table.noteNumberOfRowsChanged()
             table.rows = hits.count
+            list.isEnabled = hits.contains { $0["inner"] == nil }
             table.table.selectRowIndexes(s, byExtendingSelection: false)
             status.stringValue = tr("Searching… {}", count(hits.count, "result"))
         }
@@ -99,6 +107,17 @@ final class SearchWindow: ToolWindow {
         main.window.makeKeyAndOrderFront(nil)
         main.active.focus()
         main.active.go(l, select: n)
+    }
+    /// Files inside archives are not files of their own, so they stay here.
+    private func listAll() {
+        let files = hits.filter { $0["inner"] == nil }.compactMap { $0["path"] as? String }, inside = hits.count { $0["inner"] != nil }
+        do {
+            guard let l = fromJSON(Location.self, try Engine.call("keep_found", ["root": searched, "paths": files])) else { return }
+            if inside > 0 { status.stringValue = tr("{} inside archives cannot be listed in a panel.", count(inside, "result")) }
+            main.window.makeKeyAndOrderFront(nil)
+            main.active.focus()
+            main.active.go(l)
+        } catch { Sheet.error(on: window, tr("The results could not be listed"), error) }
     }
     private func view() {
         guard let h = hits[safe: table.table.selectedRow], h["inner"] == nil, h["is_dir"] as? Bool == false, let p = h["path"] as? String else { return NSSound.beep() }
@@ -510,6 +529,13 @@ final class InfoWindow: ToolWindow {
             try Engine.call("set_attributes", ["path": path, "change": c])
             main.refresh()
             window.close()
+        } catch let e as EngineError where e.admin {
+            main.offerAdmin(tr("The changes were not applied"), e.localizedDescription + "\n\n" + tr("An administrator may be allowed to do it. This step cannot be undone from Bifold."), on: window) { [self] in
+                main.runAsAdmin([["do": "set_attributes", "path": path, "change": c]], on: window) { [self] in
+                    main.refresh()
+                    window.close()
+                }
+            }
         } catch { Sheet.error(on: window, tr("The changes were not applied"), error) }
     }
     override func closing() { job?.cancel() }

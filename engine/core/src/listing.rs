@@ -6,7 +6,7 @@ use crate::archive;
 use crate::criteria::{Criteria, Subject};
 use crate::error::{At, Result};
 use crate::ops::{mtime_secs, unix_secs};
-use crate::{disguise, platform};
+use crate::{disguise, found, platform};
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
@@ -25,7 +25,7 @@ pub const EXECUTABLE: u32 = 256;
 /// The name was made to mislead; see [`crate::disguise`].
 pub const DISGUISED: u32 = 512;
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Entry {
     pub name: String,
     pub size: u64,
@@ -34,14 +34,21 @@ pub struct Entry {
     pub btime: i64,
     pub mode: u32,
     pub flags: u32,
+    /// Where the file's own name begins; not at 0 only for found files.
+    #[serde(skip)]
+    pub base: usize,
 }
 impl Entry {
+    /// Without the folder that found files have before it.
+    pub fn own_name(&self) -> &str {
+        &self.name[self.base..]
+    }
     pub fn is(&self, f: u32) -> bool {
         self.flags & f != 0
     }
     pub fn subject(&self) -> Subject<'_> {
         Subject {
-            name: &self.name,
+            name: self.own_name(),
             is_dir: self.is(DIR),
             size: self.size,
             mtime: self.mtime,
@@ -51,8 +58,9 @@ impl Entry {
         }
     }
     fn ext(&self) -> &str {
-        match self.name.rfind('.') {
-            Some(i) if i > 0 && !self.is(DIR) => &self.name[i + 1..],
+        let name = self.own_name();
+        match name.rfind('.') {
+            Some(i) if i > 0 && !self.is(DIR) => &name[i + 1..],
             _ => "",
         }
     }
@@ -79,6 +87,15 @@ pub struct Location {
     /// Path within the archive, `""` for its root.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inner: Option<String>,
+    /// Search results: a list of [`crate::found`] with files below `path`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub found: Option<u64>,
+}
+impl Location {
+    /// What to remember for the next start: lists of found files end with the program.
+    pub fn lasting(&self) -> Self {
+        Self { found: None, ..self.clone() }
+    }
 }
 
 pub struct Listing {
@@ -180,27 +197,41 @@ pub fn entry_from(name: String, m: &fs::Metadata, follow: impl FnOnce() -> Optio
     if mode & 0o222 == 0 {
         flags |= READ_ONLY;
     }
-    Entry { name, size, packed: 0, mtime: mtime_secs(m), btime: m.created().map(unix_secs).unwrap_or(0), mode, flags }
+    Entry { name, size, packed: 0, mtime: mtime_secs(m), btime: m.created().map(unix_secs).unwrap_or(0), mode, flags, base: 0 }
 }
 
-fn read_dir(path: &Path) -> Result<Vec<Entry>> {
+pub(crate) fn read_dir(path: &Path) -> Result<Vec<Entry>> {
     let list: Vec<_> = fs::read_dir(path).at(path)?.collect::<std::io::Result<_>>().at(path)?;
-    // Reading attributes dominates in large folders and parallelises well.
+    Ok(on_all_cores(&list, read_entry))
+}
+/// Those that still exist.
+fn read_found(root: &Path, names: &[String]) -> Vec<Entry> {
+    let read = |n: &String| {
+        let (path, base) = (root.join(n), found::base(n));
+        let m = fs::symlink_metadata(&path).ok()?;
+        let e = entry_from(n[base..].into(), &m, || fs::metadata(&path).ok());
+        Some(Entry { name: n.clone(), base, ..e })
+    };
+    on_all_cores(names, read).into_iter().flatten().collect()
+}
+/// Reading attributes dominates in large folders and parallelises well.
+fn on_all_cores<T: Sync, R: Send>(list: &[T], read: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(8);
     if list.len() < 2_000 {
-        return Ok(list.iter().map(read_entry).collect());
+        return list.iter().map(read).collect();
     }
     let mut out = Vec::with_capacity(list.len());
+    let read = &read;
     std::thread::scope(|s| {
         let parts: Vec<_> = list
             .chunks(list.len().div_ceil(threads))
-            .map(|c| s.spawn(move || c.iter().map(read_entry).collect::<Vec<_>>()))
+            .map(|c| s.spawn(move || c.iter().map(read).collect::<Vec<_>>()))
             .collect();
         for p in parts {
             out.extend(p.join().unwrap());
         }
     });
-    Ok(out)
+    out
 }
 
 impl Listing {
@@ -224,9 +255,15 @@ impl Listing {
         let mut entries = match &loc.inner {
             Some(inner) => archive::list_dir(&loc.path, inner, password)?,
             None if crate::remote::is_remote(&loc.path) => crate::remote::list(&loc.path)?,
-            None => read_dir(&loc.path)?,
+            None if loc.found.is_some() => read_found(&loc.path, &found::names(loc.found.unwrap_or_default())?),
+            None => match read_dir(&loc.path) {
+                // Allowed by the person for as long as this lasts
+                #[cfg(unix)]
+                Err(e) if e.admin && crate::admin::active() => crate::admin::list(&loc.path)?,
+                r => r?,
+            },
         };
-        if loc.inner.is_some() || loc.path.parent().is_some_and(|p| !p.as_os_str().is_empty()) {
+        if loc.inner.is_some() || loc.found.is_some() || loc.path.parent().is_some_and(|p| !p.as_os_str().is_empty()) {
             entries.insert(0, Entry { name: "..".into(), flags: DIR | PARENT, ..Entry::default() });
         }
         Ok(entries)
@@ -262,7 +299,7 @@ impl Listing {
         let mut v: Vec<u32> = (0..self.entries.len() as u32)
             .filter(|&i| {
                 let e = &self.entries[i as usize];
-                e.is(PARENT) || ((self.show_hidden || !e.is(HIDDEN)) && (e.is(DIR) || m.matches(&e.subject())))
+                e.is(PARENT) || ((self.show_hidden || self.location.found.is_some() || !e.is(HIDDEN)) && (e.is(DIR) || m.matches(&e.subject())))
             })
             .collect();
         let (es, key, desc) = (&self.entries, self.sort, self.descending);
@@ -279,7 +316,7 @@ impl Listing {
                     SortKey::Mode => x.mode.cmp(&y.mode),
                     SortKey::Unsorted => a.cmp(&b),
                 };
-                let o = o.then_with(|| natural_cmp(&x.name, &y.name));
+                let o = o.then_with(|| natural_cmp(x.own_name(), y.own_name())).then_with(|| natural_cmp(&x.name, &y.name));
                 if desc { o.reverse() } else { o }
             })
         });
@@ -319,7 +356,7 @@ impl Listing {
     pub fn find_prefix(&self, prefix: &str, from: usize) -> Option<usize> {
         let p = prefix.to_lowercase();
         let n = self.view.len();
-        (0..n).map(|k| (from + k) % n).find(|&r| self.entries[self.view[r] as usize].name.to_lowercase().starts_with(&p))
+        (0..n).map(|k| (from + k) % n).find(|&r| self.entries[self.view[r] as usize].own_name().to_lowercase().starts_with(&p))
     }
 
     pub fn select_row(&mut self, row: usize, on: bool) {

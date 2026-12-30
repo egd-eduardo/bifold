@@ -400,11 +400,21 @@ impl Test {
         let _ = fs::set_permissions(&held, fs::Permissions::from_mode(0o000));
         cursor_on(p, "held.txt");
         next(|f| f.press(0));
+        next(|f| f.press(1));
+        key("f5");
+        self.check("a file that may not be read is left out", !r.join("held.txt").exists() && SCRIPT.with_borrow(|s| s.as_ref().is_some_and(|s| s.is_empty())));
+        let _ = fs::remove_file(&held);
+        let gone = l.join("gone.txt");
+        write(&gone, "not for long");
+        cursor_on(p, "gone.txt");
+        next(move |f| {
+            let _ = fs::remove_file(&gone);
+            f.press(0);
+        });
         self.next_shot("problem", |f| f.press(1));
         next(|f| f.press(0));
         key("f5");
-        self.check("a file that cannot be read can be skipped", !r.join("held.txt").exists());
-        let _ = fs::remove_file(&held);
+        self.check("a file that has gone can be skipped", !r.join("gone.txt").exists() && SCRIPT.with_borrow(|s| s.as_ref().is_some_and(|s| s.is_empty())));
         // Upper and lower case are different names here.
         write(l.join("notes.txt"), "small");
         cursor_on(p, "notes.txt");
@@ -476,7 +486,7 @@ impl Test {
             };
             if kind == 0 { self.next_shot("archive", f) } else { next(f) }
             key("alt+f5");
-            let inside = Location { path: l.join(name), inner: Some(String::new()) };
+            let inside = Location { path: l.join(name), inner: Some(String::new()), found: None };
             cursor_on(p, name);
             key("return");
             self.check(&format!("{name} opens as a folder"), wait(|| p.at() == inside && !p.loading.get()) && cursor_on(p, "Projects"));
@@ -626,6 +636,88 @@ impl Test {
         settings::load();
         self.check("settings are kept", settings::with(|s| s.left.tabs[0].path == l && s.right.tabs[0].path == r));
     }
+    /// The helper runs here without the rights, so what was refused is allowed in between.
+    fn admin(&mut self, a: &Rc<App>) {
+        let (l, r) = (self.l.clone(), self.r.clone());
+        let shut = l.join("shut");
+        if bifold_core::platform::is_admin() {
+            return self.check("the self-test runs as an ordinary user", false);
+        }
+        // SAFETY: nothing else reads or changes the environment now.
+        unsafe { std::env::set_var("BIFOLD_ADMIN_TEST", std::env::current_exe().expect("this program")) };
+        fn mode(p: &Path, m: u32) {
+            let _ = fs::set_permissions(p, std::os::unix::fs::PermissionsExt::from_mode(m));
+        }
+        let none_left = || SCRIPT.with_borrow(|s| s.as_ref().is_some_and(|s| s.is_empty()));
+        let on = bifold_core::admin::active;
+        let [p, q] = &a.panels;
+        write(shut.join("in.txt"), "in");
+        write(r.join("give.txt"), "give");
+        p.go(folder(&r), None);
+        q.go(folder(&shut), None);
+        shows(p, &r);
+        shows(q, &shut);
+        a.activate(0);
+        mode(&shut, 0o555);
+        cursor_on(p, "give.txt");
+        next(|f| f.press(0));
+        self.next_shot("admin-offer", |f| f.press(1));
+        key("f5");
+        settle();
+        self.check("a refused copy offers an administrator, and Cancel leaves it", none_left() && !shut.join("give.txt").exists() && !on());
+        cursor_on(p, "give.txt");
+        next(|f| f.press(0));
+        let s = shut.clone();
+        next(move |f| {
+            mode(&s, 0o755);
+            f.press(0);
+        });
+        key("f5");
+        settle();
+        self.check("the helper copies", none_left() && read(shut.join("give.txt")) == "give" && on());
+        a.update_state();
+        self.check("the title and the menu say so", a.window.title().is_some_and(|t| t.contains("Administrator access")) && a.state(Command::Admin).1);
+        self.shot("admin", &a.window);
+        mode(&shut, 0o555);
+        a.activate(1);
+        next(|f| {
+            f.set(0, "made");
+            f.press(0);
+        });
+        let s = shut.clone();
+        next(move |f| {
+            mode(&s, 0o755);
+            f.press(0);
+        });
+        key("f7");
+        settle();
+        self.check("a refused folder is made too", none_left() && shut.join("made").is_dir() && q.row().is_some_and(|r| r.name == "made"));
+        a.run(Command::Admin);
+        settle();
+        self.check("the rights are given back", !on() && a.window.title().is_some_and(|t| !t.contains("Administrator")));
+        q.go(folder(&r), None);
+        p.go(folder(&l), None);
+        shows(p, &l);
+        a.activate(0);
+        mode(&shut, 0);
+        cursor_on(p, "shut");
+        let s = shut.clone();
+        next(move |f| {
+            mode(&s, 0o755);
+            f.press(0);
+        });
+        key("return");
+        settle();
+        self.check("a closed folder opens after the question", none_left() && shows(p, &shut) && on());
+        bifold_core::admin::leave();
+        // SAFETY: as above
+        unsafe { std::env::remove_var("BIFOLD_ADMIN_TEST") };
+        a.update_state();
+        p.go(folder(&l), None);
+        shows(p, &l);
+        settle();
+        let _ = (fs::remove_dir_all(&shut), fs::remove_file(r.join("give.txt")));
+    }
     /// The help behind F1
     fn help(&mut self, a: &Rc<App>) {
         use bifold_core::help;
@@ -636,7 +728,7 @@ impl Test {
         self.shot("help", &x.window);
         let first = x.topic().map(|t| t.id);
         let known = all.iter().flat_map(|t| t.commands).filter(|n| ALL.iter().any(|c| c.name() == **n)).count();
-        self.check("the help begins with the window", first == Some("window") && all.len() == 20 && known > 40);
+        self.check("the help begins with the window", first == Some("window") && all.len() == 21 && known > 40);
         let right = |t: &help::Topic| x.topic().map(|n| n.id) == Some(t.id) && t.steps.iter().all(|s| x.text().contains(s.as_str())) && x.watch.is_visible() == t.video.is_some();
         let mut good = 0;
         for t in &all {
@@ -757,7 +849,7 @@ pub fn run(shots: Option<PathBuf>) -> i32 {
     let a = app();
     settle();
     a.activate(0);
-    let parts: [(&str, fn(&mut Test, &Rc<App>)); 12] = [("panels", Test::panels), ("tabs", Test::tabs), ("bars", Test::bars), ("files", Test::files), ("archives", Test::archives), ("tools", Test::tools), ("servers", Test::servers), ("look", Test::look), ("place", Test::place), ("addons", Test::addons), ("pane", Test::pane), ("updates", Test::updates)];
+    let parts: [(&str, fn(&mut Test, &Rc<App>)); 14] = [("panels", Test::panels), ("tabs", Test::tabs), ("bars", Test::bars), ("files", Test::files), ("archives", Test::archives), ("tools", Test::tools), ("servers", Test::servers), ("found", Test::found), ("admin", Test::admin), ("look", Test::look), ("place", Test::place), ("addons", Test::addons), ("pane", Test::pane), ("updates", Test::updates)];
     for (name, f) in parts {
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut t, &a))).is_err() {
             t.check(&format!("{name}: the program failed"), false);

@@ -29,13 +29,16 @@ pub struct Error {
     pub message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    /// Refused by the system for want of rights that an administrator has.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub admin: bool,
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
 
 impl Error {
     pub fn new(kind: Kind, message: impl Into<String>) -> Self {
-        Self { kind, message: crate::i18n::tr(&message.into()).into(), path: None }
+        Self { kind, message: crate::i18n::tr(&message.into()).into(), path: None, admin: false }
     }
     pub fn invalid(message: impl Into<String>) -> Self {
         Self::new(Kind::Invalid, message)
@@ -80,7 +83,7 @@ impl From<io::Error> for Error {
             _ if cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33)) => (Kind::Io, t!("Another program is using this file")),
             _ => (Kind::Io, e.to_string()),
         };
-        Self::new(kind, message)
+        Self { admin: crate::platform::admin_could(&e), ..Self::new(kind, message) }
     }
 }
 impl From<Error> for io::Error {

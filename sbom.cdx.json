@@ -162,17 +162,6 @@
   },
   {
    "type": "library",
-   "name": "chrono",
-   "version": "0.4.46",
-   "purl": "pkg:cargo/chrono@0.4.46",
-   "licenses": [
-    {
-     "expression": "MIT OR Apache-2.0"
-    }
-   ]
-  },
-  {
-   "type": "library",
    "name": "cipher",
    "version": "0.5.3",
    "purl": "pkg:cargo/cipher@0.5.3",
@@ -212,17 +201,6 @@
    "licenses": [
     {
      "expression": "CC0-1.0 OR MIT-0 OR Apache-2.0"
-    }
-   ]
-  },
-  {
-   "type": "library",
-   "name": "core-foundation-sys",
-   "version": "0.8.7",
-   "purl": "pkg:cargo/core-foundation-sys@0.8.7",
-   "licenses": [
-    {
-     "expression": "MIT OR Apache-2.0"
     }
    ]
   },
@@ -745,17 +723,6 @@
   },
   {
    "type": "library",
-   "name": "iana-time-zone",
-   "version": "0.1.65",
-   "purl": "pkg:cargo/iana-time-zone@0.1.65",
-   "licenses": [
-    {
-     "expression": "MIT OR Apache-2.0"
-    }
-   ]
-  },
-  {
-   "type": "library",
    "name": "ignore",
    "version": "0.4.35",
    "purl": "pkg:cargo/ignore@0.4.35",
@@ -927,17 +894,6 @@
    "licenses": [
     {
      "expression": "MIT"
-    }
-   ]
-  },
-  {
-   "type": "library",
-   "name": "num-traits",
-   "version": "0.2.19",
-   "purl": "pkg:cargo/num-traits@0.2.19",
-   "licenses": [
-    {
-     "expression": "MIT OR Apache-2.0"
     }
    ]
   },

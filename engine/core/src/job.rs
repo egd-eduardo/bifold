@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 const EMIT_EVERY: Duration = Duration::from_millis(80);
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Progress {
     pub phase: String,
     pub items_total: u64,
@@ -46,7 +46,7 @@ pub enum Action {
     Cancel,
 }
 
-#[derive(Debug, Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct Answer {
     pub action: Action,
     #[serde(default)]
@@ -172,6 +172,19 @@ impl JobCtl {
             }
             s = self.wake.wait(s).unwrap();
         }
+    }
+
+    /// Paused, cancelled: to pass on to whoever does the work.
+    #[cfg(unix)]
+    pub(crate) fn wishes(&self) -> (bool, bool) {
+        let s = self.state.lock().unwrap();
+        (s.paused, s.cancelled)
+    }
+    /// Show the progress of whoever does the work.
+    #[cfg(unix)]
+    pub(crate) fn relay(&self, p: Progress) {
+        self.meter.lock().unwrap().p = p.clone();
+        (self.sink)(Event::Progress(p));
     }
 
     pub fn items(&self, v: serde_json::Value) {

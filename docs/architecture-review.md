@@ -12,7 +12,7 @@
 | Runs on | macOS 13 or later (Apple silicon); Windows 10 (1809) or later and Linux with GTK 4.12 or later (Intel/AMD and ARM) |
 | Size | Downloads of 3 to 6 MB; about 60 MB of memory with 100,000 files open |
 | Server side | None. There is no account, no service and no cost to run |
-| Administrator rights | Never asked for. Only a Linux `.deb` is installed by the system, as every package is |
+| Administrator rights | Not needed. Only after the system refused a step does Bifold offer to do it as administrator; [section 6](#administrator-rights) says how. A Linux `.deb` is installed by the system, as every package is |
 | Personal data collected | None. No telemetry, no advertising, no crash reports |
 | Network | Looks for new versions, if the person agrees, and connects to servers that the person adds |
 | Support | Best effort through GitHub. No contract, no guaranteed times |
@@ -89,12 +89,25 @@ Compare and synchronise shows every change before it happens, and permanent dele
 | An archive tries to write outside its folder, or to fill the disk | Unpacked in a private folder first; entries that would leave it are refused; suspicious growth needs consent |
 | A file pretends to be something else, such as `invoice.pdf.exe` | Marked in the list, and a question before it is opened |
 | A downloaded file loses its warning mark when unpacked | The mark (quarantine, Mark of the Web) is passed on |
+| Another program pretends to be the helper with administrator rights, or to be Bifold | Each side asks the system who is at the other end of the socket, and refuses anybody else |
+| A link is put in the way of a step with administrator rights | On macOS and Linux, folders are settled when the person agrees; the helper checks where a new file really is before it writes to it, and gives ownership by the open file, not by its name. The bit that lets a program run with its owner’s rights is removed |
 | Somebody changes a download or the release page | Each release carries a list signed with Ed25519. The private key is not on GitHub |
 | Somebody offers an old version with a known flaw | Never installed: only higher versions are |
 | rclone is changed on the way | Its SHA-256 is built into Bifold. A copy that the person installed themself is used as it is |
 | Another account on the computer reaches the connections | The socket is in a folder closed to others, and the details are encrypted |
 | A file name is used to run a command | File names are handed to other programs as separate arguments, never as text for a shell |
 | Selecting or previewing a file runs it | Nothing is ever run by selecting, viewing or previewing |
+
+### Administrator rights
+
+Bifold runs with the rights of the person. When the system refuses a step or a folder, Bifold can offer to go on as administrator. Nothing happens without a click, and the system itself asks for the password or for consent. Bifold never sees a password.
+
+| System | How |
+| --- | --- |
+| macOS, Linux | The window keeps the person’s rights. The same program is started a second time as a helper, through `osascript` or `pkexec`, and does only the steps that were refused: copy, move, delete, rename, create, attributes, and listing a folder. The two talk over a socket in a private folder. The program accepts only a helper that runs as root, the helper only the program that started it. It ends on request, with Bifold, or after five minutes without use |
+| Windows | Bifold closes and opens again as administrator, after the consent dialog of Windows. The title says “Administrator” until it is closed. **Everything done in that window has these rights, also programs that are started from it** |
+
+A person who may not become administrator gains nothing by this. In a company, the rules of the system decide (sudoers and polkit, User Account Control). While the helper runs, a program that already runs with the person’s rights and can control Bifold’s window could use it too; that is why it ends by itself. Steps done by the helper are noted in the history but cannot be undone, and what it deletes does not go to the Trash.
 
 ### How a new version arrives
 
@@ -112,12 +125,12 @@ Vulnerabilities can be [reported in private](https://github.com/egd-eduardo/bifo
 
 ## 7. Libraries and licences
 
-133 libraries are built in, all under permissive licences (mostly MIT and Apache 2.0). None is GPL or LGPL. GTK (LGPL) belongs to the Linux system and is not delivered with Bifold.
+129 libraries are built in, all under permissive licences (mostly MIT and Apache 2.0). None is GPL or LGPL. GTK (LGPL) belongs to the Linux system and is not delivered with Bifold.
 
 - [`sbom.cdx.json`](../sbom.cdx.json): the complete list, as CycloneDX
 - [`THIRD-PARTY-NOTICES.md`](../THIRD-PARTY-NOTICES.md): all licence texts, also inside every download
 
-`scripts/notices.py` stops a release if a licence is not permissive. `scripts/vulnerabilities.py` asks [osv.dev](https://osv.dev) about every library and rclone. On 27 December 2026 it found **no known vulnerability**, and one notice: `chrono`, which formats dates, is no longer maintained (RUSTSEC-2026-0543). It has no known flaw and is to be replaced.
+`scripts/notices.py` stops a release if a licence is not permissive. `scripts/vulnerabilities.py` asks [osv.dev](https://osv.dev) about every library and rclone. On 30 December 2026 it found **no known vulnerability** and no other notice. `chrono`, which is no longer maintained (RUSTSEC-2026-0543), has been replaced by functions of the systems.
 
 ## 8. Installing, updating, removing
 

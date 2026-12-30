@@ -86,7 +86,8 @@
   "title": "Failų paieška",
   "steps": [
    "Komanda „Ieškoti failų“ ieško pagal pavadinimą, tekstą viduje, dydį ir datą.",
-   "Ji randa pavadinimus ir archyvų viduje. Iš rezultatų galite failą peržiūrėti arba parodyti jo aplanke."
+   "Ji randa pavadinimus ir archyvų viduje. Iš rezultatų galite failą peržiūrėti arba parodyti jo aplanke.",
+   "„Rodyti viską skydelyje“ rastus failus parodo aktyviame skydelyje. Ten juos galite kartu pasirinkti, kopijuoti, perkelti ir pervadinti, kad ir kuriuose aplankuose jie būtų. Aplankas parašytas po kiekvieno pavadinimo. Jei norite įdėti ką nors naujo, pirma atverkite aplanką."
   ]
  },
  {
@@ -163,6 +164,16 @@
    "Kai kurie failai apsimeta kuo nors kitu. „Bifold“ juos pažymi raudonai, pavyzdžiui, invoice.pdf.exe: tai programa, o ne sąskaita.",
    "Ir paklausia prieš tokį failą atidarydama.",
    "Komanda „Tikrinti pavadinimus ir tipus“ peržiūri ištisus aplankus ir palygina kiekvieną pavadinimą su tuo, kas iš tikrųjų yra faile."
+  ]
+ },
+ {
+  "id": "admin",
+  "title": "Kai reikia administratoriaus",
+  "steps": [
+   "„Bifold“ dirba jūsų pačių teisėmis. Jei sistema neleidžia atlikti veiksmo ar atverti aplanko, „Bifold“ tai pasako ir siūlo tęsti kaip administratoriui. Kol nesutinkate, niekas nevyksta.",
+   "„Mac“ ir „Linux“ sistemose sistema paprašo administratoriaus slaptažodžio. Pati „Bifold“ jo niekada nemato. Šiomis teisėmis mažas pagalbininkas atlieka tik tuos veiksmus, kurių sistema neleido. Prieigą baigia meniu „Įrankiai“ komanda „Administratoriaus prieiga“; kitaip ji baigiasi po penkių minučių nenaudojimo.",
+   "„Windows“ sistemoje „Bifold“ užsiveria ir vėl atsiveria administratoriaus teisėmis, su tomis pačiomis kortelėmis. Kol jos neužveriate, pavadinime rašoma „Administratorius“. Viskas, ką tada darote, daroma šiomis teisėmis, todėl baigę ją užverkite ir vėl atverkite įprastai.",
+   "Atsargiai: to, ką pagalbininkas padarė „Mac“ ar „Linux“ sistemoje, anuliuoti negalima, o tai, ką jis ištrina, nepatenka į šiukšlinę."
   ]
  },
  {

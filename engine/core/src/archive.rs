@@ -9,14 +9,13 @@
 //! it, links are created last and only if they stay inside, and the result is
 //! then moved into place with the same conflict handling as any other move.
 
-use crate::t;
+use crate::{clock, t};
 use crate::error::{At, Error, Kind, Result};
 use crate::job::JobCtl;
 use crate::listing::{self, Entry};
 use crate::ops::{self, Options, Report};
 use crate::platform;
 use bzip2::read::MultiBzDecoder;
-use chrono::{Datelike, Local, TimeZone, Timelike};
 use flate2::read::MultiGzDecoder;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -247,10 +246,7 @@ fn zip_item(e: &zip::read::ZipFile<'_, Box<dyn ReadSeek>>) -> Result<Item> {
             })
             .or_else(|| {
                 let d = e.last_modified()?;
-                Local
-                    .with_ymd_and_hms(d.year().into(), d.month().into(), d.day().into(), d.hour().into(), d.minute().into(), d.second().into())
-                    .earliest()
-                    .map(|t| t.timestamp())
+                clock::Time { year: d.year().into(), month: d.month().into(), day: d.day().into(), hour: d.hour().into(), minute: d.minute().into(), second: d.second().into() }.stamp()
             })
             .unwrap_or(0),
         mode: e.unix_mode(),
@@ -905,8 +901,8 @@ fn add_zip<W: Write + Seek>(ctl: &JobCtl, z: &mut zip::ZipWriter<W>, s: &Source,
     let mut o = SimpleFileOptions::default()
         .unix_permissions(platform::mode(&s.meta) & 0o777)
         .large_file(s.meta.len() >= zip::ZIP64_BYTES_THR / 2);
-    if let Some(d) = Local.timestamp_opt(t, 0).earliest() {
-        let d = zip::DateTime::from_date_and_time(d.year() as u16, d.month() as u8, d.day() as u8, d.hour() as u8, d.minute() as u8, d.second() as u8);
+    if let Some(d) = clock::local(t) {
+        let d = zip::DateTime::from_date_and_time(d.year.try_into().unwrap_or(0), d.month as u8, d.day as u8, d.hour as u8, d.minute as u8, d.second as u8);
         if let Ok(d) = d {
             o = o.last_modified_time(d);
         }

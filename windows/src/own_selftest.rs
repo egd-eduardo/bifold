@@ -103,6 +103,92 @@ impl Test {
         a.dress();
         key("insert");
     }
+    /// Search results in a panel, and what can be done with them there
+    pub fn found(&mut self, a: &Rc<App>) {
+        let (hunt, caught) = (self.l.join("hunt"), self.r.join("caught"));
+        for n in ["one/a.dat", "one/deep/b.dat", "two/a.dat", "two/c.dat", "two/rest.txt"] {
+            write(n.split('/').fold(hunt.clone(), |p, n| p.join(n)), n);
+        }
+        fs::create_dir_all(&caught).expect("test folder");
+        let name = |s: &str| s.replace('/', std::path::MAIN_SEPARATOR_STR);
+        let none_left = || SCRIPT.with_borrow(|s| s.as_ref().is_some_and(|s| s.is_empty()));
+        let [p, q] = &a.panels;
+        let rows = |p: &Panel| p.listing.borrow().as_ref().map_or(0, |l| l.len());
+        a.activate(0);
+        p.go(folder(&hunt), None);
+        q.go(folder(&caught), None);
+        shows(p, &hunt);
+        shows(q, &caught);
+        next(|f| {
+            f.set(1, "*.dat");
+            f.press(0);
+        });
+        a.run(Command::Find);
+        settle();
+        let x = tools::OPEN.with_borrow(|o| o.last().cloned());
+        x.inspect(|x| {
+            self.shot("search-list", bare(&x.window));
+            x.press(2);
+            settle();
+            x.close();
+        });
+        settle();
+        // With the way up
+        self.check("search results go to the active panel", p.at().found.is_some() && rows(p) == 5 && a.side.get() == 0);
+        self.shot("found-panel", bare(&a.window));
+        self.check("their panel says what it shows", crate::panel::name_of(&p.at()) == "Search results" && crate::panel::display(&p.at()).ends_with("hunt"));
+        next(|f| f.press(0));
+        a.run(Command::NewFile);
+        settle();
+        self.check("no new file among them", none_left() && rows(p) == 5);
+        cursor_on(p, &name("two/c.dat"));
+        a.run(Command::OpenInOther);
+        self.check("the other panel shows where a file is", shows(q, &hunt.join("two")) && wait(|| q.row().is_some_and(|r| r.name == "c.dat")));
+        q.go(folder(&caught), None);
+        shows(q, &caught);
+        a.activate(0);
+        cursor_on(p, &name("two/c.dat"));
+        let own = Rc::new(Cell::new(false));
+        let n = own.clone();
+        next(move |f| {
+            n.set(f.value(0) == "c.dat");
+            f.set(0, "see.dat");
+            f.press(0);
+        });
+        key("f2");
+        settle();
+        self.check("renaming changes only the name", own.get() && hunt.join("two").join("see.dat").exists() && p.row().is_some_and(|r| r.name == name("two/see.dat")));
+        self.check("the next start opens the folder", p.state().tabs[p.active.get()] == folder(&hunt));
+        key("ctrl+a");
+        next(|f| {
+            f.set(1, "1");
+            f.press(0);
+        });
+        // Two have the same name: neither may replace the other.
+        next(|f| f.press(0));
+        key("f6");
+        settle();
+        self.check("they move together, and none replaces another", none_left() && fs::read_dir(&caught).is_ok_and(|d| d.count() == 4) && hunt.join("two").join("rest.txt").exists());
+        self.check("moved files leave the list", wait(|| rows(p) == 1));
+        next(|f| f.press(0));
+        key("ctrl+z");
+        settle();
+        self.check("Undo brings them back into it", wait(|| rows(p) == 5));
+        a.run(Command::Back);
+        self.check("Back leaves the results", shows(p, &hunt) && p.at().found.is_none());
+        a.run(Command::Forward);
+        settle();
+        self.check("Forward returns to them", p.at().found.is_some() && rows(p) == 5);
+        a.run(Command::Up);
+        self.check("up is the folder that was searched", wait(|| p.at() == folder(&hunt)));
+        let (l, r) = (self.l.clone(), self.r.clone());
+        p.go(folder(&l), None);
+        q.go(folder(&r), None);
+        shows(p, &l);
+        shows(q, &r);
+        settle();
+        let _ = (fs::remove_dir_all(&hunt), fs::remove_dir_all(&caught));
+    }
     /// Where the settings are kept, and carrying them elsewhere
     pub fn place(&mut self, a: &Rc<App>) {
         let base = self.l.parent().expect("the test folder").to_path_buf();
@@ -476,7 +562,7 @@ impl Test {
         p.move_cursor(0);
         self.check("nothing on the way up", wait(|| v.path().is_empty() && v.content().starts_with("Select a file")));
         if let Some(z) = &zip {
-            p.go(Location { path: z.clone(), inner: Some("Projects".into()) }, None);
+            p.go(Location { path: z.clone(), inner: Some("Projects".into()), found: None }, None);
             wait(|| p.at().path == *z && !p.loading.get());
             cursor_on(p, "one.rs");
             self.check("files in archives are not fetched", wait(|| v.path().ends_with("one.rs") && v.content().starts_with("Files in archives")));
