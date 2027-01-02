@@ -10,6 +10,8 @@
 8. With all files and their `.sha256` in one folder, run `swift scripts/sign-release.swift sign FOLDER W.X.Y.Z`. macOS asks for consent to use the key. This writes `update.txt`; without it, or if it belongs to other files, installed copies do not find or do not accept the release.
 9. Tag `vW.X.Y.Z`, push, and attach all files, their `.sha256`, `update.txt` and the PDF of `scripts/review.py --pdf` to a GitHub release.
 
+`python3 scripts/counts.py` shows the downloads and video views so far and the change since it was last run. It saves each reading in `counts.jsonl`, which is not in git.
+
 ## The key for updates
 
 It is in the login keychain of the maintainer’s Mac, as “Bifold release signing key”. `swift scripts/sign-release.swift backup FILE` copies it to a file: keep that offline and private, since whoever has it can sign an update. `restore FILE` puts it on another Mac. The public half is in `engine/core/src/update.rs`.
